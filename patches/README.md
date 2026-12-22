@@ -14,8 +14,8 @@ ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027）�
     0004 其余效果保留在源码树历史中。
 - `patches/y700-abl-lean-cleanup.patch`：我们的 `de113e0fb` 提交，已应用并实机验证；
   包含 ABL DTB（删除内嵌 DTB）、DTS 清理、clk/PSCI/GPU/ktz/UFS/bq27xxx/NVT 告警修复等。
-- 本目录共 53 个 patch 文件 = 48 个 Shio 编号 patch + 5 个我们的 patch
-  （`0049`、`0050`、`0051`、`0052`、`y700-abl-lean-cleanup`）；没有未审计文件。
+- 本目录共 54 个 patch 文件 = 48 个 Shio 编号 patch + 6 个我们的 patch
+  （`0049`、`0050`、`0051`、`0052`、`0053`、`y700-abl-lean-cleanup`）；没有未审计文件。
 
 ## 逐项清单
 
@@ -73,15 +73,18 @@ ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027）�
 | `0050` | arm64: dts: qcom: tb9707f: enable WiFi, audio, 4-lane USB-C DP, vendor VA-macro/IRQ settings | 工作树（2026-12-22） | 已应用并实机验证：4K60、无 hub 冷启动、DMIC/IRQ 告警清理 |
 | `0051` | power: supply: pm8150b: true read-only mode (no ICL write on plug, no wdog pet, no user ICL write), SMB5 status enum fix; DTS sink PDO 5 V only (stage 1) | 工作树（2026-12-22，#24） | **已构建（subsystems13）未刷**；待上一次 boot 取证后再实机验证 |
 | `0052` | power: supply: pm8150b: stock DTBO JEITA/step-charge policy (30 W profile), adapter-allow, HVDCP/APSD hardening; DTS stock sink PDOs (stage 2) | 工作树（2026-12-22，#26） | **已构建（subsystems14）未刷**；待实机验证 |
+| `0053` | power: supply: pm8150b: fix SMB5 status decode (SMB2 bit wrongly reported Not charging); policy owns ICL 3.0 A with readback re-assert | 工作树（2026-12-22，#30） | 已构建（subsystems17）待刷；阶段 2b 实测 9V/3A 快充/显示正常 |
 | `y700-abl-lean-cleanup` | arm64: y700: boot from ABL DTB and clean up warnings | `de113e0fb` | 已应用；当前源码 HEAD |
 
 ## 安全与配置边界
 
-- `kernel/config/y700-abl-lean.config`（2026-12-22 20:32，#24 / subsystems13 起）：
-  `CONFIG_CHARGER_QCOM_PM8150B=y`（默认 `init_hw=0`、`set_float_voltage=0` 的**只读**模式），
-  `CONFIG_CHARGER_QCOM_SMB2` 仍未设置。0051 补上了之前遗漏的 gating（usb-plugin IRQ 不再
-  调度会写 ICL 的 work、wdog 不再 pet、用户态 CURRENT_MAX 不可写），并把 SMB5 充电状态
-  枚举改成 vendor 顺序（INHIBIT=0…PAUSE=6、DISABLE=7），供 GNOME/UPower 正确显示充电状态。
+- `kernel/config/y700-abl-lean.config`（2026-12-22 20:49 起）：`CONFIG_CHARGER_QCOM_PM8150B=y`
+  （默认 `init_hw=0`、`set_float_voltage=0` 的**只读**模式；阶段 2 通过 cmdline
+  `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1` 启用写路径）、
+  `CONFIG_CHARGER_QCOM_SMB2` 仍未设置、`CONFIG_QCOM_SPMI_ADC5=y`（20:49 起，之前 =m 导致
+  PM8150B 驱动拿不到 IIO 通道而 deferred probe）。0051 补上了 gating、把 SMB5 充电状态
+  枚举改成 vendor 顺序；0053 删掉了 SMB2 风格的 VBATT_GTET_INHIBIT_BIT 误判（之前把
+  Charging 报成 Not charging），并让 policy 独占 ICL（3.0 A，读回不一致就重写）。
 - 0051 同时把 DTS `sink-pdos` 暂时改回 **5 V only**（阶段 1 安全止血；stock 默认 caps 是
   5V/3A + 9V/3A + 12V/2.25A，但需要 charger 驱动在协商后设置 USBIN_ADAPTER_ALLOW，
   当前未实现）。在 SMB5 写路径审计完成前，不恢复 9V/12V sink PDO。

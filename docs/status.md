@@ -759,3 +759,103 @@
   ② 先刷阶段 1 `subsystems13`（5 V-only + 只读）验证充电显示、无重启；
   ③ 再刷阶段 2 `subsystems14`，用 1 s work 的 dev_info（adapter_allow/fcc/fv/icl）与
   bq27xxx 的电压/电流/温度实测核对，异常立即回退 subsystems13。
+
+### 2026-12-22 20:44–20:51：设备恢复、journal 取证、阶段 1 实机刷入
+
+- 20:44 用户拔掉充电器并重启；设备通过 WiFi（`wlp1s0` = 172.16.1.71/24，`ttslow5G`）
+  恢复，用户的 PC 端口转发 `192.168.3.2:2222`（y700/y700）可用。`work/wait_device.py`
+  找到了它（它不在 192.168.3.0/24 有线网段，所以之前扫不到）。
+- **journal 时间线（UTC+8）**：boot -3 20:15:11–20:15:53（`systemd-logind: The system
+  will reboot now!` 软件重启）→ boot -2 **20:16:12–20:17:21**（崩溃这次）→ boot -1
+  20:19:21–20:44:18（充电器一直插着，运行 25 分钟，20:44:16 软件重启）→ boot 0
+  20:44:36 起。
+- **boot -2 关键日志**：20:16:26 `xhci-hcd ... remove, state 4`（USB host→device），
+  20:16:35 `Reached target usb-gadget.target`，20:16:36 `typec_displayport
+  port0-partner.0: probe ... -71`，20:16:37 `xhci-hcd ... xHCI Host Controller`
+  重新注册（回到 host）。20:17:21 之后 journal 直接结束（最后一条是 geoclue 正常退出），
+  **没有 shutdown/reboot 记录**；`/sys/fs/pstore` 为空，内核 log 里没有 Oops/panic/BUG
+  文本（panic=-1 立即重启时 journald 来不及落盘也可能）。没有外部 hub/网卡记录。
+- boot -1（充电器开机时就插着）：同样 20:19:21 xhci 注册后立即 remove（device），
+  之后**没有**再回 host，也没有 typec_displayport -71；稳定 25 分钟。所以“运行时热插拔
+  → 切 device → 又切回 host → 44 s 后突然复位”与“开机时已插着、停在 device”不同。
+  原因尚未完全证实（PD 9V/12V + PMIC USBIN_OV 是主要嫌疑）。
+- **20:47 刷入阶段 1 `subsystems13`（#24，5 V-only + 只读 PM8150B 驱动）**：启动正常，
+  但驱动 `deferred probe pending: Couldn't get usb_in_v_div_16 IIO channel` ——
+  `CONFIG_QCOM_SPMI_ADC5=m`，rootfs 没有模块，ADC 从未注册。没有 pm8150b-charger。
+- **修 config：`CONFIG_QCOM_SPMI_ADC5=y`**（`kernel/config/y700-abl-lean.config`），
+  重建并打包 `subsystems15`（#28，5 V-only DTS；cmdline 无额外参数）：25,804,800 B，
+  SHA-256 `c8e7f843f26e6df8f2a53f09f7a269a1603cda3a9d19481fd4678107687c03fe`。
+  20:50 刷入 → `uname` = #28；dmesg：`read-only mode: skipping smb5_init_hw(), loader
+  state preserved` / `not starting status_change_work`；`/sys/class/power_supply/` 出现
+  `pm8150b-charger`（status=Discharging、online=0、current_max=0、usb_type=[Unknown]
+  SDP DCP CDP）；三个 `qcom,spmi-adc5` IIO 设备（pm8150/pm8150b/pm8150l）注册。
+  电池 bq27z561-0：86%，4221 mV，-0.5 A，31.7 °C；tcpm：host/source，voltage_now=0。
+- 已启动 `work/charger_monitor.py`（后台，经 WiFi 转发每 2 s 记录电量/电流/充电器状态到
+  `work/charger-plug-monitor.log`），等待用户插上原厂充电器观察阶段 1 是否稳定。
+
+### 2026-12-22 20:53–20:56：阶段 1 插充电器实测（稳定）+ 阶段 2b 构建
+
+- **20:53:53 用户插上原厂充电器**：设备稳定未重启。tcpm：`voltage_now=5000000`、
+  `current_max=3000000`、usb_type PD；typec role = device/sink。PM8150B 寄存器：
+  0x1006=0x03（FULLON_CHARGE）、0x1007=0x28、0x1061=0x28（FCC 2.0 A）、
+  0x1070=0x4b（FV 4.35 V）、0x1370=0x1e（ICL 1.5 A）、0x1090=0xdb（hw JEITA）、
+  0x1360=0x07、0x1310=0x10（仅 PLUGIN，无 USBIN_OV）、0x1651/0x1652=0（watchdog 关）。
+  bq27z561-0：**Charging**，86→87%，4.28–4.29 V，+0.82…+1.16 A，32–33 °C。
+  → **阶段 1（5 V-only + 真正只读驱动）在 5V 充电时稳定、GNOME 显示充电中**。
+- 发现显示小 bug：`pm8150b-charger` 的 status 显示 **Not charging**（虽然电池在充电）。
+  原因是 `smb5_get_prop_status()` 仍用 SMB2 风格的 `VBATT_GTET_INHIBIT_BIT`(BIT(5) of
+  0x1007) 提前返回 NOT_CHARGING；SMB5 的 0x1007 只定义了 BAT_OV BIT(1)。已删除该判断，
+  改由 0x1006[2:0] 解码（3 = FULLON_CHARGE → CHARGING）。
+- 重建 **#29**（20:55:22）：阶段 2 DTS（stock PDO 5V/3A+9V/3A+12V/2.25A）+ ADC5=y +
+  status 修复 + stock_policy 代码；打包 `subsystems16`（25,804,800 B，
+  SHA-256 `74d3977c6cba32d287dc525b0aceaf3f52a7be6f30d9087949e62a6d5f273e51`），
+  cmdline 追加 `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1`。
+  **尚未刷入**：需要用户先把充电器拔掉（避免带充电器冷启动时 PD 协商先于 policy 的
+  1 s 轮询 → 短暂 USBIN_OV）。
+
+### 2026-12-22 20:56–20:57：拔充电器 → 刷入阶段 2b（#29）
+
+- 20:56:36 用户按指示拔掉充电器（monitor 看到 online=0），20:57 刷入 `subsystems16`
+  （#29，cmdline `qcom_pm8150b_charger.init_hw=1 stock_policy=1`）并重启。
+- 20:57:18 起来：`uname` = #29；dmesg `stock-policy: enabled (stock DTBO 30 W profile)`。
+  无充电器时 `pm8150b-charger` online=0。读寄存器确认 init seq 生效：
+  0x1042=01（充电使能）、0x1061=0x28（FCC 2.0 A 仍为 ABL 值，policy 未动）、
+  0x1070=0x4b（FV 4.35 V）、0x1090=0xdb（hw JEITA）、0x1358=0x40（APSD_START_ON_CC
+  已清）、0x1362=0x18（HVDCP 位已清）、0x1342=0x00、0x1365=0xa5、0x1366=0x07、
+  0x1360=0x07（adapter allow 仍为 ABL 值，policy 未插时不动）、0x1651/0x1652=0。
+- 接下来请用户插上原厂充电器，观察 tcpm 是否协商 9V/12V、policy 是否写
+  adapter_allow=0x02/0x04、FCC=5.8A（0x1061=0x74）、FV=4.48V（0x1070=0x58）、
+  ICL=3A（0x1370=0x3c）、0x1310 是否无 OV、电流/温度与稳定性。
+
+### 2026-12-22 20:58–21:01：阶段 2b 插充电器 → 9V/3A 快充成功、稳定
+
+- 20:58:21 用户插上原厂充电器（阶段 2b #29）：先 5V，20:58:24 tcpm 协商到 **9V/3A**
+  （voltage_now=9000000、current_max=3000000），typec device/sink。
+- 20:58:24 左右 policy 写：`adapter_allow=0x02 (vbus=9000000 uV)`、`fcc=5800000 uA
+  (temp=33.5 C, vbat=4230000 uV)`、`fv=4480000 uV`、`icl=3000000 uA`。
+  寄存器读回：0x1360=0x02、0x1061=0x74（5.8 A）、0x1070=0x58（4.48 V）、
+  0x1370=0x42（**3.3 A，不是 3.0 A**）、0x1310=0x10（无 OV）、0x1006=0x03、
+  0x1007=0x28、0x1002? 未列。电池：Charging，87→91%，4.23→4.45 V，0.78 → 4.5 A，
+  33.5→36.3 °C；`pm8150b-charger` status=Charging（修复后）。**未重启，稳定**。
+- 发现：`smb5_status_change_work()` 在插头事件后 1.5 s 仍会按 BC1.2 的 DCP 默认写
+  ICL=3.3 A，覆盖 policy 的 3.0 A（`current_max` sysfs 也显示 3.3 A）。已修（patch 阶段 2c）：
+  stock_policy 时该 work 不再写 ICL；policy 每 1 s 读回 0x1370，不一致就重写。
+- 构建 **#30**（21:00:31，`subsystems17`，25,808,896 B，SHA-256
+  `fd98b2e0888e90cd85354f539974b8fd2ddff612c938a66823b9f2eb55a6a0e2`），**尚未刷入**。
+  当前运行仍是 #29（阶段 2b），正在 9V/3A 充电，观察温度/满充/终止。
+
+### 2026-12-22 20:58–21:27：阶段 2b 从 87% 充到 100% 的完整实测（9V/3A）
+
+- 插上后 tcpm 从 5V 升到 **9V/3A**；policy 写 adapter_allow=0x02、FCC 5.8A、FV 4.48V、
+  ICL 3.0A（随后被 status_change_work 的 BC1.2 DCP 默认覆盖成 **3.3A**，见 2c 修复）。
+- 电池曲线（bq27z561-0，2 s 采样）：87% 4.23 V → 1 分钟内到 4.40 V / 4.5 A；最高
+  **4.506 A**（FCC 5.8 A 未触顶，输入 9V/3A 限制）；电池温度从 33.5 °C 升到最高
+  **37.0 °C**（12:59–13:03），随后随电流下降回落到 ~30 °C。**未触发 JEITA 45 °C**。
+- 约 13:05 起进入 CV 衰减：4.46 V / 2.4 A → 13:17 到 **100%（4.47 V，1.2 A）**→
+  13:22 4.474 V / 0.95 A → 13:26 4.476 V / 0.78 A；0x1006 从 03（FULLON）→ 04（TAPER）。
+  电量 87→100% 约 21 分钟（含 taper 开始）。全程 **无重启**、dmesg 无新 err/warn；
+  `pm8150b-charger` status=Charging；GNOME 显示充电中（用户确认）。
+- 备注：硬件终止（ITERM）阈值仍为 PMIC 默认；stock 的 `qcom,chg-term-current-ma=-1100`
+  是 ADC-based ITERM 阈值，mainline 未配置（不影响本次快充/显示验证）。
+- **待办**：刷阶段 2c（#30，`subsystems17`）把 ICL 固定回 3.0 A 并读回校正；
+  需要用户先拔掉充电器。
