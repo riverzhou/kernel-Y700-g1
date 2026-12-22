@@ -112,18 +112,23 @@ setup_usb_network_and_shells() {
     # Trusted direct-USB debug shell only (same as the bring-up workflow).
     $BB telnetd -p 23 -l /bin/sh 2>/dev/null || true
 
-    i=0
-    while [ "$i" -lt 15 ]; do
-        [ -c /dev/ttyGS0 ] && break
-        $BB sleep 1
-        i=$((i + 1))
-    done
-    if [ -c /dev/ttyGS0 ]; then
-        echo "Y700_DEBUG_SERIAL_READY: /dev/ttyGS0 (unauthenticated direct-USB console)" > /dev/ttyGS0
-        $BB setsid -c $BB sh -i </dev/ttyGS0 >/dev/ttyGS0 2>&1 &
-    else
-        say "WARN: /dev/ttyGS0 did not appear"
-    fi
+    # IMPORTANT: opening /dev/ttyGS0 (or writing to it) blocks when no USB host
+    # is connected.  If done in the foreground the initramfs never reaches
+    # switch_root and a USB-unplugged boot looks hung (same trap as K40S).
+    # Do the wait/open/echo/shell entirely in a background subshell so the
+    # main init path never depends on the PC being connected.
+    (
+        i=0
+        while [ "$i" -lt 15 ]; do
+            [ -c /dev/ttyGS0 ] && break
+            $BB sleep 1
+            i=$((i + 1))
+        done
+        if [ -c /dev/ttyGS0 ]; then
+            echo "Y700_DEBUG_SERIAL_READY: /dev/ttyGS0 (unauthenticated direct-USB console)" > /dev/ttyGS0
+            exec $BB setsid -c $BB sh -i </dev/ttyGS0 >/dev/ttyGS0 2>&1
+        fi
+    ) &
 }
 
 find_root_device() {
