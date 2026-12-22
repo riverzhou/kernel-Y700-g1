@@ -984,3 +984,29 @@
   File Compression 1346→2280、Text Processing 1331→1316（基本不随核数扩展）。
 - 跑分中途看到 cpu7 在 3187200（满频），未观察到异常降频。
 - 日志：`work/geekbench-cpu-run1.log`。
+
+### 2026-12-23 06:47–07:05：Chrome ARM64 官方版 + snap 事故恢复 + 内核 #37（ThinLTO / INIT_STACK_NONE / SQUASHFS）
+
+- 先试 snap：`apt install snapd` → `snap install chromium` 失败（内核 squashfs 只有 zlib，snap 镜像用 xz）。
+  用户要求不要 snap、彻底卸载 → `apt-get purge snapd`，删除 /snap /var/snap /var/lib/snapd，
+  加 `/etc/apt/preferences.d/nosnap.pref`（snapd Pin-Priority -1）。
+- **事故**：`apt-get purge gir1.2-snapd-2 libsnapd-glib-2-1 lxd-installer` 连带自动移除了
+  gnome-shell、gdm3、ubuntu-desktop-minimal、ubuntu-session、gnome-control-center、
+  gnome-settings-daemon、pipewire/wireplumber、cups 等 ~30 个包 → 重启后停在字符界面
+  （GDM 不存在，`systemctl --failed` 0）。已恢复：`apt-get install -y ubuntu-desktop-minimal
+  ubuntu-session gnome-shell gdm3 …` 全部装回；重写 `/etc/gdm3/custom.conf`
+  （WaylandEnable=true、AutomaticLoginEnable=true、AutomaticLogin=y700）；`systemctl start gdm3`。
+  用户重启后确认 GNOME 正常（loginctl：Name=y700 Type=wayland Active=yes，gnome-shell 在跑）。
+  **教训**：purge snapd-glib 会带走 gnome-shell；`gir1.2-snapd-2`/`libsnapd-glib-2-1` 是
+  gnome-shell 的依赖（GLib 库，不是 snap 系统），必须保留。snapd 已无（which snap 空）。
+- **Chrome**：Google 官方 ARM64 deb `google-chrome-stable_current_arm64.deb`
+  （`https://dl.google.com/linux/direct/`，经代理）→ 安装 **google-chrome-stable 159.0.8154.112-1**；
+  `/etc/apt/sources.list.d/google-chrome.sources` 已加（后续 apt 可升级）；
+  `google-chrome --headless=new --no-sandbox --disable-gpu --dump-dom about:blank` 成功。
+- **内核 #37**（06:58:40，subsystems23，26,120,192 B，SHA-256
+  `5cad7b6f88b4416265bacd14cf68977f514b1abdc6c00ac36317512c9be7286f`）：配置
+  `CONFIG_LTO_CLANG_THIN=y`（Clang ThinLTO）、`CONFIG_INIT_STACK_NONE=y`（去掉
+  -ftrivial-auto-var-init=zero）、`SQUASHFS_XZ/LZ4/LZO/ZSTD=y` + COMPILE_DECOMP_MULTI +
+  FILE_DIRECT。.fair.o.cmd 已见 `-flto=thin`、无 `-ftrivial-auto-var-init`。
+  其余已有：CC_OPTIMIZE_FOR_PERFORMANCE（-O2）、无 FTRACE/KASAN/UBSAN/CFI、THP always、
+  SLUB、HZ=250、PREEMPT、clang 23.1.8 + LLD。
