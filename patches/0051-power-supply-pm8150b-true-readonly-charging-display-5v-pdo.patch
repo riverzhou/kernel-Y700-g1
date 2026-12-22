@@ -1,0 +1,115 @@
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+index c23831985..9979c20ff 100755
+--- a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+@@ -908,12 +908,18 @@ PDO_FIXED_DUAL_ROLE |
+ 					 PDO_FIXED_USB_COMM |
+ 					 PDO_FIXED_DATA_SWAP)>;
+ 
++		/*
++		 * Safety stage 1: 5 V only.  The stock default-sink-caps are
++		 * 5 V/3 A + 9 V/3 A + 12 V/2.25 A, but the stock charger stack
++		 * also sets USBIN_ADAPTER_ALLOW after PD negotiation.  With the
++		 * charger driver disabled (current state) a 9 V/12 V contract
++		 * leaves the PM8150B in USBIN_OV.  Do not advertise high
++		 * voltage until the SMB5 write path is enabled and audited.
++		 */
+ 		sink-pdos = <PDO_FIXED(5000, 3000,
+ 					PDO_FIXED_DUAL_ROLE |
+ 					PDO_FIXED_USB_COMM |
+-					PDO_FIXED_DATA_SWAP)
+-			     PDO_FIXED(9000, 2000, 0)
+-			     PDO_FIXED(12000, 1500, 0)>; /* vendor dtbo:458 has 5V/3A+9V/3A+12V/2.25A but that assumes the SMB1396 pump; no pump here, so conservative: 12V at 1.5A = 18W. PDO entries are cell lists: no commas between them. */
++					PDO_FIXED_DATA_SWAP)>;
+ 
+ 		/*
+ 		 * DisplayPort Alt Mode declaration (matching qrb5165-rb5.dts).
+diff --git a/drivers/power/supply/qcom_pm8150b_charger.c b/drivers/power/supply/qcom_pm8150b_charger.c
+index 61f0a9213..723c1f8e4 100755
+--- a/drivers/power/supply/qcom_pm8150b_charger.c
++++ b/drivers/power/supply/qcom_pm8150b_charger.c
+@@ -284,14 +284,15 @@ MODULE_PARM_DESC(set_float_voltage,
+ #define CURRENT_SCALE_FACTOR		50000
+ /* clang-format on */
+ 
++/* SMB5 BATTERY_CHARGER_STATUS_1 values (vendor smb5-reg.h) */
+ enum charger_status {
+-	TRICKLE_CHARGE = 0,
++	INHIBIT_CHARGE = 0,
++	TRICKLE_CHARGE,
+ 	PRE_CHARGE,
+-	FAST_CHARGE,
+ 	FULLON_CHARGE,
+ 	TAPER_CHARGE,
+ 	TERMINATE_CHARGE,
+-	INHIBIT_CHARGE,
++	PAUSE_CHARGE,
+ 	DISABLE_CHARGE,
+ };
+ 
+@@ -454,11 +455,11 @@ static int smb5_get_prop_status(struct smb5_chip *chip, int *val)
+ 	switch (stat[0]) {
+ 	case TRICKLE_CHARGE:
+ 	case PRE_CHARGE:
+-	case FAST_CHARGE:
+ 	case FULLON_CHARGE:
+ 	case TAPER_CHARGE:
+ 		*val = POWER_SUPPLY_STATUS_CHARGING;
+ 		return rc;
++	case PAUSE_CHARGE:
+ 	case DISABLE_CHARGE:
+ 		*val = POWER_SUPPLY_STATUS_NOT_CHARGING;
+ 		return rc;
+@@ -714,6 +715,9 @@ static int smb5_set_property(struct power_supply *psy,
+ {
+ 	struct smb5_chip *chip = power_supply_get_drvdata(psy);
+ 
++	if (!init_hw)
++		return -EINVAL;
++
+ 	switch (psp) {
+ 	case POWER_SUPPLY_PROP_CURRENT_MAX:
+ 		return smb5_set_current_limit(chip, val->intval);
+@@ -727,6 +731,9 @@ static int smb5_set_property(struct power_supply *psy,
+ static int smb5_property_is_writable(struct power_supply *psy,
+ 				     enum power_supply_property psp)
+ {
++	if (!init_hw)
++		return 0;
++
+ 	switch (psp) {
+ 	case POWER_SUPPLY_PROP_CURRENT_MAX:
+ 		return 1;
+@@ -758,8 +765,13 @@ static irqreturn_t smb5_handle_usb_plugin(int irq, void *data)
+ 
+ 	power_supply_changed(chip->chg_psy);
+ 
+-	schedule_delayed_work(&chip->status_change_work,
+-			      msecs_to_jiffies(1500));
++	/*
++	 * status_change_work ends in smb5_set_current_limit(), a real PMIC
++	 * write.  In read-only mode (init_hw=0) do not schedule it.
++	 */
++	if (init_hw)
++		schedule_delayed_work(&chip->status_change_work,
++				      msecs_to_jiffies(1500));
+ 
+ 	return IRQ_HANDLED;
+ }
+@@ -780,10 +792,12 @@ static irqreturn_t smb5_handle_wdog_bark(int irq, void *data)
+ 
+ 	power_supply_changed(chip->chg_psy);
+ 
+-	rc = regmap_write(chip->regmap, BARK_BITE_WDOG_PET,
+-			  BARK_BITE_WDOG_PET_BIT);
+-	if (rc < 0)
+-		dev_err(chip->dev, "Couldn't pet the dog rc=%d\n", rc);
++	if (init_hw) {
++		rc = regmap_write(chip->regmap, BARK_BITE_WDOG_PET,
++				  BARK_BITE_WDOG_PET_BIT);
++		if (rc < 0)
++			dev_err(chip->dev, "Couldn't pet the dog rc=%d\n", rc);
++	}
+ 
+ 	return IRQ_HANDLED;
+ }

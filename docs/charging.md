@@ -1,0 +1,183 @@
+# Y700 (TB-9707F) 充电 / 快充 / 充电显示：原厂证据与安全计划
+
+> 最高原则见 [docs/safety.md](safety.md)。**本页所有数值以本机原厂 DTBO 为唯一权威来源**；
+> 没核对的数值不写入驱动/DTS。页面中的“计划/待验证”在实机验证前不得当作已完成。
+
+## 1. 硬件与当前 mainline 状态
+
+- 主充电器：PM8150B 内部 **SMB5**（qpnp-smb5；PMIC 0x1000 块）。mainline 驱动候选：
+  `drivers/power/supply/qcom_pm8150b_charger.c`（已做只读 gating：`init_hw=0`、
+  `set_float_voltage=0`；但 usb-plugin IRQ 仍会调度 `status_change_work` 写 ICL，见 §4）。
+- 快充泵：**2× SMB1396**（i2c15 @0x34 master / @0x35 slave，div2 charge pump，parallel
+  input mode 1 / output mode 2，min-ilim 1.0 A）。mainline **没有** 对应驱动（vendor
+  源码在 `y700-ref-lwz-kernel/drivers/power/supply/qcom/smb1390-charger-psy.c`，未移植）。
+  45 W 档（PD PPS + charge pump）依赖它。
+- 电量计：TI BQ27Z561（i2c15 @0x55），mainline `bq27xxx` 只读。`bq27xxx_battery.c`
+  的 `POWER_SUPPLY_PROP_STATUS` 按电流符号报告 CHARGING/DISCHARGING/FULL
+  （bq27z561 非 `BQ27XXX_O_ZERO` 路径，signed current）。
+- 当前内核 config：`CONFIG_CHARGER_QCOM_PM8150B`、`CONFIG_CHARGER_QCOM_SMB2` 均未设置；
+  `CONFIG_TYPEC_QCOM_PMIC=y` 在跑，负责 Type-C/PD。ABL 留下的 PM8150B 寄存器：
+  FCC 2.0 A (0x1061=0x28)、FV 4.35 V (0x1070=0x4b)、ICL 1.5 A (0x1370=0x1e)、
+  JEITA 0xdb、watchdog 关闭（Nioctris 只读实测，2026-10）。
+- 用户提供的原厂充电器信息（元宝截图，2026-12-22，**未独立核实**）：一代 Y700 标称
+  45 W，随盒 50 W 1A1C 双口充电器（USB-A + USB-C），PD 3.0 + QC 4.0，支持旁路充电；
+  电池 6550 mAh。
+
+## 2. 本机原厂 DTBO 证据（board-id 0x2010008 → `01.dts`）
+
+来源：`downloads/ota361/extracted/dtbo.img` 解包（`work/vendor-dtbo-entries/01.dts`）。
+已核对 `.418` 的 `dtbo.img`：13 个 overlay 的 SHA-256 与 `.361` 完全相同（只是顺序不同），
+所以 `.361` 解出的 01.dts 也代表 `.418`。**`01.dts` 是 board-id `0x2010008` 的 overlay**。
+
+### 2.1 `qcom,qpnp-smb5` 节点（`fragment@2` 内）
+
+| DT 属性 | 值 | 说明 |
+|---|---|---|
+| `qcom,usb-icl-ua` | `0x2dc6c0` = **3,000,000 µA** | USB 输入限流上限 3 A |
+| `qcom,thermal-mitigation` | 3.0 / 3.0 / 2.5 / 2.0 / 1.5 / 1.0 / 0.5 A | 热缓解 ICL 档位 |
+| `qcom,charger-temp-max` | `0x320` = 80 °C | |
+| `qcom,smb-temp-max` | `0x320` = 80 °C | |
+| `qcom,step-charging-enable` | 有 | 阶梯充电（见 battery profile） |
+| `qcom,sw-jeita-enable` | 有 | 软件 JEITA |
+| `qcom,fcc-stepping-enable` | 有 | |
+| `qcom,chg-term-current-ma` | `0xfffffbb4` = **−1100** | vendor 语义待查（不得猜写） |
+| `qcom,auto-recharge-vbat-mv` | `0x10ea` = 4330 mV | |
+| `qcom,float-option` | 2 | |
+| `qcom,sec-charger-config` | 1 | 副充电器（SMB1396）配置 |
+| `qcom,lpd-disable`、`qcom,disable-suspend-on-collapse` | 有 | |
+
+### 2.2 `qcom,usb-pdphy@1700` 的 `qcom,default-sink-caps`
+
+`<0x1388 0xbb8  0x2328 0xbb8  0x2ee0 0x8ca>` →
+
+- 5 V / 3 A
+- 9 V / 3 A
+- 12 V / 2.25 A
+
+（这是**默认 sink caps**；45 W 的 PPS 档位需要 charger 驱动 / 用户态再协商，DTBO 这里没有。）
+
+### 2.3 battery profile（`qcom,alium_860_89032_0000_3600mah_averaged_masterslave_sep24th2018`）
+
+| DT 属性 | 值（换算后） |
+|---|---|
+| `qcom,max-voltage-uv` | `0x445c00` = **4,480,000 µV**（4.48 V） |
+| `qcom,fastchg-current-ma` | `0x2710` = **10,000 mA**（最大值；依赖 2× SMB1396） |
+| `qcom,jeita-fcc-ranges` | 0–15 °C **1.92 A**；15–45 °C **9.2 A**；45–50 °C **1.92 A** |
+| `qcom,jeita-fcc-ranges-30w` | 0–15 °C 1.92 A；15–45 °C **5.8 A**；45–50 °C 1.92 A |
+| `qcom,jeita-fv-ranges` | 0–15 °C 4.48 V；15–45 °C **4.48 V**；45–50 °C **4.20 V** |
+| `qcom,step-chg-ranges` | 3.30–4.20 V → 9.2 A；4.20–4.25 V → 9.2 A；4.25–4.48 V → **6.4 A** |
+| `qcom,fg-cc-cv-threshold-mv` | `0x10f4` = 4340 mV（FG 判满） |
+| `qcom,jeita-hard-thresholds` | `<0x58ce 0x1c1e>` = 22734 / 7198（ADC code） |
+| `qcom,jeita-soft-thresholds` | `<0x4615 0x20b1>` = 17941 / 8369 |
+| `qcom,jeita-soft-fcc-ua` | 1.92 A / 1.92 A |
+| `qcom,jeita-soft-fv-uv` | 4.48 V / 4.20 V |
+
+### 2.4 2× SMB1396（i2c15）
+
+- @0x34 `qcom,smb1396-div2-cp-master`：`qcom,parallel-input-mode=<1>`、
+  `qcom,parallel-output-mode=<2>`、`qcom,min-ilim-ua=<0xf4240>`（1.0 A）。
+- @0x35 `qcom,smb1396-div2-cp-slave`：status ok。
+- @0x36 `qcom,smb1398`：status disabled。
+
+### 2.5 vendor 内核里与 stock 策略相关的代码（只读参考）
+
+- `y700-ref-lwz-kernel/drivers/power/supply/qcom/lenovo-jeita.c`：Lenovo 自己的
+  software JEITA（读 `qcom,jeita-fcc-ranges` / `qcom,jeita-fv-ranges` 和
+  `qcom,jeita-fcc-ranges-hvdcp3` 等），用 votable 投票 FCC/FV；还有电池维护 FV
+  （`EXFG_STEP*_FLOAT_VOLTAGE_MV` = 4490/4420/4380/4250 mV，见 smb5-lib.h）。
+- `smb5-lib.c`：`smblib_usb_pd_adapter_allowance_override()` 写
+  `USBIN_ADAPTER_ALLOW_OVERRIDE_REG`（0x344）：`FORCE_5V=0x01`、`FORCE_9V=0x02`、
+  `FORCE_12V=0x04`、`CONTINUOUS=0x08`。协商到 9 V/12 V 后必须让 USBIN 允许相应电压，
+  否则 PMIC 会报 USBIN_OV（Shio 实测）。
+- `smb5-lib.c` / `battery.c`：parallel 充电（SMB5 + SMB1396）时，`main_fcc_max`
+  由用户态设置，charge pump 分摊剩余 FCC；`main_fcc_max` 的 stock 值来自 Android
+  userspace，**DTBO 里没有**，不能猜。
+
+## 3. 事实与推论：为什么会重启（待日志确认）
+
+- 2026-12-22 20:20 用户报告：正常 GNOME 中插入原厂充电器后突然重启。
+- 当前 mainline 的 sink PDO 是 **5 V/3 A + 9 V/2 A + 12 V/1.5 A**（Shio DTS 原值，
+  比 stock `default-sink-caps` 保守），TCPM 会与 PD 源协商到 9 V 或 12 V。
+- 但 `CONFIG_CHARGER_QCOM_PM8150B`/`SMB2` 未设置 → 没有任何代码在协商后设置
+  `USBIN_ADAPTER_ALLOW`（Shio 实测：不匹配时 `0x1310` 读到 USBIN_OV、停止充电）。
+- 因此**假设 A**：高电压协商 + PMIC USBIN_OV（或由此触发的异常）导致重启。
+  其它假设（待 `journalctl -b -1` / pstore / dmesg 排除）：
+  - **B**：dwc3 从 host 切到 device（此前从未进入 device 模式）时内核 oops；
+  - **C**：电池电量过低/电压跌落，与插充电器时间巧合；
+  - **D**：其它（PMIC 保护、TCPM 状态机、redriver 等）。
+- 在拿到上一次 boot 的日志前**不能下结论**，也不能把“拔掉充电器就好了”当成修复。
+
+## 4. 现有 `qcom_pm8150b_charger.c` 的安全审计（未启用，config 中未设置）
+
+之前为只读安全加的 gating（`init_hw`、`set_float_voltage` 默认 false）**不完整**：
+
+1. `smb5_handle_usb_plugin()` 无条件
+   `schedule_delayed_work(&chip->status_change_work, 1500 ms)`；`status_change_work`
+   最后会调用 `smb5_set_current_limit()` → **写 `USBIN_CURRENT_LIMIT_CFG`**。
+   即 `init_hw=0` 时插入充电器仍会写 ICL。
+2. `smb5_handle_wdog_bark()` 会写 `BARK_BITE_WDOG_PET`（看门狗已由 ABL 关闭）。
+3. `POWER_SUPPLY_PROP_CURRENT_MAX` 可被用户态写 → 直接写 ICL（`smb5_set_property`）。
+4. `set_float_voltage` 的 FV 公式仍是 PMI8998 的 `(uv-3487500)/7500+1`（**错误**，
+   对 PM8150B 会写成 ~4.93 V）。**绝不能打开**，必须先改成
+   `(uv-3600000)/10000`（3600 mV + 10 mV/step，PM8150B 尺度；Nioctris 实测 0x4b=4.35 V）。
+5. 驱动没有 FCC / JEITA / step charging / PDO 协商后的 adapter-allow 逻辑。
+
+结论：启用前必须先把它改成“真正只读”（或把写路径完整审计并实现 stock 策略）。
+
+## 5. 分阶段安全计划
+
+### 阶段 0（现在）：恢复访问、取证
+- 拔掉原厂充电器；Orange 警告屏短按电源键；进入系统后接回 USB hub / WiFi。
+- 读 `journalctl -b -1`（崩溃那次）、`journalctl --list-boots`、`/sys/fs/pstore`、
+  `dmesg` 的 typec/PD/charger 行、`/sys/class/power_supply/*` 的
+  capacity/voltage_now/current_now/status（确认是否电量耗尽）。
+
+### 阶段 1（安全止血 + 充电显示）
+- **先把 DTS sink PDO 改回 5 V only**（Nioctris 的做法），在 charger 写路径未完成前
+  不再协商 9 V/12 V。
+- 把 `qcom_pm8150b_charger.c` 改成真正只读（不调度 ICL work、不 pet wdog、
+  `CURRENT_MAX` 不可写），启用它 → 注册 `pm8150b-charger` power_supply，供 UPower
+  显示充电状态；bq27xxx 继续报容量/电流。
+- 实机确认：GNOME 电池图标显示“充电中/已充满/未充电”，百分比正确；ABL 的
+  FCC 2.0 A / FV 4.35 V / ICL 1.5 A 不变；插拔充电器不再重启。
+
+### 阶段 2（快充：与 stock 一致的安全子集）
+- 实现 PM8150B SMB5 写路径（可基于现有 qcom_pm8150b_charger.c 或修复后的 qcom_smbx
+  SMB5 补丁），全部数值来自 §2：
+  - FV 4.48 V（JEITA 45–50 °C → 4.20 V）；
+  - step charging：4.25–4.48 V 降到 6.4 A；JEITA 低温/高温 1.92 A；
+  - ICL ≤ 3.0 A（`qcom,usb-icl-ua`），并受 PD 源 CURRENT_MAX 限制；
+  - PD sink PDO 恢复 stock 的 5 V/3 A + 9 V/3 A + 12 V/2.25 A；
+  - 协商到 9 V/12 V 后设置 `USBIN_ADAPTER_ALLOW`（0x02/0x04），否则 USBIN_OV。
+- **没有 SMB1396 charge pump 时不得把 FCC 设成 stock 的 9.2 A / 6.4 A**：
+  那些值假设 2× SMB1396 并联分流。必须先把 FCC 限制在“仅 PM8150B 主充电器”
+  可安全承受的值，并且**该值需要额外证据**（datasheet / stock main_fcc_max / 实测）
+  才能写。未确定前保持 ABL 的 FCC 2.0 A（或只启用只读）。
+- 45 W PPS 快充（SMB1396 div2 pump master/slave）需要移植 vendor
+  `smb1390-charger-psy.c` 并按本机 DTBO 的 parallel mode / min-ilim 核对；在完成
+  前不宣称 45 W，也不向 PD 源请求 PPS。
+
+### 阶段 3（验证与文档）
+- 每次改动记录：来源（DTBO 行号）、寄存器地址、旧值/新值、读回值、实测温度/电流。
+- 安全护栏：若 VBAT > 4.40 V（除已核对的 4.48 V 档）、T > 45 °C、充电电流异常，
+  立即停充（先做只读监测，再决定是否自动停充）。
+
+## 6. 已实现（离线构建，待实机验证）
+
+- `patches/0051`（阶段 1，`subsystems13`，#24）：DTS sink PDO 5 V only；`qcom_pm8150b_charger.c`
+  真正只读（不写 ICL、不 pet 看门狗、`CURRENT_MAX` 不可写）；SMB5 状态枚举修正。
+  `CONFIG_CHARGER_QCOM_PM8150B=y`（`init_hw=0`、`set_float_voltage=0` 默认）。
+- `patches/0052`（阶段 2，`subsystems14`，#26）：`stock_policy=1` 时的 2 s 周期策略，
+  数值全部来自本页 §2：
+  - JEITA FCC（`jeita-fcc-ranges-30w`）：0–15 °C 1.92 A、15–45 °C **5.8 A**、
+    45–50 °C 1.92 A；超出 0–50 °C 停充（清 `CHARGING_ENABLE_CMD`），回范围恢复。
+  - JEITA FV：0–45 °C 4.48 V、45–50 °C 4.20 V。
+  - step charging：VBAT ≥ 4.25 V 时 FCC ≤ 6.4 A（30 W profile 下已被 5.8 A 覆盖）。
+  - ICL = min(3.0 A, tcpm-source-psy CURRENT_MAX)；写 `USBIN_ADAPTER_ALLOW_CFG` 0x360：
+    12 V → 0x04、9 V → 0x02、5 V → 0x00。
+  - `init_hw=1` 时 init seq 清 `APSD_START_ON_CC`、清 HVDCP 自主/认证位（只留 BC1.2
+    source detect）、AICL rerun 12 s、清 USBIN suspend、开充电、关 watchdog。
+  - DTS sink PDO 恢复 stock `default-sink-caps`（5V/3A + 9V/3A + 12V/2.25A）。
+  - 使能方式：cmdline `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1`
+    （`scripts/pack_boot.py` 支持 `Y700_CMDLINE_EXTRA`）。不带参数时仍是只读。
+- **尚未实机验证**；45 W（PPS + SMB1396）未实现。下一步见 §5。
