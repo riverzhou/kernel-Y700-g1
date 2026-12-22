@@ -19,14 +19,14 @@
 - **Ubuntu 26.04.1 ARM64 已安装并持久运行**：`/dev/sda18` ext4 rw（初始 4G，已
   `resize2fs` 到 224G）；systemd `running`，0 failed；`/etc/os-release` = 26.04.1 LTS；
   重启后 SSH 重新连入已验证（`uptime -p` 0 minutes）。
-- **最新 boot_a（2026-12-23 06:15）= `artifacts/boot/boot-y700-7.3.10-subsystems22.img`**
-  （25,812,992 B，SHA-256 `fde7eac2075c7e22a78ffa21df8627324c8927879f8cfb20f1e94dbd64dc838c`）：
-  kernel 7.3.10 **#36**（06:14:14），在 #23 基础上加入充电修复 + BC1.2 三档 ICL + HC ICL mode + ITERM/auto-recharge + UCLAMP + 动态 ITERM/EXFG 维护步进；cmdline 带
+- **最新 boot_a（2026-12-23 07:00）= `artifacts/boot/boot-y700-7.3.10-subsystems23.img`**
+  （26,120,192 B，SHA-256 `5cad7b6f88b4416265bacd14cf68977f514b1abdc6c00ac36317512c9be7286f`）：
+  kernel 7.3.10 **#37**（06:58:40），在 #23 基础上加入充电修复 + BC1.2 三档 ICL + HC ICL mode + ITERM/auto-recharge + UCLAMP + 动态 ITERM/EXFG 维护步进 + ThinLTO/INIT_STACK_NONE/SQUASHFS_XZ；cmdline 带
   `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1`，DTS sink PDO
   为 stock 5V/3A+9V/3A+12V/2.25A。上一版：`subsystems17`（#30，21:00）、`subsystems15`
   （#28，5V-only 只读阶段）、`subsystems16`（#29，阶段 2b）、`subsystems13`（#24）；
   `subsystems18`（#31）为 BC1.2 补丁前版本，`subsystems19`（#32）为 HC mode 补丁前版本，
-  `subsystems20`（#33）为 ITERM/UCLAMP 补丁前版本，`subsystems21`（#34）为动态 ITERM/EXFG 前版本。
+  `subsystems20`（#33）为 ITERM/UCLAMP 补丁前版本，`subsystems21`（#34）为动态 ITERM/EXFG 前版本，`subsystems22`（#36）为 ThinLTO 前版本。
   kernel 7.3.10 **#31**，WiFi/QCA6390、BT/QCA、QDSP6/ADSP、WCD9385、
   双 CS35L45、USB-C DP 驱动全部 built-in；config 为当前
   `kernel/config/y700-abl-lean.config`（含 `CONFIG_PHY_QCOM_QMP_PCIE=y`、`GPIO_SHARED_PROXY=y`），
@@ -193,8 +193,8 @@ bash /mnt/d/GitHub/Y700/scripts/build_boot.sh
   **不要开 `set_float_voltage=1`**（FV 公式仍是错误的 PMI8998 尺度）。
 - 当前配置为音频启用了 PAS/ADSP；CDSP、SLPI、相机、视频（venus/iris）节点仍 disabled，
   不要在没有固件/验证时重新打开。旧 config 中的 `QCOM_Q6V5_PAS` 曾未设置，已改 =y。
-- 当前产物：`artifacts/boot/boot-y700-7.3.10-subsystems22.img`（25,812,992 B，sha256
-  `fde7eac2…838c`）、`Image-7.3.10-exfg.gz`、`y700-initramfs-next.cpio.gz`（8,387,399 B，含
+- 当前产物：`artifacts/boot/boot-y700-7.3.10-subsystems23.img`（26,120,192 B，sha256
+  `5cad7b6f…286f`）、`Image-7.3.10-snap.gz`、`y700-initramfs-next.cpio.gz`（8,387,399 B，含
   ADSP/BT/WiFi/regulatory.db 等）；DTB 179,803 B（4-lane DP + HBR3 link-frequencies）。Image 先过
   `scripts/wrap_image.py`（前置 0x180000 B）。
 - `scripts/pack_boot.py` 参数：`<stock_boot.img> <Image.gz> <initramfs.cpio.gz>
