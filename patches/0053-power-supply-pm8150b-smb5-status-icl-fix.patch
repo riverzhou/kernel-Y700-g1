@@ -1,0 +1,79 @@
+diff --git a/drivers/power/supply/qcom_pm8150b_charger.c b/drivers/power/supply/qcom_pm8150b_charger.c
+index 810bd1ddf..52eaaace5 100755
+--- a/drivers/power/supply/qcom_pm8150b_charger.c
++++ b/drivers/power/supply/qcom_pm8150b_charger.c
+@@ -41,6 +41,7 @@ module_param(set_float_voltage, bool, 0444);
+  * is written. Enable only after the read path has been validated.
+  */
+ static bool init_hw;
++static bool stock_policy;   /* declared early: used by smb5_status_change_work */
+ module_param(init_hw, bool, 0444);
+ MODULE_PARM_DESC(init_hw,
+ 		 "Run smb5_init_hw() on probe, programming 12 charger registers (default: no)");
+@@ -454,11 +455,13 @@ static int smb5_get_prop_status(struct smb5_chip *chip, int *val)
+ 		return rc;
+ 	}
+ 
+-	if (stat[1] & VBATT_GTET_INHIBIT_BIT) {
+-		*val = POWER_SUPPLY_STATUS_NOT_CHARGING;
+-		return 0;
+-	}
+-
++	/*
++	 * SMB5: BATTERY_CHARGER_STATUS_2 only defines CHARGER_ERROR_STATUS_BAT_OV_BIT
++	 * (BIT(1)) in the vendor register map.  The old SMB2-style
++	 * VBATT_GTET_INHIBIT_BIT (BIT(5)) test fired while charging at 5 V
++	 * (status_2 = 0x28) and wrongly reported "Not charging".  Leave the
++	 * decoding to BATTERY_CHARGER_STATUS_1[2:0] below.
++	 */
+ 	stat[0] = stat[0] & BATTERY_CHARGER_STATUS_MASK;
+ 
+ 	switch (stat[0]) {
+@@ -620,7 +623,13 @@ static void smb5_status_change_work(struct work_struct *work)
+ 	}
+ 
+ set_current_limit:
+-	smb5_set_current_limit(chip, current_ua);
++	/*
++	 * With stock_policy=1 the policy work owns ICL (stock usb-icl-ua 3.0 A
++	 * capped by the PD contract).  This BC1.2 path would otherwise set the
++	 * DCP default 3.3 A on plug, exceeding the 9 V/3 A contract.
++	 */
++	if (!(init_hw && stock_policy))
++		smb5_set_current_limit(chip, current_ua);
+ 	power_supply_changed(chip->chg_psy);
+ }
+ 
+@@ -844,7 +853,6 @@ static irqreturn_t smb5_handle_wdog_bark(int irq, void *data)
+ #define Y700_FV_STEP_UV		10000
+ #define Y700_FCC_REG_STEP_UA	50000
+ 
+-static bool stock_policy;
+ module_param(stock_policy, bool, 0444);
+ MODULE_PARM_DESC(stock_policy,
+ 		 "Run the stock-DTBO JEITA/step-charge policy (default: no)");
+@@ -1001,6 +1009,24 @@ static void smb5_policy_work(struct work_struct *work)
+ 	}
+ 
+ set_icl:
++	/*
++	 * Re-read the programmed ICL register every cycle: if another path
++	 * (BC1.2 work, ABL, user) changed it, re-assert the policy value.
++	 */
++	{
++		unsigned int raw_icl = 0;
++
++		rc = regmap_read(chip->regmap,
++				 chip->base + USBIN_CURRENT_LIMIT_CFG, &raw_icl);
++		if (!rc && (raw_icl & USBIN_CURRENT_LIMIT_MASK) !=
++		    (unsigned int)(icl_ua / Y700_FCC_REG_STEP_UA)) {
++			dev_info(chip->dev,
++				 "stock-policy: icl register 0x%02x != %u uA, re-asserting\n",
++				 raw_icl & USBIN_CURRENT_LIMIT_MASK, icl_ua);
++			chip->policy_icl_ua = -1;
++		}
++	}
++
+ 	if (chip->policy_icl_ua != icl_ua) {
+ 		rc = smb5_set_current_limit(chip, icl_ua);
+ 		if (!rc) {
