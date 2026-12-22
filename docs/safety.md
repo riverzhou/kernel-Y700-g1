@@ -98,3 +98,15 @@
 - 只启用 `BATTERY_BQ27XXX=y` 只读电量计。
 - 不加 `androidboot.*` 以外未知的电源参数；不改 DTS 里的 regulator 数值。
 - 若为了调试要改 DTS，先确认改动不涉及电压/电流/时序。
+
+## 8. 2026-12-22 充电修复后的现状（取代 §3/§7 的“全部关闭”）
+
+- `CONFIG_CHARGER_QCOM_PM8150B=y`（默认 `init_hw=0`、`set_float_voltage=0` 只读），
+  `CONFIG_CHARGER_QCOM_SMB2` 仍未设置，`CONFIG_QCOM_SPMI_ADC5=y`。
+- 阶段 2 镜像（当前 subsystems18/#31）cmdline：`qcom_pm8150b_charger.init_hw=1
+  qcom_pm8150b_charger.stock_policy=1`，启用 stock 策略写路径；参数逐项来自本机 DTBO
+  （docs/charging.md）：stock 30 W profile FCC 5.8 A、FV 4.48 V、JEITA 1.92/5.8/1.92 A、
+  step 6.4 A、ICL 3.0 A、sink PDO 5V/3A+9V/3A+12V/2.25A、adapter-allow 跟随 9V/12V。
+- **仍禁止**：`set_float_voltage=1`（FV 公式是错误 PMI8998 尺度）；写 9.2 A（45 W 需
+  2× SMB1396 泵，未移植）；在没设 adapter-allow 的情况下协商 9V/12V（2026-12-22
+  20:17 的重启最可能与此有关）；未核对来源的电压/电流。

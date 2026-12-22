@@ -19,9 +19,13 @@
 - **Ubuntu 26.04.1 ARM64 已安装并持久运行**：`/dev/sda18` ext4 rw（初始 4G，已
   `resize2fs` 到 224G）；systemd `running`，0 failed；`/etc/os-release` = 26.04.1 LTS；
   重启后 SSH 重新连入已验证（`uptime -p` 0 minutes）。
-- **最新 boot_a（2026-12-22 19:48）= `artifacts/boot/boot-y700-7.3.10-subsystems12.img`**
-  （25,792,512 B，SHA-256 `6e994c0e665410a0b2b97b306ec29614af138631be0f4459dc31d0d53530f8db`）：
-  kernel 7.3.10 **#23**（19:42:01），WiFi/QCA6390、BT/QCA、QDSP6/ADSP、WCD9385、
+- **最新 boot_a（2026-12-22 21:43）= `artifacts/boot/boot-y700-7.3.10-subsystems18.img`**
+  （25,808,896 B，SHA-256 `055272b55e628186e5c14aeda32abaab048401773488cba7d8376261d22e81f1`）：
+  kernel 7.3.10 **#31**（21:42:39），在 #23 基础上加入充电修复（见下）；cmdline 带
+  `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1`，DTS sink PDO
+  为 stock 5V/3A+9V/3A+12V/2.25A。上一版：`subsystems17`（#30，21:00）、`subsystems15`
+  （#28，5V-only 只读阶段）、`subsystems16`（#29，阶段 2b）、`subsystems13`（#24）。
+  kernel 7.3.10 **#31**，WiFi/QCA6390、BT/QCA、QDSP6/ADSP、WCD9385、
   双 CS35L45、USB-C DP 驱动全部 built-in；config 为当前
   `kernel/config/y700-abl-lean.config`（含 `CONFIG_PHY_QCOM_QMP_PCIE=y`、`GPIO_SHARED_PROXY=y`），
   工作构建目录 **`/home/river/y700/linux/build-next`**；initramfs 8,387,399 B 已含
@@ -179,14 +183,16 @@ bash /mnt/d/GitHub/Y700/scripts/build_boot.sh
 - 检查：`strings Image | grep 'Linux version 7.3.10'`；`/proc/iomem` 的 Kernel code 应为
   `a0200000` 开头；`/proc/device-tree/memory/reg` 应为 ABL 填的三组 bank。
 - GCC 对照构建：`O=build-gcc CROSS_COMPILE=aarch64-linux-gnu-`（Shio 原配工具链是 GCC）。
-- 配置安全：`build-oldcfg/.config` / `kernel/config/y700-abl-lean.config` 里
-  `CONFIG_CHARGER_QCOM_PM8150B` 和 `CONFIG_CHARGER_QCOM_SMB2` **必须保持未设置**
-  （旧 config 实际是 `=m`，模块未安装/未加载；已修正为未设置并重建 #13/#14）。
-  `CONFIG_BATTERY_BQ27XXX=y`（只读电量计）可以保留。
+- 配置安全（2026-12-22 21:44 起）：`CONFIG_CHARGER_QCOM_PM8150B=y`（默认 `init_hw=0`、
+  `set_float_voltage=0` 只读；只有 cmdline `qcom_pm8150b_charger.init_hw=1
+  qcom_pm8150b_charger.stock_policy=1` 才启用 stock 策略写路径），
+  `CONFIG_CHARGER_QCOM_SMB2` 仍未设置，`CONFIG_QCOM_SPMI_ADC5=y`（IIO 通道必需）。
+  `CONFIG_BATTERY_BQ27XXX=y`（只读电量计）保留。充电参数/审计/实测见 docs/charging.md。
+  **不要开 `set_float_voltage=1`**（FV 公式仍是错误的 PMI8998 尺度）。
 - 当前配置为音频启用了 PAS/ADSP；CDSP、SLPI、相机、视频（venus/iris）节点仍 disabled，
   不要在没有固件/验证时重新打开。旧 config 中的 `QCOM_Q6V5_PAS` 曾未设置，已改 =y。
-- 当前产物：`artifacts/boot/boot-y700-7.3.10-subsystems12.img`（25,792,512 B）、
-  `Image-7.3.10-subsystems11.gz`、`y700-initramfs-next.cpio.gz`（8,387,399 B，含
+- 当前产物：`artifacts/boot/boot-y700-7.3.10-subsystems18.img`（25,808,896 B，sha256
+  `055272b5…81f1`）、`Image-7.3.10-stage2d.gz`、`y700-initramfs-next.cpio.gz`（8,387,399 B，含
   ADSP/BT/WiFi/regulatory.db 等）；DTB 179,803 B（4-lane DP + HBR3 link-frequencies）。Image 先过
   `scripts/wrap_image.py`（前置 0x180000 B）。
 - `scripts/pack_boot.py` 参数：`<stock_boot.img> <Image.gz> <initramfs.cpio.gz>

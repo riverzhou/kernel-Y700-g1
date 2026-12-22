@@ -8,8 +8,11 @@
 
 - 任何电压、电流、PDO、GPIO 有效电平、复位时序都以**本机 TB-9707F 原厂 DTBO /
   固件**为准；不能拿别的 SM8250 机型参数猜。
-- 充电驱动 `CONFIG_CHARGER_QCOM_PM8150B` / `CONFIG_CHARGER_QCOM_SMB2` 保持未设置；
-  0019 SMB5 写路径不启用。不要为了“修充电”重新打开。
+- 充电（2026-12-22 21:44 起）：`CONFIG_CHARGER_QCOM_PM8150B=y` 只读默认（`init_hw=0`）；
+  只有带 cmdline `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1` 的
+  subsystems18/#31 启用 stock 30 W 策略（9V/3A、FCC 5.8 A、FV 4.48 V、ICL 3.0 A）。
+  `CHARGER_QCOM_SMB2` 仍未设置，`QCOM_SPMI_ADC5=y` 必需。**不要开 `set_float_voltage=1`**
+  （错误的 PMI8998 FV 公式），不要写 9.2 A（需 2× SMB1396 泵）。详见 docs/charging.md。
 - 不要直接 raw I2C 读写 CS35L45。曾因 amp runtime suspend 时直接访问 0x4820
   造成 I2C/IRQ 线程卡住，只能重启恢复；寄存器调试应通过驱动 regmap/控件并保持
   amp 唤醒。
