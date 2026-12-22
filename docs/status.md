@@ -892,3 +892,20 @@
   充电器仍插着（PD 9V/3A）：policy 日志正常（adapter_allow=0x02、fcc=5.8A、fv=4.48V、
   icl=3.0A），0x1370=0x3c、0x1061=0x74、0x1070=0x58、0x1310=0x10（无 OV），稳定。
   **PD 回归通过**。BC1.2 三档的实机测试待用户接 PC USB 口（SDP）或 5V USB-A 充电器（DCP）。
+
+### 2026-12-23 05:26–05:31：HC ICL mode 补丁（#33 / subsystems20）——PC USB-C 3A 广告生效
+
+- 现象：接 PC 的 USB-C 口（CC Rp=3A、BC1.2 SDP），policy 写了 0x1370=3A，但 PMIC
+  ICL 状态寄存器 0x1106/1107/1108 都是 0x12=0.9A（HW auto 按 SDP/USB3 900mA 限）。
+  原因是 init 把 ICL_OVERRIDE_AFTER_APSD 清 0（HW auto），写的 ICL 不生效。
+- 按 vendor `smblib_set_icl_current()` 的 HC 模式补丁（0056）：policy 第一次运行时
+  置 `USBIN_LOAD_CFG.ICL_OVERRIDE_AFTER_APSD=1`（0x1365 0xa5→0xb5），保留
+  USBIN_MODE_CHG=1 / CMD_ICL_OVERRIDE=0，之后 0x1370 的 ICL 生效。
+- 构建 **#33**（05:28:17）、`subsystems20`（25,804,800 B，SHA-256
+  `89d8afb3a093661958b097284939da7f2c8ca6a1378915bd052ebd3219e994d2`），05:29 刷入
+  （PC 口仍接着）。dmesg：`stock-policy: HC ICL mode (ICL_OVERRIDE_AFTER_APSD=1)`；
+  0x1365=0xb5、0x1370=0x3c、0x1106=0x3c（3A）、0x1107/0x1108=0x1f（AICL 稳定在
+  1.55A，5V 被拉到 ~4.74V，AICL 自动降流）；0x1310=0x10（无 OV）；电池 Charging
+  +0.236A、100%、4.479V、28.2°C。**HC 模式生效，比之前 0.9A 有提高**。
+- 未做：真正的 CDP/DCP 源实测；SDP Rp default（墙插充电器）的 ICL 是否也需要切
+  SW_OVERRIDE_USB51_MODE 未验证（当前 HW auto + 0x1370=0.5A 实测能认 SDP）。
