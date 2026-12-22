@@ -1,7 +1,7 @@
 # Y700 (TB-9707F) 工程协作指南 — 给后续 agent
 
 本文件是 `D:\GitHub\Y700` 的操作入口。**先读 README.md、docs/safety.md、docs/status.md，以及经验集中版 docs/lessons-learned.md。**
-时间基准：2026-12-22（Asia/Shanghai）。
+时间基准：2026-12-23（Asia/Shanghai）。
 
 ## 0. 最高原则（用户明确要求，优先于一切进度）
 
@@ -56,8 +56,8 @@
 - Windows 工作区：`D:\GitHub\Y700`（本仓库）。Git：`origin` 指向内网 gitlab，`github`
   指向 `https://github.com/riverzhou/kernel-Y700-g1.git`（空仓库，可能稍后推送）。
 - WSL1：`wsl.exe -d Ubuntu-26.04 -u root -- bash ...`；内核源码在
-  `/home/river/y700/linux`（v7.3.10，分支 `y700-7.3.10`，46 commits），构建在
-  `O=build`（Clang）与 `O=build-gcc`（GCC 13）。
+  `/home/river/y700/linux`（v7.3.10，分支 `y700-7.3.10`，53 commits = v7.3.10 + 46 Shio + 6 我们），
+  构建在 `O=build-next`（Clang 23 + LLD + ThinLTO，当前）；`O=build-gcc` 为 GCC 对照。
 - WSL 构建必须用 ext4 路径（/home/river/...），不要用 /mnt/d（NTFS 大小写冲突）。
 - WSL 里 git 访问 /mnt/d 的仓库需 `git config --global --add safe.directory '*'`
   （已设）。
