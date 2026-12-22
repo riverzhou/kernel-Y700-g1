@@ -616,3 +616,63 @@
   可能 busy，桌面采集用 `pw-record`。WirePlumber 输入规则已固定 `audio.rate=48000`，
   避免 WCD TX 报 `Invalid TX sample rate: 44100`。NetworkManager 已启用但只管理
   WiFi，ethernet 留给 networkd；用户已连上 `ttslow5G` 并确认可上网。
+
+### 2026-12-22 19:30–20:10：用户复测的五个问题
+
+- **蓝牙键盘鼠标不响应 → 已修复**：根因是内核缺 `CONFIG_UHID`（`/dev/uhid`
+  不存在），而两款设备 `QingLong 4.0` 与 `Logi M196` 都是 BLE HOG（UUID
+  0x1812）；BlueZ 的 input 插件需要 UHID 才能把 HID report 变成 input 设备。
+  config 加 `CONFIG_UHID=y`、`CONFIG_INPUT_UINPUT=y`，重建 kernel **#23**
+  （19:42:01）；启动后 `/dev/uhid`、`/dev/uinput` 存在。通过
+  `bluetoothctl connect` 连接两个已配对设备后，出现 `Logi M196 Mouse`
+  （event14）和 `QingLong 4.0 Keyboard`（event15，另有 Mouse event16），
+  hidraw6/hidraw7 等；用户已实测键盘、鼠标均能操作。
+- **GNOME 没有有线网络设置 → 已修复**：原来
+  `/usr/lib/NetworkManager/conf.d/10-globally-managed-devices.conf` 的
+  `unmanaged-devices=*,except:type:wifi,except:type:gsm,except:type:cdma`
+  把 ethernet 排除在 NM 之外。已在
+  `/etc/NetworkManager/conf.d/10-globally-managed-devices.conf` 覆盖为
+  `*,except:type:wifi,except:type:gsm,except:type:cdma,except:type:ethernet`；
+  新建 NM keyfile `/etc/NetworkManager/system-connections/y700-ethernet.nmconnection`
+  （id `y700-ethernet`，静态 192.168.3.109/24，网关 192.168.3.253，DNS
+  202.96.209.5），并把 `/etc/systemd/network/20-ethernet.network` 改名为
+  `.disabled`，重启 networkd/NM。现在 `nmcli` = `enx0826ae3a0ccf:ethernet:connected:y700-ethernet`，
+  用户确认 GNOME 能看到有线并已连接；重启后也能自动连接。
+- **扬声器 100% 仍很小 → 已修复**：检查发现默认 PipeWire sink 是
+  `Volume: 0.00 [MUTED]`（我们早先测试时留下的状态）；已
+  `wpctl set-mute @DEFAULT_AUDIO_SINK@ 0; wpctl set-volume ... 1.0`，
+  用户确认音量明显变大且正常。硬件 `SPK1/2 Digital PCM Volume=409`、
+  `Analog PCM Volume=3` 仍是 stock 值，没有超 stock 增益。
+- **不接有线 USB hub 启动卡 kernel log → 已恢复**：之前的失败 boot 里
+  GNOME Shell 在首次 KMS 提交时报 `Failed to post KMS update:
+  drmModeAtomicCommit: EINVAL`，随后大量 `Page flip failed`，所以停留在
+  fbcon/kernel log；当时根文件系统网络配置处于“networkd 不管、NM 也
+  unmanaged”的中间状态。修正 NM 全局管理并关闭 networkd 的 ethernet 后，
+  用户实测 **2-lane 无 hub 冷启动可进 GNOME**；随后在无 hub 状态通过 WiFi
+  刷入 4-lane `subsystems12` 冷启动：`journalctl -b _COMM=gnome-shell |
+  grep -c 'Page flip failed' = 0`，GNOME 会话 Active，用户确认可正常进桌面。
+  所以此前把失败归因于 4-lane DTB 是混淆了变量；当前 4-lane + 无 hub 正常。
+- **DTS 告警清理**：按 vendor fragment@47 给 `&vamacro` 加
+  `vdd-micb-supply = <&vreg_s4a_1p8>`、`qcom,dmic-sample-rate = <600000>`
+  （vendor 0x927c0）；按 vendor DTBO `<0x44 0x08>` 把两个 CS35L45 的
+  interrupt 从 EDGE_BOTH 改成 `IRQ_TYPE_LEVEL_LOW`。这些去掉了
+  `va_macro ... qcom,dmic-sample-rate missing`、`supply vdd-micb not found`、
+  `irq: type mismatch hwirq-68` 三条告警。
+- **最终 boot_a**：`artifacts/boot/boot-y700-7.3.10-subsystems12.img`，
+  SHA-256 `6e994c0e665410a0b2b97b306ec29614af138631be0f4459dc31d0d53530f8db`，
+  25,792,512 B；kernel `7.3.10 #23 SMP PREEMPT Tue Dec 22 19:42:01 CST 2026`；
+  Image-7.3.10-subsystems11.gz SHA-256
+  `2ffeb933fa5b2a7f3ca1435ebbbe93dd6cc8b70779226a72d5f3269d02abba18`；
+  initramfs 仍为 8,387,399 B（SHA `ba108fe0…`）；DTB 179,803 B。
+  仓库 config 已同步 build-next/.config，新增 `CONFIG_UHID=y`、
+  `CONFIG_INPUT_UINPUT=y`（以及原来的 BT_HIDP/HIDRAW/HID_GENERIC）。
+- **dmesg 并不完全干净（用户问）**：当前 `dmesg --level=err,warn` 仍有以下
+  条目（无 hub 的 4-lane boot；接 hub 时另有 `typec_displayport ... -71`）：
+  `msm_dsi ae96000.dsi ... dsi_get_phy: phy driver is not ready`；
+  `Bluetooth: Received HCI_IBS_WAKE_ACK in tx state 0`（两次）；
+  `rx_macro ... Unsorted reg_defaults, sorting the copy`；
+  `qcom-soundwire ... din-ports/dout-ports mismatch`（四条）以及
+  `SWR read enable valid mismatch`；`MultiMedia1: ASoC: no backend DAIs enabled`
+  一条（启动早期 UCM 路由尚未生效时）。没有 CS35L45 mailbox/watchdog、
+  vamacro/IRQ/typec 以外的 error；不能称“干净无警告”。这些剩余项多数为
+  驱动/固件提示，显示、音频、WiFi、BT 输入均正常。

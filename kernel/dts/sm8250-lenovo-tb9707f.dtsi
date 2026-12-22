@@ -1523,6 +1523,9 @@
 
 &vamacro {
 	status = "okay";
+	/* Vendor fragment@47: va-vdd-micb-supply = S4A, va-dmic-sample-rate = 600000. */
+	vdd-micb-supply = <&vreg_s4a_1p8>;
+	qcom,dmic-sample-rate = <600000>;
 };
 
 &swr1 {
@@ -1762,7 +1765,8 @@
 		#sound-dai-cells = <1>;
 		reset-gpios = <&tlmm 131 GPIO_ACTIVE_HIGH>;
 		interrupt-parent = <&tlmm>;
-		interrupts = <68 IRQ_TYPE_EDGE_BOTH>;
+		/* Vendor DTBO: <0x44 0x08>, i.e. TLMM 68, level-low. */
+		interrupts = <68 IRQ_TYPE_LEVEL_LOW>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&cs35l45_reset_default &cs35l45_irq_default>;
 		vdd-a-supply = <&vreg_s4a_1p8>;
@@ -1778,7 +1782,7 @@
 		#sound-dai-cells = <1>;
 		reset-gpios = <&tlmm 131 GPIO_ACTIVE_HIGH>;
 		interrupt-parent = <&tlmm>;
-		interrupts = <68 IRQ_TYPE_EDGE_BOTH>;
+		interrupts = <68 IRQ_TYPE_LEVEL_LOW>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&cs35l45_reset_default &cs35l45_irq_default>;
 		vdd-a-supply = <&vreg_s4a_1p8>;
