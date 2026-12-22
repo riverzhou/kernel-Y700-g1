@@ -11,7 +11,7 @@
 
 具体红线见 `docs/safety.md`。违反红线的“快一点出结果”一律不做。
 
-## 1. 当前状态（2026-12-22 19:25；每次行动前以 docs/status.md 为准）
+## 1. 当前状态（2026-12-22 20:10；每次行动前以 docs/status.md 为准）
 
 - 设备：Lenovo Legion Y700 Gen1，**TB-9707F**，SM8250-AC（Snapdragon 870），**12GB RAM**，
   256 GB UFS。本机 `MemTotal` ≈ 11.8 GB（11.53 GiB）。
@@ -19,22 +19,29 @@
 - **Ubuntu 26.04.1 ARM64 已安装并持久运行**：`/dev/sda18` ext4 rw（初始 4G，已
   `resize2fs` 到 224G）；systemd `running`，0 failed；`/etc/os-release` = 26.04.1 LTS；
   重启后 SSH 重新连入已验证（`uptime -p` 0 minutes）。
-- **最新 boot_a（2026-12-22 19:09）= `artifacts/boot/boot-y700-7.3.10-subsystems10.img`**
-  （25,788,416 B，SHA-256 `849a9fd85e6c3d4a951fddc230aa9e6b1b9ec55487e6b962ea30a149fb065b44`）：
-  kernel 7.3.10 **#22**（18:39:07），WiFi/QCA6390、BT/QCA、QDSP6/ADSP、WCD9385、
+- **最新 boot_a（2026-12-22 19:48）= `artifacts/boot/boot-y700-7.3.10-subsystems12.img`**
+  （25,792,512 B，SHA-256 `6e994c0e665410a0b2b97b306ec29614af138631be0f4459dc31d0d53530f8db`）：
+  kernel 7.3.10 **#23**（19:42:01），WiFi/QCA6390、BT/QCA、QDSP6/ADSP、WCD9385、
   双 CS35L45、USB-C DP 驱动全部 built-in；config 为当前
   `kernel/config/y700-abl-lean.config`（含 `CONFIG_PHY_QCOM_QMP_PCIE=y`、`GPIO_SHARED_PROXY=y`），
   工作构建目录 **`/home/river/y700/linux/build-next`**；initramfs 8,387,399 B 已含
   ADSP、BT、WiFi 与 regulatory.db（CS35L45 固件在 rootfs，不在 initramfs）。新增
+  `CONFIG_UHID=y`、`CONFIG_INPUT_UINPUT=y`（BLE HID 键盘鼠标必需）；DTS 还按 vendor
+  加了 vamacro `vdd-micb-supply`/`dmic-sample-rate=600000` 和 CS35L45
+  `IRQ_TYPE_LEVEL_LOW`，去掉三条告警。新增
   patches `0049`（CS35L45 firmware-uid/boot remap/SYNC/no-hibernate）与 `0050`
   （DTS 开启 WiFi/audio/DP，`mdss_dp_out data-lanes=<0 1 2 3>` + HBR3 link-frequencies）。
-  实机：WiFi 已连 `ttslow5G` 并上网、蓝牙扫描正常、扬声器立体声+麦克风回环、
-  PipeWire 48k 播放/采集、USB3 5Gbps 链路正常；**DP 外接显示器 4K60 已由用户确认
-  正常（4 lanes HBR2，533.28MHz，bpp 30）**。4-lane DP 与 USB3 不能同时（同一端口
-  全部高速 lane 给 DP）；USB3 5Gbps 是不接 DP 时验证的。蓝牙配对/A2DP 仍待实测。
+  实机：WiFi 已连 `ttslow5G` 并上网、蓝牙键盘/鼠标已连接并用户实测可用、扬声器
+  立体声+麦克风回环、PipeWire 48k 播放/采集、USB3 5Gbps 链路正常；**DP 外接显示器
+  4K60 已由用户确认正常（4 lanes HBR2，533.28MHz，bpp 30）**。4-lane DP 与 USB3
+  不能同时（同一端口全部高速 lane 给 DP）；USB3 5Gbps 是不接 DP 时验证的。
+  **无 USB hub 的 4-lane 冷启动已恢复**（Page flip failed=0，用户确认进 GNOME）。
   当前 rootfs 已安装 Shio UCM/ids/jack/audio 服务，
   `rootfs/tb9707f-jack` 与 `rootfs/51-y700-format.conf` 是本仓库修正版；NetworkManager
-  已启用（只管理 WiFi，ethernet 留给 networkd）。
+  已启用且**同时管理 WiFi 与有线**（`/etc/NetworkManager/conf.d/10-globally-managed-devices.conf`
+  覆盖 Ubuntu server 默认的 unmanaged 规则；`y700-ethernet` 静态 profile 192.168.3.109/24；
+  networkd 的 `20-ethernet.network` 已 disable）。GNOME 有线设置已可见，重启自动连接。
+  默认 PipeWire sink 曾经被 mute 成 0.00；已取消静音并设 1.00，用户确认音量正常。
 - 上一版 / 回滚镜像：`artifacts/boot/boot-y700-7.3.10-abl-lean.img`（16,220,160 B，
   SHA-256 `f79b9ae1038aa251537f59876af1d7591c92965b34e011780bf801c6518043f8`）：
   mainline 7.3.10（Clang 23.1.8，`#14`，16:51:31）+ Shio 48 补丁中的 46 个 +
@@ -75,10 +82,10 @@
 - 访问：
   - **生产启动不再创建 RNDIS/ACM gadget**；USB-C 默认 host（`role-switch-default-mode="host"`）。
     需 USB hub（带键盘/网卡）；有线网卡 cdc_ncm 为 enx0826ae3a0ccf。
-  - **有线**仍由 **systemd-networkd** 管理（`/etc/systemd/network/20-ethernet.network`，
-    netplan-config/networkd-dispatcher 已 disable）；NetworkManager 已启用但只管理
-    WiFi（`99-y700-ignore-ethernet.conf` 将 ethernet 留 unmanaged）；DHCP 固定
-    **192.168.3.109**，网关 192.168.3.253，DNS 202.96.209.5；apt 代理
+  - **有线与 WiFi 现由 NetworkManager 管理**（`10-globally-managed-devices.conf` 覆盖
+    Ubuntu server 的 unmanaged 规则；`y700-ethernet` 静态 profile 固定
+    **192.168.3.109/24**，网关 192.168.3.253，DNS 202.96.209.5；networkd 的
+    `20-ethernet.network` 已 disable）；apt 代理
     `http://192.168.3.251:8888`。SSH `root@192.168.3.109`，key
     `artifacts/rootfs/y700-root-ed25519`；`work/remote.py --host 192.168.3.109 "<cmd>"`。
   - **PC USB 救援镜像**：`artifacts/boot/boot-y700-abl-mem.img`（旧 #8 + 调试 initramfs，
@@ -176,9 +183,9 @@ bash /mnt/d/GitHub/Y700/scripts/build_boot.sh
   `CONFIG_BATTERY_BQ27XXX=y`（只读电量计）可以保留。
 - 当前配置为音频启用了 PAS/ADSP；CDSP、SLPI、相机、视频（venus/iris）节点仍 disabled，
   不要在没有固件/验证时重新打开。旧 config 中的 `QCOM_Q6V5_PAS` 曾未设置，已改 =y。
-- 当前产物：`artifacts/boot/boot-y700-7.3.10-subsystems10.img`（25,788,416 B）、
-  `Image-7.3.10-subsystems7.gz`、`y700-initramfs-next.cpio.gz`（8,387,399 B，含
-  ADSP/BT/WiFi/regulatory.db 等）；DTB 179,733 B（4-lane DP + HBR3 link-frequencies）。Image 先过
+- 当前产物：`artifacts/boot/boot-y700-7.3.10-subsystems12.img`（25,792,512 B）、
+  `Image-7.3.10-subsystems11.gz`、`y700-initramfs-next.cpio.gz`（8,387,399 B，含
+  ADSP/BT/WiFi/regulatory.db 等）；DTB 179,803 B（4-lane DP + HBR3 link-frequencies）。Image 先过
   `scripts/wrap_image.py`（前置 0x180000 B）。
 - `scripts/pack_boot.py` 参数：`<stock_boot.img> <Image.gz> <initramfs.cpio.gz>
   <mainline.dtb> <out.img>`；`struct` 的 dtb_size 偏移 1648，header_size 1644。
@@ -257,7 +264,7 @@ bash /mnt/d/GitHub/Y700/scripts/build_boot.sh
   `/usr/libexec/tb9707f/tb9707f-boot-successful`、systemd service 并 enable。
   `systemctl start tb9707f-boot-successful` 输出 `SLOT _a: Marked boot successful`。
 - 访问：正常启动用 `work/remote.py --host 192.168.3.109`（paramiko，key
-  `artifacts/rootfs/y700-root-ed25519`）；有线由 networkd 管理。生产 initramfs 无 RNDIS/
+  `artifacts/rootfs/y700-root-ed25519`）；有线由 NetworkManager 管理。生产 initramfs 无 RNDIS/
   ACM；LAN 失联时用救援镜像 `boot-y700-abl-mem.img` 直连 PC，再 SSH 169.254.42.1。
 - 重写 rootfs 后记得重新确认 SSH host keys / 密码 / 网络 / qbootctl service 仍在。
 

@@ -70,7 +70,7 @@ ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027）�
 | `0047` | usb: typec: qcom-pmic-typec: write TYPEC_MODE_CFG and hold CCOUT on set_cc | `a65bd019a` | 已应用 |
 | `0048` | usb: typec: qcom-pmic-typec: fix Hard Reset frame type, SIG_TX completion, and RX restart | `87a48caa3` | 已应用 |
 | `0049` | ASoC: cs35l45: Y700 firmware UID, no runtime hibernate, vendor-style DSP boot remap and SYNC | 工作树（2026-12-22） | 已应用并实机验证立体声/保护固件；详见 status |
-| `0050` | arm64: dts: qcom: tb9707f: enable WiFi, audio and USB-C DP | 工作树（2026-12-22） | 已应用并实机验证（DP 外接显示器待物理插线确认） |
+| `0050` | arm64: dts: qcom: tb9707f: enable WiFi, audio, 4-lane USB-C DP, vendor VA-macro/IRQ settings | 工作树（2026-12-22） | 已应用并实机验证：4K60、无 hub 冷启动、DMIC/IRQ 告警清理 |
 | `y700-abl-lean-cleanup` | arm64: y700: boot from ABL DTB and clean up warnings | `de113e0fb` | 已应用；当前源码 HEAD |
 
 ## 安全与配置边界
