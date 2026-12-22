@@ -909,3 +909,26 @@
   +0.236A、100%、4.479V、28.2°C。**HC 模式生效，比之前 0.9A 有提高**。
 - 未做：真正的 CDP/DCP 源实测；SDP Rp default（墙插充电器）的 ICL 是否也需要切
   SW_OVERRIDE_USB51_MODE 未验证（当前 HW auto + 0x1370=0.5A 实测能认 SDP）。
+
+### 2026-12-23 05:52–06:04：电池保护补齐（ITERM / auto-recharge）+ UCLAMP（#34 / subsystems21）
+
+- 原厂 DTBO：`qcom,chg-term-src=1`（ADC）、`qcom,chg-term-current-ma=-1100`、
+  `qcom,auto-recharge-vbat-mv=4330`。按 vendor `qpnp-smb5.c` 的实现补（patch 0057）：
+  - `CHGR_ADC_TERM_CFG_REG`(0x106C) bit0 = 1（TERM_BASED_ON_SAMPLE_CNT）；
+  - `CHGR_ADC_ITERM_UP_THD`(0x1067/68) = byteswap(-1100*32767/10000) → **0xF1EC**；
+  - `CHGR_CFG2`(0x1051) RECHG_MASK → VBAT_BASED（0x2c→…bit2:1=0b10）；
+  - `CHGR_ADC_RECHARGE_THRESHOLD`(0x107E/F) = VBAT_TO_VRAW_ADC(4330) = 22246 → **0x56E6**；
+  - `CHGR_NO_SAMPLE_TERM_RCHG_CFG`(0x106B) bits3:2 = 2。
+  读回：0x1067=f1 0x1068=ec、0x106C=0b、0x1051=2c、0x107E=56 0x107F=e6、0x106B=0a ✓。
+  效果：100% 时电流降到 1.1A 以下 → 0x1006 0x45 = TERMINATE_CHARGE →
+  `pm8150b-charger status=Full`、bq27z561 `Not charging`、current 0、4.475 V。
+  （auto-recharge 到 4.33V 的回升行为还没等到实测）
+- CPU 调度：`CONFIG_UCLAMP_TASK=y` + `CONFIG_UCLAMP_TASK_GROUP=y`（之前未设置）；
+  实机确认 `/proc/sys/kernel/sched_util_clamp_{min,max}` 存在（1024/1024）、
+  `user.slice`/`system.slice` 有 `cpu.uclamp.min/max`；`sched_energy_aware=1`（EAS 开），
+  EM `/sys/kernel/debug/energy_model/{cpu0,cpu4,cpu7}` 在，capacity 253/777/1024，
+  schedutil，qcom-cpufreq-hw。**未做基准/压力测试**。
+- 构建 **#34**（06:01:45），`subsystems21`（25,812,992 B，SHA-256
+  `03d2a921e2c217b853b2e18cfba88d81d937806ab5d7891a9db8b7508397a9ee`），06:02 刷入。
+- 仍缺：JEITA 滞回（DTBO 的 soft-hys 阈值与 soft 阈值相同，没有额外数字）、
+  FG `fg-cc-cv-threshold-mv=4340` 是 fuel-gauge 设置（bq27xxx mainline 不支持）。

@@ -19,13 +19,14 @@
 - **Ubuntu 26.04.1 ARM64 已安装并持久运行**：`/dev/sda18` ext4 rw（初始 4G，已
   `resize2fs` 到 224G）；systemd `running`，0 failed；`/etc/os-release` = 26.04.1 LTS；
   重启后 SSH 重新连入已验证（`uptime -p` 0 minutes）。
-- **最新 boot_a（2026-12-23 05:29）= `artifacts/boot/boot-y700-7.3.10-subsystems20.img`**
-  （25,804,800 B，SHA-256 `89d8afb3a093661958b097284939da7f2c8ca6a1378915bd052ebd3219e994d2`）：
-  kernel 7.3.10 **#33**（05:28:17），在 #23 基础上加入充电修复 + BC1.2 三档 ICL + HC ICL mode；cmdline 带
+- **最新 boot_a（2026-12-23 06:02）= `artifacts/boot/boot-y700-7.3.10-subsystems21.img`**
+  （25,812,992 B，SHA-256 `03d2a921e2c217b853b2e18cfba88d81d937806ab5d7891a9db8b7508397a9ee`）：
+  kernel 7.3.10 **#34**（06:01:45），在 #23 基础上加入充电修复 + BC1.2 三档 ICL + HC ICL mode + ITERM/auto-recharge + UCLAMP；cmdline 带
   `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1`，DTS sink PDO
   为 stock 5V/3A+9V/3A+12V/2.25A。上一版：`subsystems17`（#30，21:00）、`subsystems15`
   （#28，5V-only 只读阶段）、`subsystems16`（#29，阶段 2b）、`subsystems13`（#24）；
-  `subsystems18`（#31）为 BC1.2 补丁前版本，`subsystems19`（#32）为 HC mode 补丁前版本。
+  `subsystems18`（#31）为 BC1.2 补丁前版本，`subsystems19`（#32）为 HC mode 补丁前版本，
+  `subsystems20`（#33）为 ITERM/UCLAMP 补丁前版本。
   kernel 7.3.10 **#31**，WiFi/QCA6390、BT/QCA、QDSP6/ADSP、WCD9385、
   双 CS35L45、USB-C DP 驱动全部 built-in；config 为当前
   `kernel/config/y700-abl-lean.config`（含 `CONFIG_PHY_QCOM_QMP_PCIE=y`、`GPIO_SHARED_PROXY=y`），
@@ -192,8 +193,8 @@ bash /mnt/d/GitHub/Y700/scripts/build_boot.sh
   **不要开 `set_float_voltage=1`**（FV 公式仍是错误的 PMI8998 尺度）。
 - 当前配置为音频启用了 PAS/ADSP；CDSP、SLPI、相机、视频（venus/iris）节点仍 disabled，
   不要在没有固件/验证时重新打开。旧 config 中的 `QCOM_Q6V5_PAS` 曾未设置，已改 =y。
-- 当前产物：`artifacts/boot/boot-y700-7.3.10-subsystems20.img`（25,804,800 B，sha256
-  `89d8afb3…94d2`）、`Image-7.3.10-hc.gz`、`y700-initramfs-next.cpio.gz`（8,387,399 B，含
+- 当前产物：`artifacts/boot/boot-y700-7.3.10-subsystems21.img`（25,812,992 B，sha256
+  `03d2a921…a9ee`）、`Image-7.3.10-batt.gz`、`y700-initramfs-next.cpio.gz`（8,387,399 B，含
   ADSP/BT/WiFi/regulatory.db 等）；DTB 179,803 B（4-lane DP + HBR3 link-frequencies）。Image 先过
   `scripts/wrap_image.py`（前置 0x180000 B）。
 - `scripts/pack_boot.py` 参数：`<stock_boot.img> <Image.gz> <initramfs.cpio.gz>

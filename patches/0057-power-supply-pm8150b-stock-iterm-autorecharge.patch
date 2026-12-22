@@ -1,0 +1,124 @@
+diff --git a/drivers/power/supply/qcom_pm8150b_charger.c b/drivers/power/supply/qcom_pm8150b_charger.c
+index f5e613072..24d0d879b 100755
+--- a/drivers/power/supply/qcom_pm8150b_charger.c
++++ b/drivers/power/supply/qcom_pm8150b_charger.c
+@@ -91,6 +91,24 @@ MODULE_PARM_DESC(set_float_voltage,
+ #define SOC_BASED_RECHG_BIT			BIT(1)
+ #define CHARGER_INHIBIT_BIT			BIT(0)
+ 
++/* Stock termination / recharge (vendor smb5-reg.h, DTBO 01.dts) */
++#define CHGR_ADC_ITERM_UP_THD_MSB_REG		0x67
++#define CHGR_ADC_ITERM_LO_THD_MSB_REG		0x69
++#define CHGR_NO_SAMPLE_TERM_RCHG_CFG_REG	0x6B
++#define NO_OF_SAMPLE_FOR_RCHG			GENMASK(3, 2)
++#define NO_OF_SAMPLE_FOR_RCHG_SHIFT		2
++#define CHGR_ADC_TERM_CFG_REG			0x6C
++#define TERM_BASED_ON_SYNC_CONV_OR_SAMPLE_CNT	BIT(0)
++#define TERM_BASED_ON_SAMPLE_CNT		1
++#define CHGR_ADC_RECHARGE_THRESHOLD_MSB_REG	0x7E
++#define Y700_RECHG_MASK				GENMASK(2, 1)
++#define Y700_VBAT_BASED_RECHG_BIT		BIT(2)
++#define Y700_ITERM_HI_MA			(-1100)
++#define Y700_AUTO_RECHARGE_MV			4330
++#define Y700_ADC_ITERM_MASK			32767
++#define Y700_ITERM_LIMIT_MA			10000
++#define Y700_VBAT_TO_VRAW_ADC(v)		((u64)(v) * 1000000ULL / 194637ULL)
++
+ #define PRE_CHARGE_CURRENT_CFG			0x60
+ #define PRE_CHARGE_CURRENT_SETTING_MASK		GENMASK(2, 0)
+ 
+@@ -342,6 +360,7 @@ struct smb5_chip {
+ 	int policy_allow;
+ 	bool policy_disabled;
+ 	bool policy_hc_mode;
++	bool policy_termination_set;
+ };
+ 
+ static enum power_supply_property smb5_properties[] = {
+@@ -912,6 +931,69 @@ static int smb5_policy_write_fv(struct smb5_chip *chip, unsigned int uv)
+ 				  (uv - Y700_FV_BASE_UV) / Y700_FV_STEP_UV);
+ }
+ 
++/*
++ * Stock termination / recharge configuration from the Y700 DTBO (01.dts):
++ *   qcom,chg-term-src = <1> (ADC)
++ *   qcom,chg-term-current-ma = <0xfffffbb4> = -1100
++ *   qcom,auto-recharge-vbat-mv = <0x10ea> = 4330
++ * Mirrors vendor qpnp-smb5.c: smb5_configure_iterm_thresholds_adc() plus
++ * the VBAT-based auto-recharge programming.
++ */
++static int smb5_policy_setup_termination(struct smb5_chip *chip)
++{
++	s64 raw;
++	u16 iterm;
++	u8 iterm_bytes[2];
++	u32 vraw;
++	u8 rechg_bytes[2];
++	int rc;
++
++	raw = (s64)Y700_ITERM_HI_MA * Y700_ADC_ITERM_MASK / Y700_ITERM_LIMIT_MA;
++	iterm = (u16)(s16)raw;
++	iterm_bytes[0] = iterm >> 8;
++	iterm_bytes[1] = iterm & 0xff;
++
++	rc = regmap_update_bits(chip->regmap,
++				chip->base + CHGR_ADC_TERM_CFG_REG,
++				TERM_BASED_ON_SYNC_CONV_OR_SAMPLE_CNT,
++				TERM_BASED_ON_SAMPLE_CNT);
++	if (rc)
++		return rc;
++
++	rc = regmap_bulk_write(chip->regmap,
++			       chip->base + CHGR_ADC_ITERM_UP_THD_MSB_REG,
++			       iterm_bytes, 2);
++	if (rc)
++		return rc;
++
++	vraw = (u32)Y700_VBAT_TO_VRAW_ADC(Y700_AUTO_RECHARGE_MV);
++	rechg_bytes[0] = vraw >> 8;
++	rechg_bytes[1] = vraw & 0xff;
++
++	rc = regmap_update_bits(chip->regmap, chip->base + CHGR_CFG2,
++				Y700_RECHG_MASK, Y700_VBAT_BASED_RECHG_BIT);
++	if (rc)
++		return rc;
++
++	rc = regmap_bulk_write(chip->regmap,
++			       chip->base + CHGR_ADC_RECHARGE_THRESHOLD_MSB_REG,
++			       rechg_bytes, 2);
++	if (rc)
++		return rc;
++
++	rc = regmap_update_bits(chip->regmap,
++				chip->base + CHGR_NO_SAMPLE_TERM_RCHG_CFG_REG,
++				NO_OF_SAMPLE_FOR_RCHG,
++				2 << NO_OF_SAMPLE_FOR_RCHG_SHIFT);
++	if (rc)
++		return rc;
++
++	dev_info(chip->dev,
++		 "stock-policy: termination ITERM=%d mA (ADC), auto-recharge=%d mV\n",
++		 Y700_ITERM_HI_MA, Y700_AUTO_RECHARGE_MV);
++	return 0;
++}
++
+ static void smb5_policy_work(struct work_struct *work)
+ {
+ 	struct smb5_chip *chip = container_of(work, struct smb5_chip,
+@@ -926,6 +1008,16 @@ static void smb5_policy_work(struct work_struct *work)
+ 	if (!init_hw || !stock_policy)
+ 		return;
+ 
++	if (!chip->policy_termination_set) {
++		rc = smb5_policy_setup_termination(chip);
++		if (!rc)
++			chip->policy_termination_set = true;
++		else
++			dev_warn_once(chip->dev,
++				      "stock-policy: termination setup failed rc=%d\n",
++				      rc);
++	}
++
+ 	rc = smb5_get_prop_usb_online(chip, &usb_online);
+ 	if (rc || !usb_online)
+ 		goto rearm;
