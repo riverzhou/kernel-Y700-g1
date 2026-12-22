@@ -1,0 +1,763 @@
+From 592e85b2ea974ca505966dd8f8a6fc413d5d6291 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Wed, 23 Dec 2026 07:08:41 +0800
+Subject: [PATCH] power: supply: pm8150b: add the Y700 charger driver with the
+ stock charging policy
+
+Extend the PM8150B SMB5 charger driver with the Y700 stock charging
+policy.  The driver stays read-only unless the kernel command line sets
+qcom_pm8150b_charger.init_hw=1 (stock_policy=1 enables the policy).
+
+The policy follows the stock DTBO: JEITA FCC/FV ranges (30 W profile),
+step charging, ADC ITERM and VBAT auto-recharge, the Lenovo EXFG
+battery-maintenance FV/recharge steps, the stock HC-mode ICL and the
+BC1.2 SDP/CDP/DCP current tiers.
+---
+ drivers/power/supply/qcom_pm8150b_charger.c | 594 +++++++++++++++++++-
+ 1 file changed, 567 insertions(+), 27 deletions(-)
+
+diff --git a/drivers/power/supply/qcom_pm8150b_charger.c b/drivers/power/supply/qcom_pm8150b_charger.c
+index 61f0a9213..f86eb007c 100755
+--- a/drivers/power/supply/qcom_pm8150b_charger.c
++++ b/drivers/power/supply/qcom_pm8150b_charger.c
+@@ -41,6 +41,7 @@ module_param(set_float_voltage, bool, 0444);
+  * is written. Enable only after the read path has been validated.
+  */
+ static bool init_hw;
++static bool stock_policy;   /* declared early: used by smb5_status_change_work */
+ module_param(init_hw, bool, 0444);
+ MODULE_PARM_DESC(init_hw,
+ 		 "Run smb5_init_hw() on probe, programming 12 charger registers (default: no)");
+@@ -90,6 +91,31 @@ MODULE_PARM_DESC(set_float_voltage,
+ #define SOC_BASED_RECHG_BIT			BIT(1)
+ #define CHARGER_INHIBIT_BIT			BIT(0)
+ 
++/* Stock termination / recharge (vendor smb5-reg.h, DTBO 01.dts) */
++#define CHGR_ADC_ITERM_UP_THD_MSB_REG		0x67
++#define CHGR_ADC_ITERM_LO_THD_MSB_REG		0x69
++#define CHGR_NO_SAMPLE_TERM_RCHG_CFG_REG	0x6B
++#define NO_OF_SAMPLE_FOR_RCHG			GENMASK(3, 2)
++#define NO_OF_SAMPLE_FOR_RCHG_SHIFT		2
++#define CHGR_ADC_TERM_CFG_REG			0x6C
++#define TERM_BASED_ON_SYNC_CONV_OR_SAMPLE_CNT	BIT(0)
++#define TERM_BASED_ON_SAMPLE_CNT		1
++#define CHGR_ADC_RECHARGE_THRESHOLD_MSB_REG	0x7E
++#define Y700_RECHG_MASK				GENMASK(2, 1)
++#define Y700_VBAT_BASED_RECHG_BIT		BIT(2)
++#define Y700_ITERM_HI_MA			(-1100)
++#define Y700_AUTO_RECHARGE_MV			4330
++/* lenovo-jeita.c handle_jeita(): CHARGE_TERM_CURRENT -1200 mA in the cold
++ * band (jeita_fcc_index == 0), -1700 mA otherwise (overrides DT -1100). */
++#define Y700_ITERM_COLD_MA			(-1200)
++#define Y700_ITERM_NORMAL_MA			(-1700)
++/* DTBO pair 4480 mV FV / 4330 mV recharge -> 150 mV delta, kept when the
++ * hot JEITA band lowers FV to 4200 mV (recharge 4050 mV). */
++#define Y700_RECHARGE_DELTA_MV			150
++#define Y700_ADC_ITERM_MASK			32767
++#define Y700_ITERM_LIMIT_MA			10000
++#define Y700_VBAT_TO_VRAW_ADC(v)		((u64)(v) * 1000000ULL / 194637ULL)
++
+ #define PRE_CHARGE_CURRENT_CFG			0x60
+ #define PRE_CHARGE_CURRENT_SETTING_MASK		GENMASK(2, 0)
+ 
+@@ -162,6 +188,7 @@ MODULE_PARM_DESC(set_float_voltage,
+ 
+ #define TYPE_C_CFG				0x358
+ #define BC1P2_START_ON_CC_BIT			BIT(7)
++#define APSD_START_ON_CC_BIT			BIT(7)
+ 
+ #define HVDCP_PULSE_COUNT_MAX			0x35b
+ #define HVDCP_PULSE_COUNT_MAX_QC2_MASK		GENMASK(7, 6)
+@@ -274,24 +301,25 @@ MODULE_PARM_DESC(set_float_voltage,
+ #define AICL_RERUN_TIME_CFG			0x661
+ #define AICL_RERUN_TIME_MASK			GENMASK(1, 0)
+ 
+-/* Match the enumerated SuperSpeed SDP limit used by the vendor firmware. */
+-#define SDP_CURRENT_UA			900000
+-#define CDP_CURRENT_UA			3000000
+-#define DCP_CURRENT_UA			3300000
++/* Stock BC1.2 tier limits (vendor smb5-lib.h: 0.5 A / 1.5 A / 3 A). */
++#define SDP_CURRENT_UA			500000
++#define CDP_CURRENT_UA			1500000
++#define DCP_CURRENT_UA			3000000
+ #define CURRENT_MAX_UA			DCP_CURRENT_UA
+ 
+ /* pmi8150b registers represent current in increments of 1/40th of an amp */
+ #define CURRENT_SCALE_FACTOR		50000
+ /* clang-format on */
+ 
++/* SMB5 BATTERY_CHARGER_STATUS_1 values (vendor smb5-reg.h) */
+ enum charger_status {
+-	TRICKLE_CHARGE = 0,
++	INHIBIT_CHARGE = 0,
++	TRICKLE_CHARGE,
+ 	PRE_CHARGE,
+-	FAST_CHARGE,
+ 	FULLON_CHARGE,
+ 	TAPER_CHARGE,
+ 	TERMINATE_CHARGE,
+-	INHIBIT_CHARGE,
++	PAUSE_CHARGE,
+ 	DISABLE_CHARGE,
+ };
+ 
+@@ -330,6 +358,18 @@ struct smb5_chip {
+ 	struct iio_channel *usb_in_v_chan;
+ 
+ 	struct power_supply *chg_psy;
++
++	/* stock DTBO-derived charging policy (stock_policy=1) */
++	struct delayed_work policy_work;
++	int policy_fcc_ua;
++	int policy_fv_uv;
++	int policy_icl_ua;
++	int policy_allow;
++	bool policy_disabled;
++	bool policy_hc_mode;
++	bool policy_termination_set;
++	int policy_iterm_ma;
++	int policy_recharge_mv;
+ };
+ 
+ static enum power_supply_property smb5_properties[] = {
+@@ -444,21 +484,23 @@ static int smb5_get_prop_status(struct smb5_chip *chip, int *val)
+ 		return rc;
+ 	}
+ 
+-	if (stat[1] & VBATT_GTET_INHIBIT_BIT) {
+-		*val = POWER_SUPPLY_STATUS_NOT_CHARGING;
+-		return 0;
+-	}
+-
++	/*
++	 * SMB5: BATTERY_CHARGER_STATUS_2 only defines CHARGER_ERROR_STATUS_BAT_OV_BIT
++	 * (BIT(1)) in the vendor register map.  The old SMB2-style
++	 * VBATT_GTET_INHIBIT_BIT (BIT(5)) test fired while charging at 5 V
++	 * (status_2 = 0x28) and wrongly reported "Not charging".  Leave the
++	 * decoding to BATTERY_CHARGER_STATUS_1[2:0] below.
++	 */
+ 	stat[0] = stat[0] & BATTERY_CHARGER_STATUS_MASK;
+ 
+ 	switch (stat[0]) {
+ 	case TRICKLE_CHARGE:
+ 	case PRE_CHARGE:
+-	case FAST_CHARGE:
+ 	case FULLON_CHARGE:
+ 	case TAPER_CHARGE:
+ 		*val = POWER_SUPPLY_STATUS_CHARGING;
+ 		return rc;
++	case PAUSE_CHARGE:
+ 	case DISABLE_CHARGE:
+ 		*val = POWER_SUPPLY_STATUS_NOT_CHARGING;
+ 		return rc;
+@@ -610,7 +652,13 @@ static void smb5_status_change_work(struct work_struct *work)
+ 	}
+ 
+ set_current_limit:
+-	smb5_set_current_limit(chip, current_ua);
++	/*
++	 * With stock_policy=1 the policy work owns ICL (stock usb-icl-ua 3.0 A
++	 * capped by the PD contract).  This BC1.2 path would otherwise set the
++	 * DCP default 3.3 A on plug, exceeding the 9 V/3 A contract.
++	 */
++	if (!(init_hw && stock_policy))
++		smb5_set_current_limit(chip, current_ua);
+ 	power_supply_changed(chip->chg_psy);
+ }
+ 
+@@ -635,6 +683,32 @@ static int smb5_get_iio_chan(struct smb5_chip *chip, struct iio_channel *chan,
+ 	return iio_read_channel_processed(chan, val);
+ }
+ 
++/*
++ * Vendor smb5-lib.c treats BAT_OV as real overvoltage only when
++ * VBAT >= effective FV + 40 mV.  Near end of charge (VBAT at the float
++ * voltage) the BAT_OV bit is set normally; do not report that as a fault.
++ */
++static bool smb5_batt_really_ov(struct smb5_chip *chip)
++{
++	struct power_supply *batt;
++	union power_supply_propval v;
++	unsigned int fv_raw;
++	int fv_uv;
++
++	if (regmap_read(chip->regmap, chip->base + FLOAT_VOLTAGE_CFG, &fv_raw))
++		return false;
++	batt = power_supply_get_by_name("bq27z561-0");
++	if (!batt)
++		return false;
++	if (power_supply_get_property(batt, POWER_SUPPLY_PROP_VOLTAGE_NOW, &v)) {
++		power_supply_put(batt);
++		return false;
++	}
++	power_supply_put(batt);
++	fv_uv = 3600000 + (fv_raw & FLOAT_VOLTAGE_SETTING_MASK) * 10000;
++	return v.intval >= fv_uv + 40000;
++}
++
+ static int smb5_get_prop_health(struct smb5_chip *chip, int *val)
+ {
+ 	int rc;
+@@ -647,8 +721,10 @@ static int smb5_get_prop_health(struct smb5_chip *chip, int *val)
+ 		return rc;
+ 	}
+ 
+-	if (stat & CHARGER_ERROR_STATUS_BAT_OV_BIT) {
+-		dev_err(chip->dev, "battery over-voltage");
++	if ((stat & CHARGER_ERROR_STATUS_BAT_OV_BIT) &&
++	    smb5_batt_really_ov(chip)) {
++		*val = POWER_SUPPLY_HEALTH_OVERVOLTAGE;
++		return 0;
+ 	}
+ 
+ 	rc = regmap_read(chip->regmap, chip->base + BATTERY_CHARGER_STATUS_7_REG,
+@@ -714,6 +790,9 @@ static int smb5_set_property(struct power_supply *psy,
+ {
+ 	struct smb5_chip *chip = power_supply_get_drvdata(psy);
+ 
++	if (!init_hw)
++		return -EINVAL;
++
+ 	switch (psp) {
+ 	case POWER_SUPPLY_PROP_CURRENT_MAX:
+ 		return smb5_set_current_limit(chip, val->intval);
+@@ -727,6 +806,9 @@ static int smb5_set_property(struct power_supply *psy,
+ static int smb5_property_is_writable(struct power_supply *psy,
+ 				     enum power_supply_property psp)
+ {
++	if (!init_hw)
++		return 0;
++
+ 	switch (psp) {
+ 	case POWER_SUPPLY_PROP_CURRENT_MAX:
+ 		return 1;
+@@ -744,8 +826,14 @@ static irqreturn_t smb5_handle_batt_overvoltage(int irq, void *data)
+ 		    &status);
+ 
+ 	if (status & CHARGER_ERROR_STATUS_BAT_OV_BIT) {
+-		/* The hardware stops charging automatically */
+-		dev_err(chip->dev, "battery overvoltage detected\n");
++		/*
++		 * The hardware stops charging automatically on a real
++		 * overvoltage.  Near full charge the bit is set at the float
++		 * voltage; vendor smb5-lib.c only calls that overvoltage when
++		 * VBAT >= FV + 40 mV.
++		 */
++		if (smb5_batt_really_ov(chip))
++			dev_err(chip->dev, "battery overvoltage detected\n");
+ 		power_supply_changed(chip->chg_psy);
+ 	}
+ 
+@@ -758,8 +846,13 @@ static irqreturn_t smb5_handle_usb_plugin(int irq, void *data)
+ 
+ 	power_supply_changed(chip->chg_psy);
+ 
+-	schedule_delayed_work(&chip->status_change_work,
+-			      msecs_to_jiffies(1500));
++	/*
++	 * status_change_work ends in smb5_set_current_limit(), a real PMIC
++	 * write.  In read-only mode (init_hw=0) do not schedule it.
++	 */
++	if (init_hw)
++		schedule_delayed_work(&chip->status_change_work,
++				      msecs_to_jiffies(1500));
+ 
+ 	return IRQ_HANDLED;
+ }
+@@ -780,14 +873,436 @@ static irqreturn_t smb5_handle_wdog_bark(int irq, void *data)
+ 
+ 	power_supply_changed(chip->chg_psy);
+ 
+-	rc = regmap_write(chip->regmap, BARK_BITE_WDOG_PET,
+-			  BARK_BITE_WDOG_PET_BIT);
+-	if (rc < 0)
+-		dev_err(chip->dev, "Couldn't pet the dog rc=%d\n", rc);
++	if (init_hw) {
++		rc = regmap_write(chip->regmap, BARK_BITE_WDOG_PET,
++				  BARK_BITE_WDOG_PET_BIT);
++		if (rc < 0)
++			dev_err(chip->dev, "Couldn't pet the dog rc=%d\n", rc);
++	}
+ 
+ 	return IRQ_HANDLED;
+ }
+ 
++
++/* -------------------------------------------------------------------------
++ * Lenovo TB-9707F (board-id 0x2010008) stock charging policy
++ *
++ * Every number below is from the stock DTBO overlay 01.dts; see
++ * docs/charging.md for the full table and the register-level derivation.
++ *
++ *   qcom,jeita-fcc-ranges-30w = <0 150 1920000 151 450 5800000
++ *                                451 500 1920000>
++ *   qcom,jeita-fv-ranges      = <0 150 4480000 151 450 4480000
++ *                                451 500 4200000>
++ *   qcom,step-chg-ranges      = <3300000 4200000 9200000
++ *                                4200001 4250000 9200000
++ *                                4250001 4480000 6400000>
++ *   qcom,qpnp-smb5 qcom,usb-icl-ua = 3000000
++ *
++ * The stock 45 W profile (jeita-fcc-ranges: 9.2 A) needs the two SMB1396
++ * charge pumps, which have no mainline driver yet.  Without them the
++ * PM8150B alone uses the stock 30 W profile (5.8 A), which the same DTBO
++ * provides and which fits the 27 W fixed-PDO input (9 V/3 A or 12 V/2.25 A).
++ */
++#define Y700_FCC_COLD_UA	1920000
++#define Y700_FCC_WARM_UA	5800000
++#define Y700_FCC_HOT_UA		1920000
++#define Y700_FCC_STEP_UA	6400000
++#define Y700_FV_NORMAL_UV	4480000
++#define Y700_FV_HOT_UV		4200000
++#define Y700_STEP_V_UV		4250000
++#define Y700_ICL_MAX_UA		3000000
++#define Y700_FV_BASE_UV		3600000
++#define Y700_FV_STEP_UV		10000
++#define Y700_FCC_REG_STEP_UA	50000
++
++module_param(stock_policy, bool, 0444);
++MODULE_PARM_DESC(stock_policy,
++		 "Run the stock-DTBO JEITA/step-charge policy (default: no)");
++
++static const char *const y700_tcpm_psy_name =
++	"tcpm-source-psy-c440000.spmi:pmic@2:typec@1500";
++static const char *const y700_batt_psy_name = "bq27z561-0";
++
++static int smb5_policy_write_fcc(struct smb5_chip *chip, unsigned int ua)
++{
++	return regmap_update_bits(chip->regmap,
++				  chip->base + FAST_CHARGE_CURRENT_CFG,
++				  FAST_CHARGE_CURRENT_SETTING_MASK,
++				  ua / Y700_FCC_REG_STEP_UA);
++}
++
++static int smb5_policy_write_fv(struct smb5_chip *chip, unsigned int uv)
++{
++	return regmap_update_bits(chip->regmap,
++				  chip->base + FLOAT_VOLTAGE_CFG,
++				  FLOAT_VOLTAGE_SETTING_MASK,
++				  (uv - Y700_FV_BASE_UV) / Y700_FV_STEP_UV);
++}
++
++/*
++ * Stock termination / recharge configuration from the Y700 DTBO (01.dts):
++ *   qcom,chg-term-src = <1> (ADC)
++ *   qcom,chg-term-current-ma = <0xfffffbb4> = -1100
++ *   qcom,auto-recharge-vbat-mv = <0x10ea> = 4330
++ * Mirrors vendor qpnp-smb5.c: smb5_configure_iterm_thresholds_adc() plus
++ * the VBAT-based auto-recharge programming.
++ */
++static int smb5_policy_setup_termination(struct smb5_chip *chip)
++{
++	s64 raw;
++	u16 iterm;
++	u8 iterm_bytes[2];
++	u32 vraw;
++	u8 rechg_bytes[2];
++	int rc;
++
++	raw = (s64)Y700_ITERM_HI_MA * Y700_ADC_ITERM_MASK / Y700_ITERM_LIMIT_MA;
++	iterm = (u16)(s16)raw;
++	iterm_bytes[0] = iterm >> 8;
++	iterm_bytes[1] = iterm & 0xff;
++
++	rc = regmap_update_bits(chip->regmap,
++				chip->base + CHGR_ADC_TERM_CFG_REG,
++				TERM_BASED_ON_SYNC_CONV_OR_SAMPLE_CNT,
++				TERM_BASED_ON_SAMPLE_CNT);
++	if (rc)
++		return rc;
++
++	rc = regmap_bulk_write(chip->regmap,
++			       chip->base + CHGR_ADC_ITERM_UP_THD_MSB_REG,
++			       iterm_bytes, 2);
++	if (rc)
++		return rc;
++
++	vraw = (u32)Y700_VBAT_TO_VRAW_ADC(Y700_AUTO_RECHARGE_MV);
++	rechg_bytes[0] = vraw >> 8;
++	rechg_bytes[1] = vraw & 0xff;
++
++	rc = regmap_update_bits(chip->regmap, chip->base + CHGR_CFG2,
++				Y700_RECHG_MASK, Y700_VBAT_BASED_RECHG_BIT);
++	if (rc)
++		return rc;
++
++	rc = regmap_bulk_write(chip->regmap,
++			       chip->base + CHGR_ADC_RECHARGE_THRESHOLD_MSB_REG,
++			       rechg_bytes, 2);
++	if (rc)
++		return rc;
++
++	rc = regmap_update_bits(chip->regmap,
++				chip->base + CHGR_NO_SAMPLE_TERM_RCHG_CFG_REG,
++				NO_OF_SAMPLE_FOR_RCHG,
++				2 << NO_OF_SAMPLE_FOR_RCHG_SHIFT);
++	if (rc)
++		return rc;
++
++	dev_info(chip->dev,
++		 "stock-policy: termination ITERM=%d mA (ADC), auto-recharge=%d mV\n",
++		 Y700_ITERM_HI_MA, Y700_AUTO_RECHARGE_MV);
++	return 0;
++}
++
++static int smb5_policy_write_iterm(struct smb5_chip *chip, int iterm_ma)
++{
++	s64 raw = (s64)iterm_ma * Y700_ADC_ITERM_MASK / Y700_ITERM_LIMIT_MA;
++	u16 v = (u16)(s16)raw;
++	u8 bytes[2] = { v >> 8, v & 0xff };
++
++	return regmap_bulk_write(chip->regmap,
++				 chip->base + CHGR_ADC_ITERM_UP_THD_MSB_REG,
++				 bytes, 2);
++}
++
++static int smb5_policy_write_recharge(struct smb5_chip *chip, unsigned int mv)
++{
++	u32 vraw = (u32)Y700_VBAT_TO_VRAW_ADC(mv);
++	u8 bytes[2] = { vraw >> 8, vraw & 0xff };
++
++	return regmap_bulk_write(chip->regmap,
++				 chip->base + CHGR_ADC_RECHARGE_THRESHOLD_MSB_REG,
++				 bytes, 2);
++}
++
++static void smb5_policy_work(struct work_struct *work)
++{
++	struct smb5_chip *chip = container_of(work, struct smb5_chip,
++					      policy_work.work);
++	struct power_supply *batt = NULL, *tcpm = NULL;
++	union power_supply_propval v;
++	int usb_online = 0, temp_dc = 0, vbat_uv = 0;
++	int gauge_mv = 0;
++	int typec_uv = 0, typec_ua = 0, icl_ua = Y700_ICL_MAX_UA;
++	int fcc_ua, fv_uv, rc, iterm_ma;
++	unsigned int allow, recharge_mv, maint_recharge_mv;
++
++	if (!init_hw || !stock_policy)
++		return;
++
++	if (!chip->policy_termination_set) {
++		rc = smb5_policy_setup_termination(chip);
++		if (!rc)
++			chip->policy_termination_set = true;
++		else
++			dev_warn_once(chip->dev,
++				      "stock-policy: termination setup failed rc=%d\n",
++				      rc);
++	}
++
++	rc = smb5_get_prop_usb_online(chip, &usb_online);
++	if (rc || !usb_online)
++		goto rearm;
++
++	tcpm = power_supply_get_by_name(y700_tcpm_psy_name);
++	if (tcpm) {
++		if (!power_supply_get_property(tcpm, POWER_SUPPLY_PROP_VOLTAGE_NOW, &v))
++			typec_uv = v.intval;
++		if (!power_supply_get_property(tcpm, POWER_SUPPLY_PROP_CURRENT_MAX, &v) &&
++		    v.intval > 0)
++			typec_ua = v.intval;
++		power_supply_put(tcpm);
++	}
++
++	batt = power_supply_get_by_name(y700_batt_psy_name);
++	if (!batt) {
++		dev_warn_once(chip->dev, "stock-policy: battery psy %s not found\n",
++			      y700_batt_psy_name);
++		goto rearm;
++	}
++	if (power_supply_get_property(batt, POWER_SUPPLY_PROP_TEMP, &v)) {
++		power_supply_put(batt);
++		goto rearm;
++	}
++	temp_dc = v.intval;
++	if (power_supply_get_property(batt, POWER_SUPPLY_PROP_VOLTAGE_NOW, &v)) {
++		power_supply_put(batt);
++		goto rearm;
++	}
++	vbat_uv = v.intval;
++	if (!power_supply_get_property(batt, POWER_SUPPLY_PROP_GAUGE_VOLTAGE, &v))
++		gauge_mv = v.intval;
++	power_supply_put(batt);
++
++	/*
++	 * The negotiated PD voltage class must be allowed by USBIN first,
++	 * otherwise the PM8150B reports USBIN_OV and stops charging.
++	 * 0x02 = 9 V, 0x04 = 12 V, 0x00 = 5 V (same values Shio verified on
++	 * this tablet; vendor enum USBIN_ADAPTER_ALLOW_* in smb-reg.h).
++	 */
++	if (typec_uv >= 11500000)
++		allow = 0x04;
++	else if (typec_uv >= 8500000)
++		allow = 0x02;
++	else
++		allow = 0x00;
++
++	if (chip->policy_allow != (int)allow) {
++		rc = regmap_update_bits(chip->regmap,
++					chip->base + USBIN_ADAPTER_ALLOW_CFG,
++					USBIN_ADAPTER_ALLOW_MASK, allow);
++		if (!rc) {
++			chip->policy_allow = allow;
++			dev_info(chip->dev,
++				 "stock-policy: adapter_allow=0x%02x (vbus=%d uV)\n",
++				 allow, typec_uv);
++		}
++	}
++
++	/*
++	 * Input current limit (stock smb5-lib.c logic):
++	 *  - PD contract or Type-C Rp 1.5 A / 3 A: tcpm reports the contract
++	 *    or Rp current in CURRENT_MAX (typec_ua); use min(3 A, it).
++	 *  - Rp default: tcpm reports 0 because qcom-pmic-typec has no
++	 *    get_current_limit op.  Refine with the BC1.2 APSD result like
++	 *    stock: CDP -> 1.5 A, DCP -> default_icl_ua (qcom,usb-icl-ua
++	 *    3 A), SDP/unknown -> 0.5 A.
++	 */
++	if (typec_ua > 0) {
++		icl_ua = min_t(int, Y700_ICL_MAX_UA, typec_ua);
++	} else {
++		int charger_type = POWER_SUPPLY_USB_TYPE_UNKNOWN;
++
++		if (!smb5_apsd_get_charger_type(chip, &charger_type)) {
++			switch (charger_type) {
++			case POWER_SUPPLY_USB_TYPE_CDP:
++				icl_ua = 1500000;
++				break;
++			case POWER_SUPPLY_USB_TYPE_DCP:
++				icl_ua = Y700_ICL_MAX_UA; /* stock default_icl_ua 3 A */
++				break;
++			case POWER_SUPPLY_USB_TYPE_SDP:
++			default:
++				icl_ua = 500000;
++				break;
++			}
++		} else {
++			/* APSD not finished / unknown: USB default 500 mA */
++			icl_ua = 500000;
++		}
++	}
++
++	/*
++	 * Put the charger in the vendor's HC mode (USBIN_MODE_CHG=1,
++	 * CMD_ICL_OVERRIDE=0 from init, ICL_OVERRIDE_AFTER_APSD=1) so the
++	 * programmed USBIN_CURRENT_LIMIT_CFG (0x1370) is what actually
++	 * applies after APSD.  Without it the PMIC stays in HW auto and,
++	 * e.g. for a PC USB-C port that advertises Rp 3 A but BC1.2 SDP,
++	 * settles at 0.9 A instead of the 3 A stock would use.
++	 */
++	if (!chip->policy_hc_mode) {
++		rc = regmap_update_bits(chip->regmap,
++					chip->base + USBIN_LOAD_CFG,
++					ICL_OVERRIDE_AFTER_APSD_BIT,
++					ICL_OVERRIDE_AFTER_APSD_BIT);
++		if (!rc) {
++			chip->policy_hc_mode = true;
++			dev_info(chip->dev,
++				 "stock-policy: HC ICL mode (ICL_OVERRIDE_AFTER_APSD=1)\n");
++		}
++	}
++
++	/* JEITA: stock jeita-fcc-ranges-30w / jeita-fv-ranges. */
++	if (temp_dc < 0 || temp_dc > 500) {
++		if (!chip->policy_disabled) {
++			regmap_update_bits(chip->regmap,
++					   chip->base + CHARGING_ENABLE_CMD,
++					   CHARGING_ENABLE_CMD_BIT, 0);
++			chip->policy_disabled = true;
++			dev_warn(chip->dev,
++				 "stock-policy: battery temp %d.%d C outside 0..50 C, charging disabled\n",
++				 temp_dc / 10, abs(temp_dc % 10));
++		}
++		goto set_icl;
++	}
++
++	if (chip->policy_disabled) {
++		regmap_update_bits(chip->regmap,
++				   chip->base + CHARGING_ENABLE_CMD,
++				   CHARGING_ENABLE_CMD_BIT,
++				   CHARGING_ENABLE_CMD_BIT);
++		chip->policy_disabled = false;
++		dev_info(chip->dev,
++			 "stock-policy: battery temp back in range, charging enabled\n");
++	}
++
++	if (temp_dc <= 150) {
++		fcc_ua = Y700_FCC_COLD_UA;
++		fv_uv = Y700_FV_NORMAL_UV;
++		iterm_ma = Y700_ITERM_COLD_MA;
++	} else if (temp_dc <= 450) {
++		fcc_ua = Y700_FCC_WARM_UA;
++		fv_uv = Y700_FV_NORMAL_UV;
++		iterm_ma = Y700_ITERM_NORMAL_MA;
++	} else {
++		fcc_ua = Y700_FCC_HOT_UA;
++		fv_uv = Y700_FV_HOT_UV;
++		iterm_ma = Y700_ITERM_NORMAL_MA;
++	}
++
++	/* stock qcom,step-chg-ranges: 4.25 V .. 4.48 V -> 6.4 A */
++	if (vbat_uv >= Y700_STEP_V_UV)
++		fcc_ua = min(fcc_ua, Y700_FCC_STEP_UA);
++
++	/*
++	 * Lenovo EXFG battery-maintenance step (lenovo-jeita.c
++	 * get_batt_maintaince_fv()): the gauge Charge Voltage (bq27xxx
++	 * reg 0x30) selects the long-term FV / recharge pair.  The
++	 * maintenance FV is voted together with the JEITA FV (min).
++	 */
++	maint_recharge_mv = 0;
++	if (gauge_mv) {
++		unsigned int mfv = 0, mrchg = 0;
++
++		switch (gauge_mv) {
++		case 4480: mfv = 4490000; mrchg = 4380; break;
++		case 4400: mfv = 4420000; mrchg = 4250; break;
++		case 4350: mfv = 4380000; mrchg = 4200; break;
++		case 4200: mfv = 4250000; mrchg = 4100; break;
++		default: break;
++		}
++		if (mfv) {
++			if (mfv < fv_uv)
++				fv_uv = mfv;
++			maint_recharge_mv = mrchg;
++		}
++	}
++
++	if (chip->policy_fcc_ua != fcc_ua) {
++		rc = smb5_policy_write_fcc(chip, fcc_ua);
++		if (!rc) {
++			chip->policy_fcc_ua = fcc_ua;
++			dev_info(chip->dev,
++				 "stock-policy: fcc=%d uA (temp=%d.%d C, vbat=%d uV)\n",
++				 fcc_ua, temp_dc / 10, abs(temp_dc % 10), vbat_uv);
++		}
++	}
++
++	if (chip->policy_fv_uv != fv_uv) {
++		rc = smb5_policy_write_fv(chip, fv_uv);
++		if (!rc) {
++			chip->policy_fv_uv = fv_uv;
++			dev_info(chip->dev, "stock-policy: fv=%d uV\n", fv_uv);
++		}
++	}
++
++	/* Stock Lenovo JEITA dynamic termination current. */
++	if (chip->policy_iterm_ma != iterm_ma) {
++		rc = smb5_policy_write_iterm(chip, iterm_ma);
++		if (!rc) {
++			chip->policy_iterm_ma = iterm_ma;
++			dev_info(chip->dev, "stock-policy: iterm=%d mA\n", iterm_ma);
++		}
++	}
++
++	/*
++	 * Keep the recharge threshold 150 mV below the active FV (DTBO:
++	 * 4480 -> 4330).  The hot JEITA band lowers FV to 4200 mV, so the
++	 * threshold becomes 4050 mV instead of sitting above the FV.
++	 */
++	recharge_mv = fv_uv / 1000 - Y700_RECHARGE_DELTA_MV;
++	if (maint_recharge_mv && maint_recharge_mv < fv_uv / 1000)
++		recharge_mv = maint_recharge_mv;
++	if (chip->policy_recharge_mv != (int)recharge_mv) {
++		rc = smb5_policy_write_recharge(chip, recharge_mv);
++		if (!rc) {
++			chip->policy_recharge_mv = recharge_mv;
++			dev_info(chip->dev,
++				 "stock-policy: recharge=%u mV (fv=%d uV)\n",
++				 recharge_mv, fv_uv);
++		}
++	}
++
++set_icl:
++	/*
++	 * Re-read the programmed ICL register every cycle: if another path
++	 * (BC1.2 work, ABL, user) changed it, re-assert the policy value.
++	 */
++	{
++		unsigned int raw_icl = 0;
++
++		rc = regmap_read(chip->regmap,
++				 chip->base + USBIN_CURRENT_LIMIT_CFG, &raw_icl);
++		if (!rc && (raw_icl & USBIN_CURRENT_LIMIT_MASK) !=
++		    (unsigned int)(icl_ua / Y700_FCC_REG_STEP_UA)) {
++			dev_info(chip->dev,
++				 "stock-policy: icl register 0x%02x != %u uA, re-asserting\n",
++				 raw_icl & USBIN_CURRENT_LIMIT_MASK, icl_ua);
++			chip->policy_icl_ua = -1;
++		}
++	}
++
++	if (chip->policy_icl_ua != icl_ua) {
++		rc = smb5_set_current_limit(chip, icl_ua);
++		if (!rc) {
++			chip->policy_icl_ua = icl_ua;
++			dev_info(chip->dev, "stock-policy: icl=%d uA\n", icl_ua);
++		}
++	}
++
++rearm:
++	schedule_delayed_work(&chip->policy_work, msecs_to_jiffies(1000));
++}
++
+ static const struct power_supply_desc smb5_psy_desc = {
+ 	.name = "pm8150b_charger",
+ 	.type = POWER_SUPPLY_TYPE_USB,
+@@ -805,7 +1320,9 @@ static const struct power_supply_desc smb5_psy_desc = {
+ /* Init sequence derived from vendor downstream driver */
+ static const struct smb5_register smb5_init_seq[] = {
+ 	{ .addr = USBIN_CMD_IL, .mask = USBIN_SUSPEND_BIT, .val = 0 },
+-	{ .addr = AICL_RERUN_TIME_CFG, .mask = AICL_RERUN_TIME_MASK, .val = 0 },
++	{ .addr = AICL_RERUN_TIME_CFG, .mask = AICL_RERUN_TIME_MASK, .val = 1 },
++	/* Let TCPM own Type-C: do not let the charger's APSD start on CC. */
++	{ .addr = TYPE_C_CFG, .mask = APSD_START_ON_CC_BIT, .val = 0 },
+ 	/* Configure VBUS for software control */
+ 	{ .addr = OTG_CFG, .mask = OTG_EN_SRC_CFG_BIT, .val = 0 },
+ 	/*
+@@ -819,9 +1336,15 @@ static const struct smb5_register smb5_init_seq[] = {
+ 	{ .addr = CHARGING_ENABLE_CMD,
+ 	  .mask = CHARGING_ENABLE_CMD_BIT,
+ 	  .val = CHARGING_ENABLE_CMD_BIT },
+-	/* Enable BC1P2 Src detect */
++	/*
++	 * Enable BC1.2 source detect, but clear the HVDCP/QC autonomous
++	 * negotiation bits: PD voltage is owned by TCPM + our policy
++	 * (USBIN_ADAPTER_ALLOW_CFG), as in Shio's verified SMB5 init.
++	 */
+ 	{ .addr = USBIN_OPTIONS_1_CFG,
+-	  .mask = BC1P2_SRC_DETECT_BIT,
++	  .mask = HVDCP_AUTH_ALG_EN_CFG_BIT |
++		  HVDCP_AUTONOMOUS_MODE_EN_CFG_BIT | HVDCP_EN_BIT |
++		  BC1P2_SRC_DETECT_BIT,
+ 	  .val = BC1P2_SRC_DETECT_BIT },
+ 	/* Select the 900 mA SuperSpeed SDP current configured above. */
+ 	{ .addr = USBIN_ICL_OPTIONS,
+@@ -1016,6 +1539,23 @@ static int smb5_probe(struct platform_device *pdev)
+ 			 "read-only mode: not starting status_change_work\n");
+ 	}
+ 
++
++	if (init_hw && stock_policy) {
++		chip->policy_fcc_ua = -1;
++		chip->policy_fv_uv = -1;
++		chip->policy_icl_ua = -1;
++		chip->policy_allow = -1;
++		rc = devm_delayed_work_autocancel(chip->dev, &chip->policy_work,
++						  smb5_policy_work);
++		if (rc)
++			return dev_err_probe(chip->dev, rc,
++					     "Failed to init policy work\n");
++		schedule_delayed_work(&chip->policy_work,
++				      msecs_to_jiffies(1000));
++		dev_info(chip->dev,
++			 "stock-policy: enabled (stock DTBO 30 W profile)\n");
++	}
++
+ 	return 0;
+ }
+ 
+-- 
+2.43.0
+

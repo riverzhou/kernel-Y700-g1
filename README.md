@@ -1,4 +1,4 @@
-# Lenovo Legion Y700 Gen1 (TB-9707F) — Linux 7.3.10 / Ubuntu 26.04.1 ARM64 移植
+# Lenovo Legion Y700 Gen1 (TB-9707F) — Linux 7.3.10-y700 / Ubuntu 26.04.1 ARM64 移植
 
 > **最高原则：硬件安全。** 任何电压、电流、时钟、GPIO 电平、时序、PDO 参数必须逐项以
 > **本机**原厂 DTBO / 官方固件 / 实测证据核对；不得从其它机型（包括同为 SM8250 的 K40S）
@@ -9,7 +9,19 @@
 Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料、内核补丁、
 设备树、配置、initramfs、打包脚本和调试记录。
 
-## 当前状态（2026-12-22，已启动并安装 Ubuntu 26.04.1）
+## 发布：`y700-7.3.10-r1`（2026-12-23）
+
+| 项 | 值 |
+|---|---|
+| git tag | `y700-7.3.10-r1`（本仓库与 WSL 内核树） |
+| 内核 | Linux **7.3.10-y700**（`CONFIG_LOCALVERSION="-y700"`），build **#39** |
+| 源码 | WSL `/home/river/y700/linux` 分支 `y700-7.3.10`，HEAD `da6fa913f`；v7.3.10 + 46 个 Shio patch + 6 个我们的 patch（`0049`–`0054`） |
+| 镜像 | `artifacts/boot/boot-y700-7.3.10-y700.img`（26,124,288 B，SHA-256 `7c7a32ce5ece91bc5e2f49ed51ff46de656986033d83fe960b253a5451db2ac6`） |
+| 配置 | `kernel/config/y700-abl-lean.config`（ThinLTO、UCLAMP_TASK(_GROUP)、INIT_STACK_NONE、SQUASHFS XZ 等） |
+| cmdline | `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1` |
+| 性能 | Geekbench 6：单核 **1337** / 多核 **3658**（#36 时）；#39 复测见 docs/status.md |
+
+## 当前状态（2026-12-23，发布 y700-7.3.10-r1）
 
 | 项目 | 状态 |
 |---|---|
@@ -33,14 +45,18 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 | 音频（扬声器/麦克风） | ✅ QDSP6 ADSP、WCD9385 SoundWire、双 CS35L45 保护 DSP 已工作；`tb9707f-jack` 用 stock 路由（DSP_RX1=ASP_RX1、DSP_RX2=ASP_RX2）和默认 ASPRX 槽位；PipeWire 允许 44.1/48/88.2/96k，播放 S24LE、采集固定 48k S16LE（实测 48k）。440Hz 左/660Hz 右测试音经扬声器→麦克风回环两通道均检出；PipeWire `pw-play`/`pw-record` 48k 桌面路径正常。**GNOME 默认 sink 曾为 MUTE；取消静音并设 100% 后用户确认音量明显变大/正常**（硬件数字 409、模拟 3，未超 stock 增益） |
 | 网络管理 | ✅ NetworkManager 同时管理 WiFi 与有线；`/etc/NetworkManager/conf.d/10-globally-managed-devices.conf` 将 ethernet 加入 managed，`y700-ethernet` 静态 profile 固定 192.168.3.109/24，networkd 的 `20-ethernet.network` 已 disable。GNOME 设置里能看到并连接有线；重启后自动恢复 |
 | USB3 / USB-C DP | ✅ USB 根 hub 10000M（USB 3.1 Gen2 控制器），外接 USB3.1 Hub 与 AX88179A 网卡均 5000M / version 3.20（SuperSpeed，未退 480M）。✅ **外接显示器 4K60 已实机确认**：4-lane HBR2（rate 540000、num_lanes=4），DP active 3840×2160@60、pixel clock 533.28MHz、bpp 30；`modetest` 列出 3840×2160@60.00，GNOME 会话正常。2-lane 配置曾验证 4K30；4K60 使用 4 条高速 lane（Pin Assignment C/E），因此**同一端口不能同时跑 USB3**（USB3 5Gbps 是在不接 DP 时单独验证的）。无 USB hub 的 4-lane 冷启动也已恢复：GNOME 正常、Page flip failed=0（修正 NetworkManager 管理后） |
-| 充电 / 快充 / 显示 | ✅ 2026-12-22 20:58–21:44 实机验证（#31 / subsystems18）：PM8150B SMB5 驱动默认只读，cmdline `qcom_pm8150b_charger.init_hw=1 stock_policy=1` 启用 stock 策略；PD **9V/3A**（sink PDO 5V/3A+9V/3A+12V/2.25A，`USBIN_ADAPTER_ALLOW`=0x02）；JEITA FCC 1.92/5.8/1.92 A（stock 30 W profile）、FV 4.48 V（>45 °C 4.20 V）、step ≥4.25 V 限 6.4 A、ICL **3.0 A**；87→100% 约 21 min，峰值 4.5 A / 37 °C，无重启；GNOME 显示充电中，`pm8150b-charger` status=Charging；BC1.2 三档 ICL 已按 stock 值补全（#32/subsystems19）。45 W（9.2 A/PPS + 2× SMB1396 泵）未移植。详见 docs/charging.md |
+| 充电 / 电池保护 | ✅ **最终版**（#39 / 7.3.10-y700）：PM8150B 驱动默认只读，cmdline `qcom_pm8150b_charger.init_hw=1 stock_policy=1` 启用 stock 策略；PD sink 5V/3A+9V/3A+12V/2.25A，实测 9V/3A、12V/2.25A（27W）、PC USB-C 3A 档、SDP 500mA；JEITA 1.92/5.8/1.92 A（30 W profile）、FV 4.48 V（>45 °C 4.20 V）、step 6.4 A、ICL 3.0 A；BC1.2 三档 ICL（0.5/1.5/3 A）+ HC ICL 模式；ADC ITERM −1200/−1700 mA、auto-recharge、EXFG 维护步进；100% → TERMINATE → Full。45 W（PPS + 2×SMB1396 泵）未移植。详见 docs/charging.md |
+| CPU 调度 / 性能 | ✅ `CONFIG_UCLAMP_TASK=y` + `UCLAMP_TASK_GROUP=y`；EAS（`sched_energy_aware=1`）+ schedutil + EM（三簇 253/777/1024）。8 核 `yes` 满载 10 s 三簇满频（1.8048/2.4192/3.1872 GHz），之后 90 °C thermal trip 降到 2.3424/2.8416 GHz；单线程会迁到 prime 3.1872 GHz。**Geekbench 6：单 1337 / 多 3658**（#36 时） |
+| 构建优化 | ✅ `CONFIG_LTO_CLANG_THIN=y`（ThinLTO）、`INIT_STACK_NONE=y`、SQUASHFS XZ/LZ4/LZO/ZSTD + 多线程；`CONFIG_LOCALVERSION="-y700"` → `7.3.10-y700` |
+| 桌面软件 | ✅ Google Chrome **159.0.8154.112**（官方 arm64 .deb，非 snap）；snapd 已彻底移除（nosnap pin；保留 gnome-shell 依赖的 gir1.2-snapd-2 / libsnapd-glib-2-1 两个 GLib 库） |
 
 > 实机验证：重启后 SSH 重新连入，`uptime` 0 分钟、`systemd is-system-running = running`、
 > 根文件系统 224G、`qbootctl` 显示 slot _a Successful:1。详细实验/失败记录见
 > [docs/status.md](docs/status.md)，ABL DTB / dmesg / initramfs / 启动优化见
 > [docs/boot-optimization.md](docs/boot-optimization.md)，dock/息屏/挂起/中文化见
-> [docs/power-suspend-chinese.md](docs/power-suspend-chinese.md)。尚未完成：音频/视频/摄像头/
-> 视频/摄像头/传感器；蓝牙配对/A2DP 待实测。WiFi 已连接 `ttslow5G` 并上网，USB-C DP 4K60 已确认。
+> [docs/power-suspend-chinese.md](docs/power-suspend-chinese.md)，充电/电池保护见
+> [docs/charging.md](docs/charging.md)，经验/踩坑见 [docs/lessons-learned.md](docs/lessons-learned.md)。
+> 未完成：45 W（PPS + SMB1396）、摄像头、视频硬解、传感器；蓝牙 A2DP 未实测。
 
 ## 设备事实（已从参考工程与实机核对）
 
@@ -110,40 +126,41 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 | `kernel/initramfs/init.c` | 极简静态 init：只挂载/switch_root；initramfs 带早期 probe 所需固件（GPU/触控/ADSP/BT/WiFi/regulatory.db） |
 | `rootfs/` | 设备端持久化文件副本：screen-toggle 服务、/etc/default/y700-screen、休眠启动项 |
 | `scripts/` | `build_boot.sh`、`wrap_image.py`、`pack_boot.py`、`build_initramfs.py`、`y700-screen-toggle.py` |
-| `patches/` | Shio 0001–0048 + 我们的 `0049`/`0050`/`y700-abl-lean-cleanup.patch`；逐项状态见 `patches/README.md` |
+| `patches/` | Shio 0001–0048 + 我们整理后的 `0049`–`0054`（6 个 `git format-patch`，见 `patches/README.md`） |
 | `work/` `downloads/` `artifacts/` | 本地日志、下载、镜像（gitignore，不入库） |
 
-## 构建（WSL1，clang 23）
+## 构建（WSL1，clang 23，ThinLTO）
 
-构建在 **WSL1 Ubuntu-26.04** 的 ext4 文件系统里做（不能在 NTFS 上直接编译，大小写冲突）：
+构建在 **WSL1 Ubuntu-26.04** 的 ext4 文件系统里做（不能在 NTFS 上直接编译，大小写冲突）。
+构建目录 **`build-next`**（O=），配置 `kernel/config/y700-abl-lean.config`（含
+`CONFIG_LOCALVERSION="-y700"`、`CONFIG_LTO_CLANG_THIN=y`、`CONFIG_INIT_STACK_NONE=y`、
+`UCLAMP_TASK(_GROUP)=y`、SQUASHFS XZ 等）。
 
 ```bash
-# WSL1 内：源码 /home/river/y700/linux，分支 y700-7.3.10
-# 需要 /home/river/y700/initramfs-fw/{qcom,novatek} 下四个固件
-bash /mnt/d/GitHub/Y700/scripts/build_boot.sh
+# WSL1 内：源码 /home/river/y700/linux，分支 y700-7.3.10（HEAD da6fa913f）
+bash /mnt/d/GitHub/Y700/work/build_final.sh      # 或 scripts/build_boot.sh（旧 build-oldcfg 路径）
 ```
 
-等价的手动步骤（注意 DTB 必须带 `-@` symbols；Image 必须先过 `wrap_image.py`）：
+等价手动步骤（注意 `DTC_FLAGS=-@`、`LOCALVERSION=` 必须为空串，否则 uname 会多一个 `+`）：
 
 ```bash
 export PATH=/usr/lib/llvm-23/bin:$PATH
 cd /home/river/y700/linux
-cp /mnt/d/GitHub/Y700/kernel/config/y700-abl-lean.config build-oldcfg/.config
-make ARCH=arm64 LLVM=1 O=build-oldcfg olddefconfig
-make ARCH=arm64 LLVM=1 O=build-oldcfg DTC_FLAGS=-@ -j16 qcom/sm8250-lenovo-tb9707f.dtb
-make ARCH=arm64 LLVM=1 O=build-oldcfg LOCALVERSION= -j16 Image
-python3 /mnt/d/GitHub/Y700/scripts/wrap_image.py build-oldcfg/arch/arm64/boot/Image Image.wrapped
-gzip -9 -n -c Image.wrapped > Image.gz
-python3 /mnt/d/GitHub/Y700/scripts/build_initramfs.py --fw-dir /home/river/y700/initramfs-fw --out y700-initramfs-min.cpio.gz
-python3 /mnt/d/GitHub/Y700/scripts/pack_boot.py <stock_boot.img> Image.gz y700-initramfs-min.cpio.gz <mainline.dtb> boot-y700.img
+cp /mnt/d/GitHub/Y700/kernel/config/y700-abl-lean.config build-next/.config
+make ARCH=arm64 LLVM=1 O=build-next olddefconfig
+make ARCH=arm64 LLVM=1 O=build-next DTC_FLAGS=-@ -j16 qcom/sm8250-lenovo-tb9707f.dtb
+make ARCH=arm64 LLVM=1 O=build-next LOCALVERSION= -j16 Image
+python3 /mnt/d/GitHub/Y700/scripts/wrap_image.py build-next/arch/arm64/boot/Image Image.wrapped
+gzip -9 -n -c Image.wrapped > Image-7.3.10-y700.gz
+python3 /mnt/d/GitHub/Y700/scripts/pack_boot.py <stock_boot.img> Image-7.3.10-y700.gz     y700-initramfs-next.cpio.gz build-next/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtb     boot-y700-7.3.10-y700.img
 ```
 
-刷写（仅在确认备份/风险后）：
+刷写（仅确认备份/风险后；`work/flash_boot_wifi.py` 走 WiFi SSH 转发刷 boot_a）：
 
 ```bash
-fastboot flash boot_a boot-y700.img
-fastboot flash dtbo_a artifacts/boot/dtbo-y700-abl.img   # 首次从内嵌 DTB 旧方案切到 ABL DTB 时必须
-fastboot set_active a      # 重置 retry 计数（当前 slot a）
+fastboot flash boot_a boot-y700-7.3.10-y700.img
+fastboot flash dtbo_a artifacts/boot/dtbo-y700-abl.img   # 首次切 ABL-DTB 时必须
+fastboot set_active a      # 重置 retry 计数
 fastboot reboot
 ```
 
@@ -197,21 +214,21 @@ fastboot reboot
 
 ## 当前可启动产物（WSL `/home/river/y700/`，Windows `artifacts/boot/`）
 
-- **`boot-y700-7.3.10-abl-lean.img` — 当前 boot_a 上的最终启动镜像**（16,220,160 B，
-  SHA-256 `f79b9ae1038aa251537f59876af1d7591c92965b34e011780bf801c6518043f8`）：
-  7.3.10 #14 + 46 补丁 + ABL 填内存的主线 DTB + 极简 initramfs（392,337 B，仅 4 个
-  固件）+ `CONFIG_LOGO=n` + dmesg 清零/启动优化。需配合 `dtbo_a` 的
-  `artifacts/boot/dtbo-y700-abl.img`（434 B）使用。
+- **`boot-y700-7.3.10-y700.img` — 当前 boot_a 上的正式镜像**（26,124,288 B，
+  SHA-256 `7c7a32ce5ece91bc5e2f49ed51ff46de656986033d83fe960b253a5451db2ac6`）：
+  Linux **7.3.10-y700 #39**（ThinLTO、INIT_STACK_NONE、UCLAMP、SQUASHFS XZ）+ 46 Shio 补丁
+  + 我们整理后的 6 个 patch（0049–0054）+ 主线 DTB（ABL-DTB 模式）+ 极简 initramfs
+  （8,387,399 B）+ `CONFIG_LOGO=n`；cmdline 带 `qcom_pm8150b_charger.init_hw=1
+  stock_policy=1`。需配合 `dtbo_a` 的 `artifacts/boot/dtbo-y700-abl.img`（434 B）。
 - `boot-y700-abl-mem.img` — 带 RNDIS/ACM 调试 initramfs 的救援镜像（PC USB 直连时
   提供 `169.254.42.1` + COM8）；`dtbo_a-backup-before-abl.img` 是切 ABL 方案前的原厂
   `dtbo_a` 整分区备份。
 - `y700-ubuntu.img.gz` / `y700-ubuntu.img`（`artifacts/rootfs/`）— 4G ext4 rootfs 镜像
   （已写入 sda18，之后在线 resize 到 224G；后来安装了 GNOME 桌面，sda18 上为最新状态）。
-- `Image-7.3.10-abl-lean.gz`、`y700-initramfs-min.cpio.gz`、`mainline-y700-abl.dtb`；
-  Image gz 15,641,427 B（SHA-256 `33b23184dc4557583a375ccd17595d98f3f91171d840ea78cfa4aeccbf8a311b`）；源码在
-  `/home/river/y700/linux/build-oldcfg`（配置 `.config`）。
-- `downloads/linuxfw/a650_{sqe.fw,gmu.bin}` — 从 kernel.org linux-firmware 取的新 GPU 固件。
+- `Image-7.3.10-y700.gz`（SHA-256 `17d3845927b6a2766be907e6947a125d273aeca8b56c8654b2dc44cc5ccf18ee`）、
+  `y700-initramfs-next.cpio.gz`、`mainline-y700-abl.dtb`。
+- 历史镜像（`subsystems13`–`subsystems23`、`abl-lean` 等）留在 `artifacts/boot/` 备查。
 - 详细命令/实验见 [docs/status.md](docs/status.md)、
   [docs/boot-optimization.md](docs/boot-optimization.md)、
-  [docs/power-suspend-chinese.md](docs/power-suspend-chinese.md) 与
-  [docs/ubuntu-install.md](docs/ubuntu-install.md)。
+  [docs/power-suspend-chinese.md](docs/power-suspend-chinese.md)、
+  [docs/charging.md](docs/charging.md) 与 [docs/ubuntu-install.md](docs/ubuntu-install.md)。

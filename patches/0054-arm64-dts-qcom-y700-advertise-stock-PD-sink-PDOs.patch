@@ -1,0 +1,41 @@
+From da6fa913f534755574c093d6073345904f6fccd8 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Wed, 23 Dec 2026 07:08:41 +0800
+Subject: [PATCH] arm64: dts: qcom: y700: advertise the stock PD sink PDOs
+
+Use the stock default-sink-caps (5 V/3 A, 9 V/3 A, 12 V/2.25 A) as the
+Type-C PD sink PDOs.
+---
+ arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi | 12 ++++++++++--
+ 1 file changed, 10 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+index c23831985..b7d84aeb4 100755
+--- a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+@@ -908,12 +908,20 @@ PDO_FIXED_DUAL_ROLE |
+ 					 PDO_FIXED_USB_COMM |
+ 					 PDO_FIXED_DATA_SWAP)>;
+ 
++		/*
++		 * Stock qcom,default-sink-caps (board-id 0x2010008, 01.dts):
++		 * 5 V/3 A, 9 V/3 A, 12 V/2.25 A.  Only advertise these with
++		 * qcom_pm8150b_charger.init_hw=1 + stock_policy=1: the policy
++		 * sets USBIN_ADAPTER_ALLOW (0x02/0x04) to the negotiated voltage
++		 * before the PM8150B accepts 9 V/12 V.  Without the policy use
++		 * the 5 V-only subsystems13 image.
++		 */
+ 		sink-pdos = <PDO_FIXED(5000, 3000,
+ 					PDO_FIXED_DUAL_ROLE |
+ 					PDO_FIXED_USB_COMM |
+ 					PDO_FIXED_DATA_SWAP)
+-			     PDO_FIXED(9000, 2000, 0)
+-			     PDO_FIXED(12000, 1500, 0)>; /* vendor dtbo:458 has 5V/3A+9V/3A+12V/2.25A but that assumes the SMB1396 pump; no pump here, so conservative: 12V at 1.5A = 18W. PDO entries are cell lists: no commas between them. */
++			     PDO_FIXED(9000, 3000, 0)
++			     PDO_FIXED(12000, 2250, 0)>;
+ 
+ 		/*
+ 		 * DisplayPort Alt Mode declaration (matching qrb5165-rb5.dts).
+-- 
+2.43.0
+

@@ -1010,3 +1010,27 @@
   FILE_DIRECT。.fair.o.cmd 已见 `-flto=thin`、无 `-ftrivial-auto-var-init`。
   其余已有：CC_OPTIMIZE_FOR_PERFORMANCE（-O2）、无 FTRACE/KASAN/UBSAN/CFI、THP always、
   SLUB、HZ=250、PREEMPT、clang 23.1.8 + LLD。
+
+### 2026-12-23 07:05–07:22：整理发布 `y700-7.3.10-r1`（内核 #39，ThinLTO/正式命名）
+
+- 内核历史清理（WSL `/home/river/y700/linux`，分支 `y700-7.3.10`）：把我们的 10 个提交重写成
+  6 个逻辑清晰的提交（`b8f9d98c2`、`aaef679bf`、`2a179db99`、`15c11e576`、`592e85b2e`、
+  `da6fa913f`），与旧 HEAD `8acfe5166` 内容完全一致（`git diff` 为空）；旧分支保留为
+  `backup/pre-cleanup-20261223`。
+  - 0049 ABL DTB + 告警清理；0050 CS35L45；0051 DTS WiFi/BT/audio/DP；0052 bq27xxx gauge voltage；
+    0053 pm8150b charger stock policy（原 0051–0058 合并）；0054 DTS stock sink PDOs。
+  - `patches/` 重新生成 0049–0054（`git format-patch`，带 commit message），旧 0049–0058 /
+    `y700-abl-lean-cleanup.patch` 删除。`patches/README.md` 重写。
+- `CONFIG_LOCALVERSION="-y700"` → uname `7.3.10-y700`。第一次 #38 出现 `7.3.10-y700+`
+  （make 未带 `LOCALVERSION=` 时 setlocalversion 追加 `+`）→ 带 `LOCALVERSION=` 重建 **#39**
+  （07:13:24）。
+- 镜像 `artifacts/boot/boot-y700-7.3.10-y700.img`（26,124,288 B，SHA-256
+  `7c7a32ce5ece91bc5e2f49ed51ff46de656986033d83fe960b253a5451db2ac6`），`Image-7.3.10-y700.gz`
+  SHA-256 `17d3845927b6a2766be907e6947a125d273aeca8b56c8654b2dc44cc5ccf18ee`。已刷入：
+  `Linux y700-ubuntu 7.3.10-y700 #39 SMP PREEMPT Wed Dec 23 07:13:24 CST 2026 aarch64`。
+- **Geekbench 6 复测（#39）**：Single-Core **1333**（Integer 1392 / FP 1230），
+  Multi-Core **3620**（Integer 3592 / FP 3673）→ 对比 #36 的 1337/3658：−0.3% / −1.0%，
+  在噪声范围内（LTO 没有明显可测收益）。结果页 https://browser.geekbench.com/v6/cpu/19628929 。
+- 文档：README / AGENTS 全面更新到最终状态；docs/lessons-learned.md 新增 §10–§14
+  （充电与电池保护、CPU 调度、构建优化、snap 事故、Chrome）；patches/README.md 重写。
+- git：Windows 仓库 commit + annotated tag `y700-7.3.10-r1`；WSL 内核树同名 tag。

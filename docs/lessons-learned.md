@@ -152,3 +152,91 @@
    `nmcli`、`wpctl`、`modetest`/`dp_debug`。
 5. 更新 [docs/status.md](status.md)、README 状态表、AGENTS 状态、patches/README；
    提交 git。不要把 `work/`、`artifacts/`、专有固件或镜像提交。
+
+## 10. 充电与电池保护（2026-12-22 晚–23）
+
+- 原厂 PD 固定 sink PDO（DTBO `qcom,default-sink-caps`）：5V/3A、9V/3A、12V/2.25A。
+  mainline DTS `sink-pdos` 与之一致；15V/20V 两边都没有。45W 是 PPS（APDO）+ 2×SMB1396 泵，
+  未移植（mainline 不发 PPS 请求）。
+- mainline TCPM 的 PDO 选择：`tcpm_pd_select_pdo()` 用**源 PDO 的功率**比较（不是被我们
+  sink cap 限后的功率）；同功率才 tie-break 到更高电压。对 VG2781-4K（12V 3A 源 = 36W
+  > 9V 3A 27W）→ 选 12V，Request 电流再被我们 12V/2.25A 的 sink cap 压到 2.25A。
+- 原厂内核 `policy_engine.c`：收到 Source_Caps 只做 `pd_select_pdo(pd,1,0,0)`（默认 PDO1 5V），
+  真正选择由 userspace 写 `/sys/class/usbpd/usbpd0/select_pdo`；原厂 userspace 是
+  `/vendor/bin/hvdcp_opti`（stripped aarch64）：`switch_profile()` 读当前 PDO 并 ±1 逐档
+  升降（cool_limited/hot 状态机），不是静态优先级。IDA 反编译文本在 work/hvdcp-*。
+- 我们的策略：
+  - `USBIN_ADAPTER_ALLOW_CFG` 按协商电压写 0x00/0x02/0x04（5/9/12V），否则 USBIN_OV。
+  - ICL = min(3A, tcpm CURRENT_MAX)；**HC 模式**：`USBIN_LOAD_CFG.ICL_OVERRIDE_AFTER_APSD=1`
+    （0x1365 0xa5→0xb5），否则 PMIC HW-auto 按 SDP 限 0.9A，写 0x1370 不生效。
+  - typec CURRENT_MAX=0（Rp default）时读 APSD：SDP 0.5A / CDP 1.5A / DCP 3.0A
+    （stock 常量 SDP=0.5 / CDP=1.5 / DCP=3.0，原来驱动里的 0.9/3/3.3 是错的）。
+  - 已实测：PD 9V/3A、12V/2.25A（27W）、PC USB-C Rp3A（ICL 3A，AICL 稳到 1.55A）、
+    SDP（500mA；负载>输入 → 电池 Discharging，GNOME 不显示充电是正常的）、DCP 未实测。
+- 终止/回充（Lenovo 运行时值，不是 DT 静态值）：
+  - ADC ITERM：冷带（≤15°C）−1200 mA，其它 −1700 mA（`CHARGE_TERM_CURRENT`）；公式
+    raw = iterm_ma*32767/10000，byteswap 写 0x1067/68；`CHGR_ADC_TERM_CFG`(0x106C) bit0=1。
+  - VBAT auto-recharge：`CHGR_CFG2`(0x1051) RECHG bits2:1=0b10（VBAT based）、
+    `CHGR_ADC_RECHARGE_THRESHOLD`(0x107E/F) = VBAT_TO_VRAW_ADC(mV)=mV*1e6/194637。
+  - EXFG 维护步进：读电量计 Charge Voltage（bq27xxx reg 0x30，4480/4400/4350/4200）→
+    FV/recharge 对 (4490/4380, 4420/4250, 4380/4200, 4250/4100)；维护 FV 与 JEITA FV 取 min。
+  - 热态 JEITA FV 4.20 < recharge → 循环：recharge 用 min(EXFG 值, FV−150)。
+  - 实测：100% → ITERM −1700 立即 TERMINATE（0x1006=0x45）→ status=Full、Not charging、
+    current 0；之前 taper 4.5→0.78→0.15A。auto-recharge 到 4.33V 的回升尚未等到实测。
+  - 没做：JEITA 滞回（DTBO 无 step-jeita-hysteresis，stock 也是 0）、FG cc-cv 4340。
+- DTBO 的 30 W profile 5.8A（不用 45W 的 9.2A）；`set_float_voltage=1` 依旧禁止。
+- 电量计 CHGVOLT 通过 `POWER_SUPPLY_PROP_GAUGE_VOLTAGE` 暴露（没加 power_supply_attrs，
+  sysfs 看不到，但内核 get_property 可用）。
+
+## 11. CPU 调度 / 性能
+
+- 三簇：4×A55 1.8048GHz(cap 253) / 3×A77 2.4192GHz(cap 777) / 1×A77 3.1872GHz(cap 1024)；
+  qcom-cpufreq-hw + schedutil + EAS(sched_energy_aware=1) + EM + uclamp(UCLAMP_TASK +
+  UCLAMP_TASK_GROUP)。
+- 满载 `yes`×8：10s 全部满频（1804800/2419200/3187200）；20s 后 90°C passive trip
+  （sm8250.dtsi，step_wise）→ mid 2342400、prime 2841600，60s 稳定；little 不变。
+- 单线程：有时先落 mid 2.4192，再迁到 prime 3.1872。
+- Geekbench 6.7.3 Preview：**1337 / 3658**（Integer 1400/3604, FP 1227/3761）；
+  nanoreview SD870 均值 1298/3520；SD865 1169/3191；SD8Gen1 1662/4188。
+  结果页 https://browser.geekbench.com/v6/cpu/19628846 。
+  - 整理发布后 #39（ThinLTO + INIT_STACK_NONE）复测：**1333 / 3620**（−0.3% / −1.0%，噪声内，LTO 无可测收益），
+    https://browser.geekbench.com/v6/cpu/19628929 。
+- 不要为跑分去关温控 trip；90/95/110 是 mainline sm8250.dtsi 的 passive/critical。
+
+## 12. 构建优化（#37 / #38）
+
+- `CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y`（-O2）本来就有；`LTO_NONE` → `CONFIG_LTO_CLANG_THIN=y`；
+  `INIT_STACK_ALL_ZERO=y`（-ftrivial-auto-var-init=zero）→ `INIT_STACK_NONE=y`。
+  ThinLTO 构建 ~10 分钟成功。
+- `CONFIG_LOCALVERSION="-y700"` → `uname -r` = `7.3.10-y700`；**make 命令行要带
+  `LOCALVERSION=`**（空），否则 setlocalversion 会因未打 annotated tag 追加 `+`。
+- SQUASHFS 原来只有 zlib → snap 的 xz 镜像挂不上；改成 XZ/LZ4/LZO/ZSTD + 多线程 + FILE_DIRECT
+  （最终不用 snap，但配置保留无害）。
+- 构建目录 `build-next`（O=），`work/build_final.sh` 是最终构建脚本（copy config →
+  olddefconfig → dtb → Image）。
+- 其他：CONFIG_DEBUG_INFO=y（体积，不影响运行）；FRAME_POINTER/PAC/BTI/STACKPROTECTOR/KASLR
+  保留（安全取舍）。CONFIG_FTRACE/KASAN/UBSAN/CFI 都未设。
+
+## 13. 系统运维事故：purge snapd-glib 连带删掉 GNOME
+
+- 为了“彻底去 snap”执行 `apt-get purge gir1.2-snapd-2 libsnapd-glib-2-1 lxd-installer`，
+  apt 自动移除了依赖它们的 gnome-shell、gdm3、ubuntu-desktop-minimal、ubuntu-session、
+  gnome-control-center、gnome-settings-daemon、pipewire/wireplumber、cups 等 ~30 个包
+  → 重启后停在字符界面（`systemctl is-active gdm3` → not-found，`--failed` 为空）。
+- 恢复：`apt-get install -y ubuntu-desktop-minimal ...` 全部装回；`/etc/gdm3/custom.conf`
+  被 purge 删掉 → 重写 `[daemon] WaylandEnable=true AutomaticLoginEnable=true
+  AutomaticLogin=y700`；`systemctl start gdm3`；用户重启后正常。
+- **教训**：purge 一个库前先 `apt-get purge -s` 看连带删除；`gir1.2-snapd-2` 和
+  `libsnapd-glib-2-1` 是 gnome-shell 的依赖，不能删（只是 GLib 库，不是 snapd 系统）。
+  snapd 本身已 purge、/snap /var/snap /var/lib/snapd 已删、`/etc/apt/preferences.d/nosnap.pref`
+  把 snapd Pin 为 -1；不要 purge snapd-glib。
+- 重启 GDM 时用户建立的 SSH 端口转发会短暂断（本机是 192.168.3.2:2222 → 平板 WiFi）；
+  等用户重启后恢复。192.168.3.109 有线口在没接网线时不通。
+
+## 14. Chrome
+
+- Ubuntu 26.04 ARM64 上 Chromium 只有 snap 版（`chromium-browser` 是 snap transitional），
+  Google 官方 Chrome 现在有 **linux arm64** deb：`google-chrome-stable_current_arm64.deb`
+  （dl.google.com/linux/direct/），装完有 `/etc/apt/sources.list.d/google-chrome.sources`。
+- 已装 Google Chrome 159.0.8154.112（google-chrome-stable），`--headless=new --dump-dom`
+  可用。装 deb 会新增依赖（fonts-liberation 等），不影响桌面。
