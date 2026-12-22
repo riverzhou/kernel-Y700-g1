@@ -966,3 +966,21 @@
 - 结论：调度链路完整（EAS on、schedutil、EM、capacity 253/777/1024、uclamp 开），
   短时满载可打满三簇最高频；持续满载的降频来自 90 °C 热保护，不是调度器限制。
   未做 benchmark；未与 stock 的 trip 温度对比。
+
+### 2026-12-23 06:37–06:44：Geekbench 6 CPU 实测（#36）
+
+- 安装：`/home/y700/Documents/Geekbench-6.7.3-LinuxARMPreview/`（Linux/AArch64 Preview，
+  `./geekbench6 --cpu`，约 398 s，自动上传）。
+- 结果页：https://browser.geekbench.com/v6/cpu/19628846
+  - **Single-Core 1337**（Integer 1400 / Floating Point 1227）
+  - **Multi-Core 3658**（Integer 3604 / Floating Point 3761）
+  - 多/单 = 2.74；系统 Ubuntu 26.04.1，Kernel 7.3.10，8 cores，11.26 GB。
+- 参考（nanoreview 聚合）：SD870 1298 / 3520 → 我们 +3.0% / +3.9%；
+  SD865 1169 / 3191；SD 8 Gen 1 1662 / 4188。
+- 分项（单→多）：Clang 1814→5328、PDF 1624→5533、Asset Compression 1395→5264、
+  Ray Tracer 1228→4887、Horizon 1547→4711、Photo Library 1354→4439、Navigation 1372→4373、
+  HTML5 1353→4194、SfM 1302→4212、Photo Filter 1288→3970、HDR 1380→3868、
+  Background Blur 1087→3155、Object Detection 1116→2704、Object Remover 874→2264、
+  File Compression 1346→2280、Text Processing 1331→1316（基本不随核数扩展）。
+- 跑分中途看到 cpu7 在 3187200（满频），未观察到异常降频。
+- 日志：`work/geekbench-cpu-run1.log`。
