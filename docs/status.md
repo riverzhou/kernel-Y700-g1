@@ -932,3 +932,23 @@
   `03d2a921e2c217b853b2e18cfba88d81d937806ab5d7891a9db8b7508397a9ee`），06:02 刷入。
 - 仍缺：JEITA 滞回（DTBO 的 soft-hys 阈值与 soft 阈值相同，没有额外数字）、
   FG `fg-cc-cv-threshold-mv=4340` 是 fuel-gauge 设置（bq27xxx mainline 不支持）。
+
+### 2026-12-23 06:11–06:16：ITERM 动态值 + EXFG 维护步进 + recharge 阈值（#35→#36 / subsystems22）
+
+- 复核发现（lenovo-jeita.c）：stock 运行时把 CHARGE_TERM_CURRENT 设成 −1200 mA（冷带
+  jeita_fcc_index==0）/ −1700 mA（其它），并读电量计 Charge Voltage（bq27xxx reg 0x30，
+  EXFG step）决定长期 FV/recharge：4480→FV 4490/rechg 4380；4400→4420/4250；
+  4350→4380/4200；4200→4250/4100（维护 FV 与 JEITA FV 取 min）。DTBO 没有
+  `qcom,step-jeita-hysteresis` → stock 滞回=0，与我们一致。
+- 补丁 0058：
+  - `qcom_pm8150b_charger.c`：ITERM 动态 −1200/−1700；recharge 用 EXFG step 值，
+    若 ≥ FV 则退回 FV−150（热态 4200→4050 防回充循环）；维护 FV 与 JEITA FV 取 min。
+  - `bq27xxx_battery.c`/`bq27xxx_battery.h`/`power_supply.h`：加 `BQ27XXX_REG_CHGVOLT`
+    (bq27z561 regs 0x30)、cache.charge_voltage、`POWER_SUPPLY_PROP_GAUGE_VOLTAGE`。
+- 构建 #35（06:11，仅 ITERM/recharge 动态，未单独刷）、**#36**（06:14:14）、
+  `subsystems22`（25,812,992 B，SHA-256
+  `fde7eac2075c7e22a78ffa21df8627324c8927879f8cfb20f1e94dbd64dc838c`），06:15 刷入。
+- 实测：dmesg `iterm=-1700 mA`、`recharge=4380 mV (fv=4480000 uV)`（gauge CHGVOLT=4480
+  → step0）；0x1067/68=ea 3e（−1700）、0x107E/F=57 e7（4380）。仍 Full / Not charging
+  （100%，4.474 V，37.3 °C）。注：GAUGE_VOLTAGE 没有 sysfs 属性（未加 power_supply_attrs），
+  只通过 power_supply_get_property 读。

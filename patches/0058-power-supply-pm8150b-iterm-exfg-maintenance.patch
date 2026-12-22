@@ -1,0 +1,228 @@
+diff --git a/drivers/power/supply/bq27xxx_battery.c b/drivers/power/supply/bq27xxx_battery.c
+index 3f5e21246..0e9ee328b 100644
+--- a/drivers/power/supply/bq27xxx_battery.c
++++ b/drivers/power/supply/bq27xxx_battery.c
+@@ -126,6 +126,7 @@ enum bq27xxx_reg_index {
+ 	BQ27XXX_DM_CKSUM,	/* Block Data Checksum */
+ 	BQ27XXX_REG_SEDVF,	/* End-of-discharge Voltage */
+ 	BQ27XXX_REG_PKCFG,	/* Pack Configuration */
++	BQ27XXX_REG_CHGVOLT,	/* Charge Voltage */
+ 	BQ27XXX_REG_MAX,	/* sentinel */
+ };
+ 
+@@ -500,6 +501,7 @@ static u8
+ 		[BQ27XXX_REG_SOC] = 0x2c,
+ 		[BQ27XXX_REG_DCAP] = 0x3c,
+ 		[BQ27XXX_REG_AP] = 0x22,
++		[BQ27XXX_REG_CHGVOLT] = 0x30,
+ 		BQ27XXX_DM_REG_ROWS,
+ 	},
+ 	bq28z610_regs[BQ27XXX_REG_MAX] = {
+@@ -835,6 +837,7 @@ static enum power_supply_property bq27z561_props[] = {
+ 	POWER_SUPPLY_PROP_POWER_AVG,
+ 	POWER_SUPPLY_PROP_HEALTH,
+ 	POWER_SUPPLY_PROP_MANUFACTURER,
++	POWER_SUPPLY_PROP_GAUGE_VOLTAGE,
+ };
+ 
+ static enum power_supply_property bq28z610_props[] = {
+@@ -1925,6 +1928,8 @@ static void bq27xxx_battery_update_unlocked(struct bq27xxx_device_info *di)
+ 		cache.flags = -ENODEV; /* bq27000 hdq read error */
+ 	if (cache.flags >= 0) {
+ 		cache.capacity = bq27xxx_battery_read_soc(di);
++		if (di->regs[BQ27XXX_REG_CHGVOLT] != INVALID_REG_ADDR)
++			cache.charge_voltage = bq27xxx_read(di, BQ27XXX_REG_CHGVOLT, false);
+ 
+ 		/*
+ 		 * On gauges with signed current reporting the current must be
+@@ -2211,6 +2216,9 @@ static int bq27xxx_battery_get_property(struct power_supply *psy,
+ 	case POWER_SUPPLY_PROP_MANUFACTURER:
+ 		val->strval = BQ27XXX_MANUFACTURER;
+ 		break;
++	case POWER_SUPPLY_PROP_GAUGE_VOLTAGE:
++		val->intval = di->cache.charge_voltage;
++		break;
+ 	default:
+ 		return -EINVAL;
+ 	}
+diff --git a/drivers/power/supply/qcom_pm8150b_charger.c b/drivers/power/supply/qcom_pm8150b_charger.c
+index 24d0d879b..f86eb007c 100755
+--- a/drivers/power/supply/qcom_pm8150b_charger.c
++++ b/drivers/power/supply/qcom_pm8150b_charger.c
+@@ -105,6 +105,13 @@ MODULE_PARM_DESC(set_float_voltage,
+ #define Y700_VBAT_BASED_RECHG_BIT		BIT(2)
+ #define Y700_ITERM_HI_MA			(-1100)
+ #define Y700_AUTO_RECHARGE_MV			4330
++/* lenovo-jeita.c handle_jeita(): CHARGE_TERM_CURRENT -1200 mA in the cold
++ * band (jeita_fcc_index == 0), -1700 mA otherwise (overrides DT -1100). */
++#define Y700_ITERM_COLD_MA			(-1200)
++#define Y700_ITERM_NORMAL_MA			(-1700)
++/* DTBO pair 4480 mV FV / 4330 mV recharge -> 150 mV delta, kept when the
++ * hot JEITA band lowers FV to 4200 mV (recharge 4050 mV). */
++#define Y700_RECHARGE_DELTA_MV			150
+ #define Y700_ADC_ITERM_MASK			32767
+ #define Y700_ITERM_LIMIT_MA			10000
+ #define Y700_VBAT_TO_VRAW_ADC(v)		((u64)(v) * 1000000ULL / 194637ULL)
+@@ -361,6 +368,8 @@ struct smb5_chip {
+ 	bool policy_disabled;
+ 	bool policy_hc_mode;
+ 	bool policy_termination_set;
++	int policy_iterm_ma;
++	int policy_recharge_mv;
+ };
+ 
+ static enum power_supply_property smb5_properties[] = {
+@@ -994,6 +1003,27 @@ static int smb5_policy_setup_termination(struct smb5_chip *chip)
+ 	return 0;
+ }
+ 
++static int smb5_policy_write_iterm(struct smb5_chip *chip, int iterm_ma)
++{
++	s64 raw = (s64)iterm_ma * Y700_ADC_ITERM_MASK / Y700_ITERM_LIMIT_MA;
++	u16 v = (u16)(s16)raw;
++	u8 bytes[2] = { v >> 8, v & 0xff };
++
++	return regmap_bulk_write(chip->regmap,
++				 chip->base + CHGR_ADC_ITERM_UP_THD_MSB_REG,
++				 bytes, 2);
++}
++
++static int smb5_policy_write_recharge(struct smb5_chip *chip, unsigned int mv)
++{
++	u32 vraw = (u32)Y700_VBAT_TO_VRAW_ADC(mv);
++	u8 bytes[2] = { vraw >> 8, vraw & 0xff };
++
++	return regmap_bulk_write(chip->regmap,
++				 chip->base + CHGR_ADC_RECHARGE_THRESHOLD_MSB_REG,
++				 bytes, 2);
++}
++
+ static void smb5_policy_work(struct work_struct *work)
+ {
+ 	struct smb5_chip *chip = container_of(work, struct smb5_chip,
+@@ -1001,9 +1031,10 @@ static void smb5_policy_work(struct work_struct *work)
+ 	struct power_supply *batt = NULL, *tcpm = NULL;
+ 	union power_supply_propval v;
+ 	int usb_online = 0, temp_dc = 0, vbat_uv = 0;
++	int gauge_mv = 0;
+ 	int typec_uv = 0, typec_ua = 0, icl_ua = Y700_ICL_MAX_UA;
+-	int fcc_ua, fv_uv, rc;
+-	unsigned int allow;
++	int fcc_ua, fv_uv, rc, iterm_ma;
++	unsigned int allow, recharge_mv, maint_recharge_mv;
+ 
+ 	if (!init_hw || !stock_policy)
+ 		return;
+@@ -1048,6 +1079,8 @@ static void smb5_policy_work(struct work_struct *work)
+ 		goto rearm;
+ 	}
+ 	vbat_uv = v.intval;
++	if (!power_supply_get_property(batt, POWER_SUPPLY_PROP_GAUGE_VOLTAGE, &v))
++		gauge_mv = v.intval;
+ 	power_supply_put(batt);
+ 
+ 	/*
+@@ -1155,18 +1188,45 @@ static void smb5_policy_work(struct work_struct *work)
+ 	if (temp_dc <= 150) {
+ 		fcc_ua = Y700_FCC_COLD_UA;
+ 		fv_uv = Y700_FV_NORMAL_UV;
++		iterm_ma = Y700_ITERM_COLD_MA;
+ 	} else if (temp_dc <= 450) {
+ 		fcc_ua = Y700_FCC_WARM_UA;
+ 		fv_uv = Y700_FV_NORMAL_UV;
++		iterm_ma = Y700_ITERM_NORMAL_MA;
+ 	} else {
+ 		fcc_ua = Y700_FCC_HOT_UA;
+ 		fv_uv = Y700_FV_HOT_UV;
++		iterm_ma = Y700_ITERM_NORMAL_MA;
+ 	}
+ 
+ 	/* stock qcom,step-chg-ranges: 4.25 V .. 4.48 V -> 6.4 A */
+ 	if (vbat_uv >= Y700_STEP_V_UV)
+ 		fcc_ua = min(fcc_ua, Y700_FCC_STEP_UA);
+ 
++	/*
++	 * Lenovo EXFG battery-maintenance step (lenovo-jeita.c
++	 * get_batt_maintaince_fv()): the gauge Charge Voltage (bq27xxx
++	 * reg 0x30) selects the long-term FV / recharge pair.  The
++	 * maintenance FV is voted together with the JEITA FV (min).
++	 */
++	maint_recharge_mv = 0;
++	if (gauge_mv) {
++		unsigned int mfv = 0, mrchg = 0;
++
++		switch (gauge_mv) {
++		case 4480: mfv = 4490000; mrchg = 4380; break;
++		case 4400: mfv = 4420000; mrchg = 4250; break;
++		case 4350: mfv = 4380000; mrchg = 4200; break;
++		case 4200: mfv = 4250000; mrchg = 4100; break;
++		default: break;
++		}
++		if (mfv) {
++			if (mfv < fv_uv)
++				fv_uv = mfv;
++			maint_recharge_mv = mrchg;
++		}
++	}
++
+ 	if (chip->policy_fcc_ua != fcc_ua) {
+ 		rc = smb5_policy_write_fcc(chip, fcc_ua);
+ 		if (!rc) {
+@@ -1185,6 +1245,33 @@ static void smb5_policy_work(struct work_struct *work)
+ 		}
+ 	}
+ 
++	/* Stock Lenovo JEITA dynamic termination current. */
++	if (chip->policy_iterm_ma != iterm_ma) {
++		rc = smb5_policy_write_iterm(chip, iterm_ma);
++		if (!rc) {
++			chip->policy_iterm_ma = iterm_ma;
++			dev_info(chip->dev, "stock-policy: iterm=%d mA\n", iterm_ma);
++		}
++	}
++
++	/*
++	 * Keep the recharge threshold 150 mV below the active FV (DTBO:
++	 * 4480 -> 4330).  The hot JEITA band lowers FV to 4200 mV, so the
++	 * threshold becomes 4050 mV instead of sitting above the FV.
++	 */
++	recharge_mv = fv_uv / 1000 - Y700_RECHARGE_DELTA_MV;
++	if (maint_recharge_mv && maint_recharge_mv < fv_uv / 1000)
++		recharge_mv = maint_recharge_mv;
++	if (chip->policy_recharge_mv != (int)recharge_mv) {
++		rc = smb5_policy_write_recharge(chip, recharge_mv);
++		if (!rc) {
++			chip->policy_recharge_mv = recharge_mv;
++			dev_info(chip->dev,
++				 "stock-policy: recharge=%u mV (fv=%d uV)\n",
++				 recharge_mv, fv_uv);
++		}
++	}
++
+ set_icl:
+ 	/*
+ 	 * Re-read the programmed ICL register every cycle: if another path
+diff --git a/include/linux/power/bq27xxx_battery.h b/include/linux/power/bq27xxx_battery.h
+index d56e1276a..235e762ad 100644
+--- a/include/linux/power/bq27xxx_battery.h
++++ b/include/linux/power/bq27xxx_battery.h
+@@ -49,6 +49,7 @@ struct bq27xxx_access_methods {
+ struct bq27xxx_reg_cache {
+ 	int capacity;
+ 	int flags;
++	int charge_voltage;
+ };
+ 
+ struct bq27xxx_device_info {
+diff --git a/include/linux/power_supply.h b/include/linux/power_supply.h
+index 623360c1b..0da5946f6 100644
+--- a/include/linux/power_supply.h
++++ b/include/linux/power_supply.h
+@@ -182,6 +182,7 @@ enum power_supply_property {
+ 	POWER_SUPPLY_PROP_MANUFACTURE_DAY,
+ 	POWER_SUPPLY_PROP_INTERNAL_RESISTANCE,
+ 	POWER_SUPPLY_PROP_STATE_OF_HEALTH,
++	POWER_SUPPLY_PROP_GAUGE_VOLTAGE, /* bq27xxx: gauge Charge Voltage (mV) */
+ 	/* Properties of type `const char *' */
+ 	POWER_SUPPLY_PROP_MODEL_NAME,
+ 	POWER_SUPPLY_PROP_MANUFACTURER,

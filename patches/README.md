@@ -14,8 +14,8 @@ ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027）�
     0004 其余效果保留在源码树历史中。
 - `patches/y700-abl-lean-cleanup.patch`：我们的 `de113e0fb` 提交，已应用并实机验证；
   包含 ABL DTB（删除内嵌 DTB）、DTS 清理、clk/PSCI/GPU/ktz/UFS/bq27xxx/NVT 告警修复等。
-- 本目录共 58 个 patch 文件 = 48 个 Shio 编号 patch + 10 个我们的 patch
-  （`0049`–`0057`、`y700-abl-lean-cleanup`）；没有未审计文件。
+- 本目录共 59 个 patch 文件 = 48 个 Shio 编号 patch + 11 个我们的 patch
+  （`0049`–`0058`、`y700-abl-lean-cleanup`）；没有未审计文件。
 
 ## 逐项清单
 
@@ -78,6 +78,7 @@ ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027）�
 | `0055` | power: supply: pm8150b: stock BC1.2 SDP/CDP/DCP input current tiers (0.5/1.5/3 A) when tcpm reports 0 (Rp default); stock constants | 工作树（2026-12-23，#32） | 已构建（subsystems19）并刷入；PD 回归正常，BC1.2 非 PD 实测待做 |
 | `0056` | power: supply: pm8150b: switch to vendor HC ICL mode (ICL_OVERRIDE_AFTER_APSD=1) so the programmed ICL applies after APSD (PC USB-C Rp 3A case) | 工作树（2026-12-23，#33） | 已构建（subsystems20）并刷入；PC 口实测 3A 设置生效，AICL 稳定 1.55A |
 | `0057` | power: supply: pm8150b: stock ADC ITERM (-1100 mA) and VBAT auto-recharge 4330 mV; plus CONFIG_UCLAMP_TASK(_GROUP)=y (config) | 工作树（2026-12-23，#34） | 已构建（subsystems21）并刷入：100% 时已见 TERMINATE/FULL |
+| `0058` | power: supply: pm8150b: dynamic ITERM (-1200/-1700), EXFG maintenance FV/recharge; bq27xxx: expose gauge Charge Voltage (0x30) | 工作树（2026-12-23，#36） | 已构建（subsystems22）并刷入：iterm=-1700、recharge=4380 实测 |
 | `y700-abl-lean-cleanup` | arm64: y700: boot from ABL DTB and clean up warnings | `de113e0fb` | 已应用；当前源码 HEAD |
 
 ## 安全与配置边界
