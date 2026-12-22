@@ -25,6 +25,18 @@ FIRMWARE = [
     ("qcom/a650_gmu.bin", 0o644),
     ("qcom/a650_sqe.fw", 0o644),
     ("qcom/sm8250/a650_zap.mbn", 0o644),
+    # Built-in remoteproc loads ADSP before the rootfs is mounted (audio).
+    ("qcom/sm8250/adsp.mbn", 0o644),
+    # Built-in hci_qca needs the Bluetooth firmware early.
+    ("qca/htbtfw20.tlv", 0o644),
+    ("qca/htnv20.bin", 0o644),
+    # Built-in ath11k_pci loads these during PCIe probe.
+    ("ath11k/QCA6390/hw2.0/amss.bin", 0o644),
+    ("ath11k/QCA6390/hw2.0/m3.bin", 0o644),
+    ("ath11k/QCA6390/hw2.0/board-2.bin", 0o644),
+    # Regulatory database is requested during early boot, before switch_root.
+    ("regulatory.db", 0o644),
+    ("regulatory.db.p7s", 0o644),
 ]
 
 
@@ -95,6 +107,26 @@ def main() -> int:
         ("lib/firmware/qcom/sm8250", 0o040755, b"", 2),
         ("lib/firmware/qcom/sm8250/a650_zap.mbn", 0o100644,
          (args.fw_dir / "qcom/sm8250/a650_zap.mbn").read_bytes(), 1),
+        ("lib/firmware/qcom/sm8250/adsp.mbn", 0o100644,
+         (args.fw_dir / "qcom/sm8250/adsp.mbn").read_bytes(), 1),
+        ("lib/firmware/qca", 0o040755, b"", 2),
+        ("lib/firmware/qca/htbtfw20.tlv", 0o100644,
+         (args.fw_dir / "qca/htbtfw20.tlv").read_bytes(), 1),
+        ("lib/firmware/qca/htnv20.bin", 0o100644,
+         (args.fw_dir / "qca/htnv20.bin").read_bytes(), 1),
+        ("lib/firmware/ath11k", 0o040755, b"", 2),
+        ("lib/firmware/ath11k/QCA6390", 0o040755, b"", 2),
+        ("lib/firmware/ath11k/QCA6390/hw2.0", 0o040755, b"", 2),
+        ("lib/firmware/ath11k/QCA6390/hw2.0/amss.bin", 0o100644,
+         (args.fw_dir / "ath11k/QCA6390/hw2.0/amss.bin").read_bytes(), 1),
+        ("lib/firmware/ath11k/QCA6390/hw2.0/m3.bin", 0o100644,
+         (args.fw_dir / "ath11k/QCA6390/hw2.0/m3.bin").read_bytes(), 1),
+        ("lib/firmware/ath11k/QCA6390/hw2.0/board-2.bin", 0o100644,
+         (args.fw_dir / "ath11k/QCA6390/hw2.0/board-2.bin").read_bytes(), 1),
+        ("lib/firmware/regulatory.db", 0o100644,
+         (args.fw_dir / "regulatory.db").read_bytes(), 1),
+        ("lib/firmware/regulatory.db.p7s", 0o100644,
+         (args.fw_dir / "regulatory.db.p7s").read_bytes(), 1),
         ("proc", 0o040755, b"", 2),
         ("run", 0o040755, b"", 2),
         ("sys", 0o040755, b"", 2),

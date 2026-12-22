@@ -1,0 +1,74 @@
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+index b3945bcd4..f9b86e3d5 100755
+--- a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+@@ -385,10 +385,10 @@ mailbox_region {
+ 	};
+ };
+ 
+-/* Audio DSP bring-up is not complete; keep the remoteproc disabled. */
++/* Audio DSP (QDSP6/ADSP) for WCD9385, CS35L45 and the Q6 audio services. */
+ &adsp {
+ 	firmware-name = "qcom/sm8250/adsp.mbn";
+-	status = "disabled";
++	status = "okay";
+ };
+ 
+ &apps_rsc {
+@@ -847,17 +847,17 @@ &mdss_dsi1_phy {
+ 	status = "okay";
+ };
+ 
+-/* QCA6390 Wi-Fi bring-up is not complete; do not leave PCIe deferred. */
++/* QCA6390 Wi-Fi (ath11k PCIe endpoint). */
+ &pcie0 {
+ 	vdda-supply = <&vreg_l5a_0p88>;
+ 	vddpe-3v3-supply = <&vddpe_3v3>;
+-	status = "disabled";
++	status = "okay";
+ };
+ 
+ &pcie0_phy {
+ 	vdda-phy-supply = <&vreg_l5a_0p88>;
+ 	vdda-pll-supply = <&vreg_l9a_1p2>;
+-	status = "disabled";
++	status = "okay";
+ };
+ 
+ &pcieport0 {
+@@ -916,10 +916,16 @@ PDO_FIXED(9000, 2000, 0)
+ 			     PDO_FIXED(12000, 1500, 0)>; /* vendor dtbo:458 has 5V/3A+9V/3A+12V/2.25A but that assumes the SMB1396 pump; no pump here, so conservative: 12V at 1.5A = 18W. PDO entries are cell lists: no commas between them. */
+ 
+ 		/*
+-		 * Do not advertise DisplayPort Alt Mode while mdss_dp is disabled.
+-		 * Otherwise TCPM binds typec_displayport even to non-DP partners and
+-		 * the probe fails with -EPROTO during every boot.
++		 * DisplayPort Alt Mode declaration (matching qrb5165-rb5.dts).
++		 * Must sit directly under connector (sibling of ports) so TCPM
++		 * registers port0.0 and binds typec_displayport.
+ 		 */
++		altmodes {
++			displayport {
++				svid = /bits/ 16 <0xff01>;
++				vdo = <0x00001c46>;
++			};
++		};
+ 
+ 		ports {
+ 			#address-cells = <1>;
+@@ -2164,14 +2170,7 @@ &sdhc_2 {
+  * DisplayPort over USB-C (DP Alt Mode, 2-lane HBR2 + USB 3.0 Pin Assignment D).
+  */
+ &mdss_dp {
+-	/*
+-	 * Bring-up: keep the DP controller disabled.  MDSS is a component master
+-	 * and waits for the DP component; with the old config it stays in
+-	 * EPROBE_DEFER (aux_bridge has no drm_bridge / typec@1500 defers) so the
+-	 * DRM card never registers and the panel stays dark.  DP over USB-C can
+-	 * be brought back once the typec chain is debugged.
+-	 */
+-	status = "disabled";
++	status = "okay";
+ };
+ 
+ &mdss_dp_out {

@@ -11,7 +11,7 @@
 
 具体红线见 `docs/safety.md`。违反红线的“快一点出结果”一律不做。
 
-## 1. 当前状态（2026-12-22 17:20；每次行动前以 docs/status.md 为准）
+## 1. 当前状态（2026-12-22 18:45；每次行动前以 docs/status.md 为准）
 
 - 设备：Lenovo Legion Y700 Gen1，**TB-9707F**，SM8250-AC（Snapdragon 870），**12GB RAM**，
   256 GB UFS。本机 `MemTotal` ≈ 11.8 GB（11.53 GiB）。
@@ -19,7 +19,20 @@
 - **Ubuntu 26.04.1 ARM64 已安装并持久运行**：`/dev/sda18` ext4 rw（初始 4G，已
   `resize2fs` 到 224G）；systemd `running`，0 failed；`/etc/os-release` = 26.04.1 LTS；
   重启后 SSH 重新连入已验证（`uptime -p` 0 minutes）。
-- **当前 boot_a = `artifacts/boot/boot-y700-7.3.10-abl-lean.img`**（16,220,160 B，
+- **最新 boot_a（2026-12-22 18:43）= `artifacts/boot/boot-y700-7.3.10-subsystems8.img`**
+  （25,788,416 B，SHA-256 `c201426a5563218edb63cdfa98577f9c49cb5ec520191e3ddc5d1ad52a04ed5b`）：
+  kernel 7.3.10 **#22**（18:39:07），WiFi/QCA6390、BT/QCA、QDSP6/ADSP、WCD9385、
+  双 CS35L45、USB-C DP 驱动全部 built-in；config 为当前
+  `kernel/config/y700-abl-lean.config`（含 `CONFIG_PHY_QCOM_QMP_PCIE=y`、`GPIO_SHARED_PROXY=y`），
+  工作构建目录 **`/home/river/y700/linux/build-next`**；initramfs 8,387,399 B 已含
+  ADSP、BT、WiFi 与 regulatory.db（CS35L45 固件在 rootfs，不在 initramfs）。新增
+  patches `0049`（CS35L45 firmware-uid/boot remap/SYNC/no-hibernate）与 `0050`
+  （DTS 开启 WiFi/audio/DP）。实机：WiFi/蓝牙扫描、扬声器立体声+麦克风回环、
+  PipeWire 48k 播放/采集、USB3 5Gbps 链路正常；**DP 外接显示器、WiFi AP 连接、
+  蓝牙配对仍待物理测试/凭据**。当前 rootfs 已安装 Shio UCM/ids/jack/audio 服务，
+  `rootfs/tb9707f-jack` 与 `rootfs/51-y700-format.conf` 是本仓库修正版；NetworkManager
+  已启用（只管理 WiFi，ethernet 留给 networkd）。
+- 上一版 / 回滚镜像：`artifacts/boot/boot-y700-7.3.10-abl-lean.img`（16,220,160 B，
   SHA-256 `f79b9ae1038aa251537f59876af1d7591c92965b34e011780bf801c6518043f8`）：
   mainline 7.3.10（Clang 23.1.8，`#14`，16:51:31）+ Shio 48 补丁中的 46 个 +
   **ABL-DTB 模式**（boot.img DTB 段放带 symbols 的主线 DTB；`dtbo_a` 为 434 B
@@ -59,8 +72,9 @@
 - 访问：
   - **生产启动不再创建 RNDIS/ACM gadget**；USB-C 默认 host（`role-switch-default-mode="host"`）。
     需 USB hub（带键盘/网卡）；有线网卡 cdc_ncm 为 enx0826ae3a0ccf。
-  - 网络只由 **systemd-networkd** 管理（`/etc/systemd/network/20-ethernet.network`，
-    NetworkManager/netplan-config/networkd-dispatcher 已 disable）；DHCP 固定
+  - **有线**仍由 **systemd-networkd** 管理（`/etc/systemd/network/20-ethernet.network`，
+    netplan-config/networkd-dispatcher 已 disable）；NetworkManager 已启用但只管理
+    WiFi（`99-y700-ignore-ethernet.conf` 将 ethernet 留 unmanaged）；DHCP 固定
     **192.168.3.109**，网关 192.168.3.253，DNS 202.96.209.5；apt 代理
     `http://192.168.3.251:8888`。SSH `root@192.168.3.109`，key
     `artifacts/rootfs/y700-root-ed25519`；`work/remote.py --host 192.168.3.109 "<cmd>"`。
@@ -73,8 +87,9 @@
   （journal `Startup finished ... 2min 36.023s`），不是 dmesg 里 systemd reexec 的
   314s。两个 wait-online 已 mask，`systemd-user-sessions` 去掉 network/remote-fs
   排序，open-iscsi/iscsid 已 disable；新版 initramfs 无 gadget/ttyGS0 等待。
-- 尚未完成：音频/视频/WiFi/BT/传感器/USB-C DP（相关 DTS 节点本轮暂时 disabled，不是回归）；
-  新 config 的 16 个早期 initcall 中导致 hang 的选项未定位；IDA MCP 反编尚未做。
+- 本轮已实机完成：WiFi/蓝牙驱动与扫描、音频（扬声器立体声+麦克风回环）、USB3 5Gbps。
+  尚未完成/待实测：USB-C DP 外接显示器（需物理插线）、WiFi AP 连接（需凭据）、
+  蓝牙配对/A2DP、视频硬解/摄像头/传感器；原厂 `.ko`/`.418` ELF 尚未做逐函数 IDA 反编译。
 - slot b 的原厂 boot 等仍未动，但 userdata 已被 Linux ext4 覆盖，Android 不再可直接启动。
 - 原厂 .361 OTA / .586 QPST firehose loader 已有；.418 QPST 下载可用；历史失败镜像都在
   `artifacts/boot/`，只用于对照。
@@ -156,10 +171,12 @@ bash /mnt/d/GitHub/Y700/scripts/build_boot.sh
   `CONFIG_CHARGER_QCOM_PM8150B` 和 `CONFIG_CHARGER_QCOM_SMB2` **必须保持未设置**
   （旧 config 实际是 `=m`，模块未安装/未加载；已修正为未设置并重建 #13/#14）。
   `CONFIG_BATTERY_BQ27XXX=y`（只读电量计）可以保留。
-- 当前配置关闭了未用的 PAS/CDSP/相机/视频节点和驱动；不要在没有固件/验证时重新打开。
-- 当前产物：`Image-7.3.10-abl-lean.gz` 15,641,427 B；
-  `y700-initramfs-min.cpio.gz` 392,337 B（16 条目）；DTB 179,599 B；
-  boot 16,220,160 B。Image 先过 `scripts/wrap_image.py`（前置 0x180000 B）。
+- 当前配置为音频启用了 PAS/ADSP；CDSP、SLPI、相机、视频（venus/iris）节点仍 disabled，
+  不要在没有固件/验证时重新打开。旧 config 中的 `QCOM_Q6V5_PAS` 曾未设置，已改 =y。
+- 当前产物：`artifacts/boot/boot-y700-7.3.10-subsystems8.img`（25,788,416 B）、
+  `Image-7.3.10-subsystems7.gz`、`y700-initramfs-next.cpio.gz`（8,387,399 B，含
+  ADSP/BT/WiFi/regulatory.db 等）；DTB 179,664 B。Image 先过
+  `scripts/wrap_image.py`（前置 0x180000 B）。
 - `scripts/pack_boot.py` 参数：`<stock_boot.img> <Image.gz> <initramfs.cpio.gz>
   <mainline.dtb> <out.img>`；`struct` 的 dtb_size 偏移 1648，header_size 1644。
 - 原厂 boot header v2 字段：kernel_addr 0x8000，ramdisk_addr 0x1000000，tags_addr 0x100，
@@ -201,8 +218,8 @@ bash /mnt/d/GitHub/Y700/scripts/build_boot.sh
   定位（补丁存 `kernel/debug/y700-framebuffer-progress-markers.patch`，已 revert）。
   QingTin 的 earlycon/y700fb 方案（idmap+ioremap）是另一条路，未采用。
 - **initramfs（当前）**：`kernel/initramfs/init.c` 编译的静态 ELF，仅挂伪文件系统/根 ext4/
-  switch_root；仅带 4 个固件（`nt36523.bin`、`a650_gmu.bin`、`a650_sqe.fw`、
-  `qcom/sm8250/a650_zap.mbn`）。旧 `y700-init` RNDIS/ACM/telnetd 调试脚本已删除（副本在
+  switch_root；固件为早期 probe 所需（`nt36523.bin`、`a650_gmu.bin`、`a650_sqe.fw`、
+  `a650_zap.mbn`、`qcom/sm8250/adsp.mbn`、QCA6390 BT/WiFi、`regulatory.db`）。旧 `y700-init` RNDIS/ACM/telnetd 调试脚本已删除（副本在
   `work/legacy-y700-init-debug.sh`，只在 `boot-y700-abl-mem.img` 救援镜像里使用）。
 - **COM8 消失/设备进 fastboot**：多次失败后可能 retry 耗尽回 fastboot；`set_active a`
   重置。slot a 成功标记现已由 qbootctl service 处理。
