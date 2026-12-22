@@ -1,6 +1,6 @@
 # Y700 (TB-9707F) 工程协作指南 — 给后续 agent
 
-本文件是 `D:\GitHub\Y700` 的操作入口。**先读 README.md、docs/safety.md、docs/status.md。**
+本文件是 `D:\GitHub\Y700` 的操作入口。**先读 README.md、docs/safety.md、docs/status.md，以及经验集中版 docs/lessons-learned.md。**
 时间基准：2026-12-22（Asia/Shanghai）。
 
 ## 0. 最高原则（用户明确要求，优先于一切进度）
@@ -120,6 +120,8 @@
 - 外网慢时可用代理 `http://192.168.3.251:8888`（curl `-x`）。lolinet 镜像直连有时快
   有时慢；GitHub release 下载需要代理时再加。
 - 关键本地资料：
+  - `docs/lessons-learned.md` — **本轮经验/踩坑集中版**（硬件安全、刷机、4K60、NM、UHID、音频、dmesg）。
+  - `docs/stock-kernel-research.md` — 原厂内核、vendor `.ko` 与 Android root 内存可行性。
   - `rootfs/` — 设备端持久化文件副本（`y700-screen-toggle.service`、`/etc/default/y700-screen`、
     `/usr/share/applications/y700-suspend.desktop`）；`scripts/y700-screen-toggle.py` 是守护脚本。
   - `patches/README.md` — 48 个 Shio patch + 我们的 patch 的逐项应用状态/提交/安全说明。
