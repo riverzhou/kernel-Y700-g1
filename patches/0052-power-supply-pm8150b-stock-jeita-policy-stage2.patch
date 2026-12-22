@@ -30,7 +30,7 @@ index 9979c20ff..b7d84aeb4 100755
  		/*
  		 * DisplayPort Alt Mode declaration (matching qrb5165-rb5.dts).
 diff --git a/drivers/power/supply/qcom_pm8150b_charger.c b/drivers/power/supply/qcom_pm8150b_charger.c
-index 723c1f8e4..958b22600 100755
+index 723c1f8e4..810bd1ddf 100755
 --- a/drivers/power/supply/qcom_pm8150b_charger.c
 +++ b/drivers/power/supply/qcom_pm8150b_charger.c
 @@ -162,6 +162,7 @@ MODULE_PARM_DESC(set_float_voltage,
@@ -259,7 +259,7 @@ index 723c1f8e4..958b22600 100755
 +	}
 +
 +rearm:
-+	schedule_delayed_work(&chip->policy_work, msecs_to_jiffies(2000));
++	schedule_delayed_work(&chip->policy_work, msecs_to_jiffies(1000));
 +}
 +
  static const struct power_supply_desc smb5_psy_desc = {
@@ -310,7 +310,7 @@ index 723c1f8e4..958b22600 100755
 +			return dev_err_probe(chip->dev, rc,
 +					     "Failed to init policy work\n");
 +		schedule_delayed_work(&chip->policy_work,
-+				      msecs_to_jiffies(2000));
++				      msecs_to_jiffies(1000));
 +		dev_info(chip->dev,
 +			 "stock-policy: enabled (stock DTBO 30 W profile)\n");
 +	}

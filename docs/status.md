@@ -735,7 +735,7 @@
 
 - 设备仍不可达（20:39 ping 不通；用户尚未回复操作结果）。以下全部是离线工作，**未刷任何分区**。
 - WSL 提交 `2df41f674`（patch `0052`）在 `qcom_pm8150b_charger.c` 加入 **stock 策略**
-  （`stock_policy=1` 时启动 2 s 周期 work；默认 0 = 只读）：
+  （`stock_policy=1` 时启动 1 s 周期 work；默认 0 = 只读）：
   - 所有数值来自本机 DTBO `01.dts`（见 docs/charging.md）：
     JEITA FCC **1.92 A / 5.8 A / 1.92 A**（用 stock `jeita-fcc-ranges-30w` 30 W profile；
     45 W 的 9.2 A 依赖 2× SMB1396 泵，未移植前不写）、JEITA FV **4.48 V / 4.20 V**、
@@ -751,11 +751,11 @@
     source detect（防 PMIC 自己走 QC 升压），AICL rerun 12 s。
   - DTS `sink-pdos` 恢复 **stock `default-sink-caps`**：5V/3A + 9V/3A + 12V/2.25A。
 - `scripts/pack_boot.py` 增加可选环境变量 `Y700_CMDLINE_EXTRA`（不改默认 cmdline）。
-- 构建并打包：**内核 7.3.10 #26 SMP PREEMPT Tue Dec 22 20:39:43 CST 2026**，
+- 构建并打包：**内核 7.3.10 #27 SMP PREEMPT Tue Dec 22 20:41:59 CST 2026**，
   `artifacts/boot/boot-y700-7.3.10-subsystems14.img`（25,804,800 B，
-  SHA-256 `9508f65f61fbb22bc9b49f33153b31f0bc5861b136dcb931718327fa65e5e38f`），
+  SHA-256 `4536d1dc38bdc8b9c275ece7602758e5ffee53f65f9ca869f60abcfab17ec93f`），
   cmdline 追加 `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1`。
 - 待设备恢复后的顺序：① 只读取证（journalctl -b -1 等）确认重启原因；
   ② 先刷阶段 1 `subsystems13`（5 V-only + 只读）验证充电显示、无重启；
-  ③ 再刷阶段 2 `subsystems14`，用 2 s work 的 dev_info（adapter_allow/fcc/fv/icl）与
+  ③ 再刷阶段 2 `subsystems14`，用 1 s work 的 dev_info（adapter_allow/fcc/fv/icl）与
   bq27xxx 的电压/电流/温度实测核对，异常立即回退 subsystems13。
