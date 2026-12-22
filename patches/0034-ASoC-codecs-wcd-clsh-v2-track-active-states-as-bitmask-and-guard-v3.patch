@@ -1,0 +1,75 @@
+From 25a8f81698e1c487b85537390f0fc85b9e209d0c Mon Sep 17 00:00:00 2001
+From: Jiekai He <i@seaslug.moe>
+Date: Fri, 11 Dec 2026 07:06:58 +0800
+Subject: [PATCH] ASoC: codecs: wcd-clsh-v2: track active states as bitmask and
+ guard v3 transitions
+
+wcd_clsh_ctrl_set_state() overwrites ctrl->state with the single
+requested state on both enable and disable instead of updating it as a
+bitmask, breaking callers such as wcd9335 that query
+wcd_clsh_ctrl_get_state() with bitmask tests.
+
+On Class-H v3 codecs (WCD937x/WCD938x/WCD939x), unconditionally invoking
+_wcd_clsh_ctrl_set_state() on every channel also causes stereo playback
+to re-run wcd_clsh_v3_force_iq_ctl(enable=true) on the second channel
+(writing CLASSH_MODE_2=0x1C and CLASSH_MODE_3=0x02) while
+wcd_clsh_v3_buck_ctrl() skips releasing force_iq because ++buck_users is
+already 2, leaving Class-H dynamic tracking stuck in startup force_iq
+mode throughout stereo playback. Asymmetric single-channel teardown
+likewise resets shared HPH/flyback/buck mode registers to CLS_H_NORMAL
+while the remaining channel is still active.
+
+Track active endpoints in ctrl->state using bitmask set/clear. Keep
+per-call dispatch for v2 codecs (< WCD937X), where multiple lineout
+widgets share WCD_CLSH_STATE_LO, and for v3 codecs (>= WCD937X) invoke
+_wcd_clsh_ctrl_set_state() only on IDLE -> active and last active ->
+IDLE transitions.
+
+Fixes: cc2e324d39b2 ("ASoC: wcd9335: add CLASS-H Controller support")
+Fixes: 19c5d1f6a0c3 ("ASoC: codecs: wcd-clsh: add new version support")
+Signed-off-by: Jiekai He <i@seaslug.moe>
+---
+ sound/soc/codecs/wcd-clsh-v2.c | 16 ++++++++++++----
+ 1 file changed, 12 insertions(+), 4 deletions(-)
+
+diff --git a/sound/soc/codecs/wcd-clsh-v2.c b/sound/soc/codecs/wcd-clsh-v2.c
+index 62ca22e..0c36f32 100644
+--- a/sound/soc/codecs/wcd-clsh-v2.c
++++ b/sound/soc/codecs/wcd-clsh-v2.c
+@@ -847,6 +847,8 @@ int wcd_clsh_ctrl_set_state(struct wcd_clsh_ctrl *ctrl,
+ 			    enum wcd_clsh_mode mode)
+ {
+ 	struct snd_soc_component *comp = ctrl->comp;
++	int old_state = ctrl->state;
++	int new_state;
+ 
+ 	if (!wcd_clsh_is_state_valid(nstate)) {
+ 		dev_err(comp->dev, "Class-H not a valid new state:\n");
+@@ -855,14 +857,20 @@ int wcd_clsh_ctrl_set_state(struct wcd_clsh_ctrl *ctrl,
+ 
+ 	switch (clsh_event) {
+ 	case WCD_CLSH_EVENT_PRE_DAC:
+-		_wcd_clsh_ctrl_set_state(ctrl, nstate, CLSH_REQ_ENABLE, mode);
++		new_state = old_state | nstate;
++		ctrl->state = new_state;
++		if (ctrl->codec_version < WCD937X ||
++		    (old_state == WCD_CLSH_STATE_IDLE && new_state != old_state))
++			_wcd_clsh_ctrl_set_state(ctrl, nstate, CLSH_REQ_ENABLE, mode);
+ 		break;
+ 	case WCD_CLSH_EVENT_POST_PA:
+-		_wcd_clsh_ctrl_set_state(ctrl, nstate, CLSH_REQ_DISABLE, mode);
++		new_state = old_state & ~nstate;
++		ctrl->state = new_state;
++		if (ctrl->codec_version < WCD937X ||
++		    (new_state == WCD_CLSH_STATE_IDLE && new_state != old_state))
++			_wcd_clsh_ctrl_set_state(ctrl, nstate, CLSH_REQ_DISABLE, mode);
+ 		break;
+ 	}
+-
+-	ctrl->state = nstate;
+ 	ctrl->mode = mode;
+ 
+ 	return 0;
+-- 
+2.43.0
+

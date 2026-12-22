@@ -1,0 +1,78 @@
+From: ShioUmiusi <i@seaslug.moe>
+Subject: [PATCH 3/5] usb: typec: mux: nb7vpq904m: probe without a described vcc supply
+
+
+The driver asks for the vcc supply with devm_regulator_get_optional(),
+then treats every error as fatal, including -ENODEV, which is what an
+optional supply returns when the firmware does not describe it.
+
+On boards where the redriver is powered from a rail that is always on
+and shared with another device there is nothing to describe and nothing
+for this driver to switch, so probe fails even though the chip answers
+on I2C.
+
+Keep the pointer NULL when the supply is absent and skip the regulator
+calls, so that a supply that was never enabled is not disabled either.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+---
+diff --git a/drivers/usb/typec/mux/nb7vpq904m.c b/drivers/usb/typec/mux/nb7vpq904m.c
+index ff3d6f6..13f8fe0
+--- a/drivers/usb/typec/mux/nb7vpq904m.c
++++ b/drivers/usb/typec/mux/nb7vpq904m.c
+@@ -421,8 +421,16 @@ static int nb7vpq904m_probe(struct i2c_client *client)
+ 				     "unable to acquire enable gpio\n");
+ 
+ 	nb7->vcc_supply = devm_regulator_get_optional(dev, "vcc");
+-	if (IS_ERR(nb7->vcc_supply))
+-		return PTR_ERR(nb7->vcc_supply);
++	/*
++	 * An optional supply returns -ENODEV when the firmware does not
++	 * describe it; the chip may be powered from an always on rail shared
++	 * with another device, so keep the pointer NULL and skip it below.
++	 */
++	if (IS_ERR(nb7->vcc_supply)) {
++		if (PTR_ERR(nb7->vcc_supply) != -ENODEV)
++			return PTR_ERR(nb7->vcc_supply);
++		nb7->vcc_supply = NULL;
++	}
+ 
+ 	nb7->typec_switch = fwnode_typec_switch_get(dev->fwnode);
+ 	if (IS_ERR(nb7->typec_switch))
+@@ -440,9 +448,13 @@ static int nb7vpq904m_probe(struct i2c_client *client)
+ 	if (ret)
+ 		goto err_mux_put;
+ 
+-	ret = regulator_enable(nb7->vcc_supply);
+-	if (ret)
+-		dev_warn(dev, "Failed to enable vcc: %d\n", ret);
++	if (nb7->vcc_supply) {
++		ret = regulator_enable(nb7->vcc_supply);
++		if (ret) {
++			dev_err(dev, "Failed to enable vcc: %d\n", ret);
++			nb7->vcc_supply = NULL;
++		}
++	}
+ 
+ 	gpiod_set_value(nb7->enable_gpio, 1);
+ 
+@@ -479,7 +491,8 @@ err_switch_unregister:
+ 
+ err_disable_gpio:
+ 	gpiod_set_value(nb7->enable_gpio, 0);
+-	regulator_disable(nb7->vcc_supply);
++	if (nb7->vcc_supply)
++		regulator_disable(nb7->vcc_supply);
+ 
+ err_mux_put:
+ 	typec_mux_put(nb7->typec_mux);
+@@ -501,7 +514,8 @@ static void nb7vpq904m_remove(struct i2c_client *client)
+ 
+ 	gpiod_set_value(nb7->enable_gpio, 0);
+ 
+-	regulator_disable(nb7->vcc_supply);
++	if (nb7->vcc_supply)
++		regulator_disable(nb7->vcc_supply);
+ 
+ 	typec_mux_put(nb7->typec_mux);
+ 	typec_switch_put(nb7->typec_switch);

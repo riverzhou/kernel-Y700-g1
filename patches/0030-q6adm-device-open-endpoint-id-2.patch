@@ -1,0 +1,49 @@
+From: Jiekai He <i@seaslug.moe>
+Date: Mon, 7 Dec 2026 22:21:00 +0800
+Subject: [PATCH 2/2] ASoC: qcom: q6adm: mark endpoint_id_2 unused in device open
+
+ADM_CMD_DEVICE_OPEN_V5 describes up to two AFE endpoints. A legacy
+device session uses only endpoint_id_1; the second endpoint is unused
+and has to be marked as such. The ADM interface defines a dedicated
+value for this, ADM_CMD_COPP_OPEN_END_POINT_ID_2_IGNORE (0xFFFF),
+documented as "endpoint_id_2 is to be ignored" [1]. Zero is not a valid
+endpoint id.
+
+q6adm_device_open() allocates the request with kzalloc() and never
+assigns endpoint_id_2, so the field is sent as 0. The DSP tolerates it
+for some configurations, but rejects the device open for high-rate
+codec-DMA COPPs with "DSP returned error[1]" / "DSP returned error[2]",
+leaving 96 kHz and 192 kHz playback failing after the AFE port itself
+has been configured successfully.
+
+Set endpoint_id_2 to this value.
+
+[1] https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/lineage-24.0/techpack/audio/include/dsp/apr_audio-v2.h
+
+Signed-off-by: Jiekai He <i@seaslug.moe>
+---
+ sound/soc/qcom/qdsp6/q6adm.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/sound/soc/qcom/qdsp6/q6adm.c b/sound/soc/qcom/qdsp6/q6adm.c
+--- a/sound/soc/qcom/qdsp6/q6adm.c
++++ b/sound/soc/qcom/qdsp6/q6adm.c
+@@ -29,6 +29,7 @@
+ #define TIMEOUT_MS 1000
+ #define RESET_COPP_ID 99
+ #define INVALID_COPP_ID 0xFF
++#define ADM_CMD_COPP_OPEN_END_POINT_ID_2_IGNORE	0xFFFF
+ /* Definition for a legacy device session. */
+ #define ADM_LEGACY_DEVICE_SESSION	0
+ #define ADM_MATRIX_ID_AUDIO_RX		0
+@@ -348,7 +349,8 @@
+ 	pkt->hdr.opcode = ADM_CMD_DEVICE_OPEN_V5;
+ 	open->flags = ADM_LEGACY_DEVICE_SESSION;
+ 	open->mode_of_operation = path;
+ 	open->endpoint_id_1 = afe_port;
++	open->endpoint_id_2 = ADM_CMD_COPP_OPEN_END_POINT_ID_2_IGNORE;
+ 	open->topology_id = topology;
+ 	open->dev_num_channel = channel_mode & 0x00FF;
+ 	open->bit_width = bit_width;
+-- 
+2.43.0

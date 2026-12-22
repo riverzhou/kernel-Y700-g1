@@ -1,0 +1,42 @@
+From 88dfd5e43389f880564b4bb88f0d30e92dd2dba2 Mon Sep 17 00:00:00 2001
+From: Jiekai He <i@seaslug.moe>
+Date: Tue, 8 Dec 2026 14:57:12 +0800
+Subject: [PATCH] drm/msm/dpu: start only the master INTF timing engine for
+ dual-DSI
+
+For a bonded dual-DSI video-mode display both physical encoders start
+their own INTF timing engine in dpu_encoder_phys_vid_handle_post_kickoff().
+Only the master needs to start it: the two INTFs share one CTL whose
+flush is latched by the master's vsync (CTL_INTF_MASTER), so the slave
+flush is accepted on the same latch and derives its timing from it.
+
+On C-PHY there is no forwarded clock: each receiver recovers its clock
+from its own data stream, so a second independent start is a second
+phase draw. Start the timing engine on the master only.
+
+Measured on LENOVO TB-9707F (SM8250, C-PHY dual-DSI): with only the
+master's timing engine started, both halves of the panel remain active,
+the framecount advances, and no DPU errors are logged.
+
+Signed-off-by: Jiekai He <i@seaslug.moe>
+---
+ drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_vid.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_vid.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_vid.c
+index ba810f26e..6b2d33cd9 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_vid.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_vid.c
+@@ -662,7 +662,8 @@ static void dpu_encoder_phys_vid_handle_post_kickoff(
+ 		trace_dpu_enc_phys_vid_post_kickoff(DRMID(phys_enc->parent),
+ 				    phys_enc->hw_intf->idx - INTF_0);
+ 		spin_lock_irqsave(phys_enc->enc_spinlock, lock_flags);
+-		phys_enc->hw_intf->ops.enable_timing(phys_enc->hw_intf, 1);
++		if (dpu_encoder_phys_vid_is_master(phys_enc))
++			phys_enc->hw_intf->ops.enable_timing(phys_enc->hw_intf, 1);
+ 		spin_unlock_irqrestore(phys_enc->enc_spinlock, lock_flags);
+ 		phys_enc->enable_state = DPU_ENC_ENABLED;
+ 	}
+-- 
+2.43.0
+

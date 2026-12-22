@@ -1,0 +1,40 @@
+From 6083f91e80b7cabb3fe12c66196dfcffde7bc902 Mon Sep 17 00:00:00 2001
+From: Jiekai He <i@seaslug.moe>
+Date: Sun, 13 Dec 2026 09:11:02 +0800
+Subject: [PATCH] ASoC: qcom: q6routing: handle S24_3LE in routing_hw_params()
+
+routing_hw_params() only handles SNDRV_PCM_FORMAT_S16_LE and
+SNDRV_PCM_FORMAT_S24_LE, silently falling through default: for
+SNDRV_PCM_FORMAT_S24_3LE.
+
+When a backend inherits S24_3LE from the frontend on a cold boot
+(for example 24-bit playback over RX_CODEC_DMA_RX_0 on SM8250 /
+Lenovo TB-9707F), session->bits_per_sample stays 0 from kzalloc.
+q6routing_stream_open() passes bit_width = 0 to q6adm_open()
+(ADM_CMD_DEVICE_OPEN_V5, 0x10326), which the ADSP rejects with
+"DSP returned error[1]" and q6asm_dai_prepare fails with -EINVAL.
+
+Handle SNDRV_PCM_FORMAT_S24_3LE alongside SNDRV_PCM_FORMAT_S24_LE
+by setting session->bits_per_sample = 24.
+
+Fixes: e3a33673e845 ("ASoC: qdsp6: q6routing: Add q6routing driver")
+Signed-off-by: Jiekai He <i@seaslug.moe>
+---
+ sound/soc/qcom/qdsp6/q6routing.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/sound/soc/qcom/qdsp6/q6routing.c b/sound/soc/qcom/qdsp6/q6routing.c
+index d076c99f1..854cd1aca 100644
+--- a/sound/soc/qcom/qdsp6/q6routing.c
++++ b/sound/soc/qcom/qdsp6/q6routing.c
+@@ -1157,6 +1157,7 @@ static int routing_hw_params(struct snd_soc_component *component,
+ 			session->bits_per_sample = 16;
+ 		break;
+ 	case SNDRV_PCM_FORMAT_S24_LE:
++	case SNDRV_PCM_FORMAT_S24_3LE:
+ 			session->bits_per_sample = 24;
+ 		break;
+ 	default:
+-- 
+2.43.0
+

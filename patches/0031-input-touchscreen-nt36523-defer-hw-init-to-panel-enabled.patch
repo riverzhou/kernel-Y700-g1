@@ -1,0 +1,265 @@
+From 2fa510b425678b8bcf0b35240d11cb350908a4e7 Mon Sep 17 00:00:00 2001
+From: Jiekai He <i@seaslug.moe>
+Date: Sun, 13 Dec 2026 07:06:38 +0800
+Subject: [PATCH] input: touchscreen: nt36523: defer HW init to DRM
+ panel_enabled
+
+NT36523 is a TDDI IC sharing power rails and reset with
+panel-novatek-nt36523. Previously nvt_ts_probe() issued SPI resets,
+firmware download, ESD polling, and IRQ enable while drm_panel_prepare()
+was bringing up the panel/DSI link, and registered devm panel follower
+before event_wq existed (plus rmmod UAF before devm teardown).
+
+Follow mainline i2c-hid-core.c panel-follower pattern:
+- Detect drm_is_panel_follower() and defer SPI reset, firmware download,
+  ESD polling, and IRQ enable until .panel_enabled.
+- Switch follower hooks from .panel_prepared/.panel_unpreparing to
+  .panel_enabled/.panel_disabling and drop the bTouchIsAwake=0 hack.
+- Register drm_panel_add_follower() at the end of probe and explicitly
+  call drm_panel_remove_follower() + destroy_workqueue(ts->event_wq)
+  in remove/shutdown.
+
+Verified on Lenovo TB-9707F (#19, nt36523_ts.ko md5
+1ae92fc04397766a7b707a25e24537fc): cold boot and blank/wake both run
+nvt_ts_resume strictly after DSI_DBG_ST[1] (+1.53 ms / +1.29 ms) with
+single-shot firmware download and zero NVT-ts-spi errors.
+
+Signed-off-by: Jiekai He <i@seaslug.moe>
+---
+ drivers/input/touchscreen/nt36523/nt36xxx.c | 114 ++++++++++++--------
+ drivers/input/touchscreen/nt36523/nt36xxx.h |   1 +
+ 2 files changed, 72 insertions(+), 43 deletions(-)
+
+diff --git a/drivers/input/touchscreen/nt36523/nt36xxx.c b/drivers/input/touchscreen/nt36523/nt36xxx.c
+index de69b44d5..18476926d 100644
+--- a/drivers/input/touchscreen/nt36523/nt36xxx.c
++++ b/drivers/input/touchscreen/nt36523/nt36xxx.c
+@@ -1288,7 +1288,6 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
+ *******************************************************/
+ static int8_t nvt_ts_check_chip_ver_trim(uint32_t chip_ver_trim_addr)
+ {
+-
+ 	ts->mmap = &NT36523_memory_map;
+ 	ts->carrier_system = NT36523_hw_info.carrier_system;
+ 	ts->hw_crc = NT36523_hw_info.hw_crc;
+@@ -1440,44 +1439,26 @@ static int32_t nvt_ts_probe(struct spi_device *client)
+ 	mutex_init(&ts->xbuf_lock);
+ 
+ #if defined(CONFIG_DRM_PANEL)
+-	if (drm_is_panel_follower(&client->dev)) {
+-		ts->panel_follower.funcs = &nt36xxx_panel_follower_funcs;
+-		ret = devm_drm_panel_add_follower(&client->dev, &ts->panel_follower);
+-		if (ret) {
+-			NVT_ERR("panel follower setup failed. ret=%d\n", ret);
+-			goto err_gpio_config_failed;
+-		}
+-	}
++	ts->is_panel_follower = drm_is_panel_follower(&client->dev);
+ #endif
+ 
+-	//---eng reset before TP_RESX high
+-	nvt_eng_reset();
++	/*
++	 * When following a DRM panel on a shared TDDI IC, defer all SPI resets,
++	 * firmware download, ESD polling, and IRQ enable until panel_enabled()
++	 * so probe never races with panel prepare / DSI link bringup.
++	 */
++	if (!ts->is_panel_follower) {
++		//---eng reset before TP_RESX high
++		nvt_eng_reset();
+ 
+ #if NVT_TOUCH_SUPPORT_HW_RST
+-	if (ts->reset_gpiod)
+-		gpiod_set_value_cansleep(ts->reset_gpiod, 1);
++		if (ts->reset_gpiod)
++			gpiod_set_value_cansleep(ts->reset_gpiod, 1);
+ #endif
+ 
+-	// need 10ms delay after POR(power on reset)
+-	msleep(10);
+-
+-	/*
+-	 * Deliberately no wait for ts->panel_on here.
+-	 *
+-	 * The panel follower registration above is kept, because the touch
+-	 * controller sits inside the display driver IC and shares its rails:
+-	 * the resume callback is the only place that re-downloads the touch
+-	 * firmware after the rails come back up.
+-	 *
+-	 * Waiting for panel_on in probe would deadlock that: panel_prepared
+-	 * runs from drm_panel_prepare() during the first atomic commit, which
+-	 * is long after probe.  Six 200 ms retries would then return
+-	 * -EPROBE_DEFER and the device would stay deferred forever.
+-	 *
+-	 * Skipping the wait is safe: the SPI bus is already up, the reset is
+-	 * the software nvt_eng_reset() command (there is no reset line), and
+-	 * the IC answers chip-id reads as soon as its rails are on.
+-	 */
++		// need 10ms delay after POR(power on reset)
++		msleep(10);
++	}
+ 
+ 	//---check chip version trim---
+ 	ret = nvt_ts_check_chip_ver_trim(CHIP_VER_TRIM_ADDR);
+@@ -1649,9 +1630,11 @@ static int32_t nvt_ts_probe(struct spi_device *client)
+ //#endif
+ 
+ #if BOOT_UPDATE_FIRMWARE
+-	ret = nvt_update_firmware(ts->fw_name);
+-	if (ret)
+-		NVT_ERR("download firmware failed\n");
++	if (!ts->is_panel_follower) {
++		ret = nvt_update_firmware(ts->fw_name);
++		if (ret)
++			NVT_ERR("download firmware failed\n");
++	}
+ #endif
+ 
+ 	NVT_LOG("NVT_TOUCH_ESD_PROTECT is %d\n", NVT_TOUCH_ESD_PROTECT);
+@@ -1663,8 +1646,10 @@ static int32_t nvt_ts_probe(struct spi_device *client)
+ 		ret = -ENOMEM;
+ 		goto err_create_nvt_esd_check_wq_failed;
+ 	}
+-	queue_delayed_work(nvt_esd_check_wq, &nvt_esd_check_work,
+-			msecs_to_jiffies(NVT_TOUCH_ESD_CHECK_PERIOD));
++	if (!ts->is_panel_follower) {
++		queue_delayed_work(nvt_esd_check_wq, &nvt_esd_check_work,
++				msecs_to_jiffies(NVT_TOUCH_ESD_CHECK_PERIOD));
++	}
+ #endif /* #if NVT_TOUCH_ESD_PROTECT */
+ 
+ 	ts->event_wq = alloc_workqueue("nvt-event-queue",
+@@ -1686,6 +1671,20 @@ static int32_t nvt_ts_probe(struct spi_device *client)
+ 	}
+ #endif
+ 
++#if defined(CONFIG_DRM_PANEL)
++	if (ts->is_panel_follower) {
++		bTouchIsAwake = 0;
++		ts->panel_follower.funcs = &nt36xxx_panel_follower_funcs;
++		ret = drm_panel_add_follower(&client->dev, &ts->panel_follower);
++		if (ret) {
++			NVT_ERR("panel follower setup failed. ret=%d\n", ret);
++			goto err_register_panel_follower_failed;
++		}
++		NVT_LOG("end (panel follower)\n");
++		return 0;
++	}
++#endif
++
+ 	bTouchIsAwake = 1;
+ 	disable_pen_input_device(false);
+ 	NVT_LOG("end\n");
+@@ -1694,11 +1693,18 @@ static int32_t nvt_ts_probe(struct spi_device *client)
+ 
+ 	return 0;
+ 
++#if defined(CONFIG_DRM_PANEL)
++err_register_panel_follower_failed:
++#endif
+ #if NVT_USE_MI_DRM_NOTIFIER
+ 	if (mi_drm_unregister_client(&ts->drm_notif))
+ 		NVT_ERR("Error occurred while unregistering drm_notifier.\n");
+ err_register_drm_notif_failed:
+ #endif
++	if (ts->event_wq) {
++		destroy_workqueue(ts->event_wq);
++		ts->event_wq = NULL;
++	}
+ 
+ err_alloc_work_thread_failed:
+ 
+@@ -1768,11 +1774,23 @@ static void nvt_ts_remove(struct spi_device *client)
+ {
+ 	NVT_LOG("Removing driver...\n");
+ 
++#if defined(CONFIG_DRM_PANEL)
++	if (ts->is_panel_follower) {
++		drm_panel_remove_follower(&ts->panel_follower);
++		ts->is_panel_follower = false;
++	}
++#endif
++
+ #if NVT_USE_MI_DRM_NOTIFIER
+ 	if (mi_drm_unregister_client(&ts->drm_notif))
+ 		NVT_ERR("Error occurred while unregistering drm_notifier.\n");
+ #endif
+ 
++	if (ts->event_wq) {
++		destroy_workqueue(ts->event_wq);
++		ts->event_wq = NULL;
++	}
++
+ #if NVT_TOUCH_ESD_PROTECT
+ 	if (nvt_esd_check_wq) {
+ 		cancel_delayed_work_sync(&nvt_esd_check_work);
+@@ -1814,6 +1832,13 @@ static void nvt_ts_shutdown(struct spi_device *client)
+ {
+ 	NVT_LOG("Shutdown driver...\n");
+ 
++#if defined(CONFIG_DRM_PANEL)
++	if (ts->is_panel_follower) {
++		drm_panel_remove_follower(&ts->panel_follower);
++		ts->is_panel_follower = false;
++	}
++#endif
++
+ 	nvt_irq_enable(false);
+ 
+ #if NVT_USE_MI_DRM_NOTIFIER
+@@ -1821,7 +1846,10 @@ static void nvt_ts_shutdown(struct spi_device *client)
+ 		NVT_ERR("Error occurred while unregistering drm_notifier.\n");
+ #endif
+ 
+-	destroy_workqueue(ts->event_wq);
++	if (ts->event_wq) {
++		destroy_workqueue(ts->event_wq);
++		ts->event_wq = NULL;
++	}
+ 
+ #if NVT_TOUCH_ESD_PROTECT
+ 	if (nvt_esd_check_wq) {
+@@ -2053,7 +2081,7 @@ static const struct dev_pm_ops nvt_dev_pm_ops = {
+ 
+ 
+ #if defined(CONFIG_DRM_PANEL)
+-static int nt36xxx_panel_prepared(struct drm_panel_follower *follower)
++static int nt36xxx_panel_enabled(struct drm_panel_follower *follower)
+ {
+ 	struct nvt_ts_data *ts = container_of(follower, struct nvt_ts_data,
+ 					      panel_follower);
+@@ -2068,7 +2096,7 @@ static int nt36xxx_panel_prepared(struct drm_panel_follower *follower)
+ 	return 0;
+ }
+ 
+-static int nt36xxx_panel_unpreparing(struct drm_panel_follower *follower)
++static int nt36xxx_panel_disabling(struct drm_panel_follower *follower)
+ {
+ 	struct nvt_ts_data *ts = container_of(follower, struct nvt_ts_data,
+ 					      panel_follower);
+@@ -2082,8 +2110,8 @@ static int nt36xxx_panel_unpreparing(struct drm_panel_follower *follower)
+ }
+ 
+ static struct drm_panel_follower_funcs nt36xxx_panel_follower_funcs = {
+-	.panel_prepared = nt36xxx_panel_prepared,
+-	.panel_unpreparing = nt36xxx_panel_unpreparing,
++	.panel_enabled = nt36xxx_panel_enabled,
++	.panel_disabling = nt36xxx_panel_disabling,
+ };
+ #endif
+ 
+diff --git a/drivers/input/touchscreen/nt36523/nt36xxx.h b/drivers/input/touchscreen/nt36523/nt36xxx.h
+index 3ad7d47b6..2aff25b0a 100644
+--- a/drivers/input/touchscreen/nt36523/nt36xxx.h
++++ b/drivers/input/touchscreen/nt36523/nt36xxx.h
+@@ -185,6 +185,7 @@ struct nvt_ts_data {
+ #if defined(CONFIG_DRM_PANEL)
+ 	struct drm_panel_follower panel_follower;
+ #endif
++	bool is_panel_follower;
+ 	bool panel_on;
+ 	bool palm_sensor_switch;
+ 	int gesture_command_delayed;
+-- 
+2.43.0
+

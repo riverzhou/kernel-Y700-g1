@@ -1,0 +1,144 @@
+From 6b7608ec7ce75870c54d33923a1be65bbcca4684 Mon Sep 17 00:00:00 2001
+From: Jiekai He <i@seaslug.moe>
+Date: Sun, 13 Dec 2026 14:36:24 +0800
+Subject: [PATCH] drm/msm/dsi: toggle 7nm PHY resync FIFO before panel init
+
+Add toggle_resync_fifo() PHY op for 7nm DSI PHYs and invoke it in
+dsi_mgr_bridge_power_on() once both bonded link HS clocks are running,
+before panel prepare/enable and video-engine start. Keep CLK_EN_SEL set
+in C-PHY mode.
+
+Verified on Lenovo Legion Y700 (TB-9707F, SM8250) in #19/#20/#21
+(records/display/2026-12-10-cphy-sync-k19-verify.md).
+
+Signed-off-by: Jiekai He <i@seaslug.moe>
+---
+ drivers/gpu/drm/msm/dsi/dsi.h             |  1 +
+ drivers/gpu/drm/msm/dsi/dsi_manager.c     | 15 ++++++++++++---
+ drivers/gpu/drm/msm/dsi/phy/dsi_phy.c     |  8 ++++++++
+ drivers/gpu/drm/msm/dsi/phy/dsi_phy.h     |  1 +
+ drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c | 17 ++++++++++++++++-
+ 5 files changed, 38 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/dsi/dsi.h b/drivers/gpu/drm/msm/dsi/dsi.h
+index 06401fc..d63a7be 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi.h
++++ b/drivers/gpu/drm/msm/dsi/dsi.h
+@@ -141,6 +141,7 @@ struct msm_dsi_phy_clk_request {
+ 
+ void msm_dsi_phy_driver_register(void);
+ void msm_dsi_phy_driver_unregister(void);
++void msm_dsi_phy_toggle_resync_fifo(struct msm_dsi_phy *phy);
+ int msm_dsi_phy_enable(struct msm_dsi_phy *phy,
+ 			struct msm_dsi_phy_clk_request *clk_req,
+ 			struct msm_dsi_phy_shared_timings *shared_timings);
+diff --git a/drivers/gpu/drm/msm/dsi/dsi_manager.c b/drivers/gpu/drm/msm/dsi/dsi_manager.c
+index 1e59c6b..082b1cf 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi_manager.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_manager.c
+@@ -240,6 +240,15 @@ static int dsi_mgr_bridge_power_on(struct drm_bridge *bridge)
+ 		}
+ 	}
+ 
++	/*
++	 * Both link HS clocks (byte0/byte1) are now running with CLK_EN_SEL
++	 * set; toggle PHY resync FIFO before panel init and video-engine start
++	 * instead of after VID_MODE_EN is already running.
++	 */
++	msm_dsi_phy_toggle_resync_fifo(msm_dsi->phy);
++	if (is_bonded_dsi && msm_dsi1)
++		msm_dsi_phy_toggle_resync_fifo(msm_dsi1->phy);
++
+ 	/*
+ 	 * Enable before preparing the panel, disable after unpreparing, so
+ 	 * that the panel can communicate over the DSI link.
+@@ -570,9 +579,9 @@ bool msm_dsi_manager_cmd_xfer_trigger(int id, u32 dma_base, u32 len,
+ 	/*
+ 	 * The bonded-sync skip applies to writes only: cmd_xfer() already
+ 	 * exempts reads, and a read has to be triggered on whichever link
+-	 * issued it. A write on the slave link is also started by the
+-	 * master's trigger, so commit both; on DSI_0 the two pointers are
+-	 * the same host and committing twice would restart the transfer.
++	 * issued it. A write on the slave link is started by the master's
++	 * trigger as well, so commit both; on DSI_0 the two pointers are the
++	 * same host and committing twice would restart the transfer.
+ 	 */
+ 	if (!is_read && IS_SYNC_NEEDED()) {
+ 		if (id == DSI_0)
+diff --git a/drivers/gpu/drm/msm/dsi/phy/dsi_phy.c b/drivers/gpu/drm/msm/dsi/phy/dsi_phy.c
+index 1fb3899..e7815d6 100644
+--- a/drivers/gpu/drm/msm/dsi/phy/dsi_phy.c
++++ b/drivers/gpu/drm/msm/dsi/phy/dsi_phy.c
+@@ -734,6 +734,14 @@ void __exit msm_dsi_phy_driver_unregister(void)
+ 	platform_driver_unregister(&dsi_phy_platform_driver);
+ }
+ 
++void msm_dsi_phy_toggle_resync_fifo(struct msm_dsi_phy *phy)
++{
++	if (!phy)
++		return;
++	if (phy->cfg->ops.toggle_resync_fifo)
++		phy->cfg->ops.toggle_resync_fifo(phy);
++}
++
+ int msm_dsi_phy_enable(struct msm_dsi_phy *phy,
+ 			struct msm_dsi_phy_clk_request *clk_req,
+ 			struct msm_dsi_phy_shared_timings *shared_timings)
+diff --git a/drivers/gpu/drm/msm/dsi/phy/dsi_phy.h b/drivers/gpu/drm/msm/dsi/phy/dsi_phy.h
+index f5d3e80..d2277a9 100644
+--- a/drivers/gpu/drm/msm/dsi/phy/dsi_phy.h
++++ b/drivers/gpu/drm/msm/dsi/phy/dsi_phy.h
+@@ -21,6 +21,7 @@ struct msm_dsi_phy_ops {
+ 	void (*save_pll_state)(struct msm_dsi_phy *phy);
+ 	int (*restore_pll_state)(struct msm_dsi_phy *phy);
+ 	bool (*set_continuous_clock)(struct msm_dsi_phy *phy, bool enable);
++	void (*toggle_resync_fifo)(struct msm_dsi_phy *phy);
+ 	int (*parse_dt_properties)(struct msm_dsi_phy *phy);
+ };
+ 
+diff --git a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
+index 59a7403..319e4e9 100644
+--- a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
++++ b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
+@@ -472,8 +472,13 @@ static void dsi_pll_disable_global_clk(struct dsi_pll_7nm *pll)
+ 
+ static void dsi_pll_enable_global_clk(struct dsi_pll_7nm *pll)
+ {
+-	u32 cfg_1 = DSI_7nm_PHY_CMN_CLK_CFG1_CLK_EN | DSI_7nm_PHY_CMN_CLK_CFG1_CLK_EN_SEL;
++	u32 cfg_1 = DSI_7nm_PHY_CMN_CLK_CFG1_CLK_EN |
++		    DSI_7nm_PHY_CMN_CLK_CFG1_CLK_EN_SEL;
+ 
++	/*
++	 * Vendor sets CLK_EN | CLK_EN_SEL prior to resync FIFO toggle on both
++	 * master and slave PHYs, and keeps CLK_EN_SEL set in C-PHY mode.
++	 */
+ 	writel(0x04, pll->phy->base + REG_DSI_7nm_PHY_CMN_CTRL_3);
+ 	dsi_pll_cmn_clk_cfg1_update(pll, cfg_1, cfg_1);
+ }
+@@ -1298,6 +1303,15 @@ static const struct regulator_bulk_data dsi_phy_7nm_98400uA_regulators[] = {
+ 	{ .supply = "vdds", .init_load_uA = 98400 },
+ };
+ 
++static void dsi_phy_7nm_toggle_resync_fifo(struct msm_dsi_phy *phy)
++{
++	/* Toggle RBUF 0->1; mirrors vendor dsi_phy_hw_v4_0_toggle_resync_fifo. C-PHY: no clk_en_sel clear. */
++	writel(0x0, phy->base + REG_DSI_7nm_PHY_CMN_RBUF_CTRL);
++	wmb();
++	writel(0x1, phy->base + REG_DSI_7nm_PHY_CMN_RBUF_CTRL);
++	wmb();
++}
++
+ const struct msm_dsi_phy_cfg dsi_phy_7nm_cfgs = {
+ 	.has_phy_lane = true,
+ 	.regulator_data = dsi_phy_7nm_36mA_regulators,
+@@ -1309,6 +1323,7 @@ const struct msm_dsi_phy_cfg dsi_phy_7nm_cfgs = {
+ 		.save_pll_state = dsi_7nm_pll_save_state,
+ 		.restore_pll_state = dsi_7nm_pll_restore_state,
+ 		.set_continuous_clock = dsi_7nm_set_continuous_clock,
++		.toggle_resync_fifo = dsi_phy_7nm_toggle_resync_fifo,
+ 	},
+ 	.min_pll_rate = 600000000UL,
+ #ifdef CONFIG_64BIT
+-- 
+2.43.0
+

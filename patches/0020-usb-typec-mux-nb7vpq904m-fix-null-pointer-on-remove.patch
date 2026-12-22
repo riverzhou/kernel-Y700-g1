@@ -1,0 +1,32 @@
+From: Chaz Bailey <charles.s.bailey@gmail.com>
+Subject: [PATCH 1/5] usb: typec: mux: nb7vpq904m: fix NULL pointer on remove
+
+
+probe() never stores the driver data, while remove() reads it back with
+i2c_get_clientdata() and dereferences the result, so unbinding the
+device or unloading the module crashes:
+
+  Unable to handle kernel NULL pointer dereference at 0000000000000050
+  pc : nb7vpq904m_remove+0x14/0x5c [nb7vpq904m]
+
+Store the allocation in probe so remove() has something to work with.
+
+Fixes: 88d8f3ac9c67 ("usb: typec: add support for the nb7vpq904m Type-C Linear Redriver")
+Cc: stable@vger.kernel.org  # 6.5+
+Link: https://lore.kernel.org/all/20261016122045.187862-1-charles.s.bailey@gmail.com/
+Signed-off-by: Chaz Bailey <charles.s.bailey@gmail.com>
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+---
+diff --git a/drivers/usb/typec/mux/nb7vpq904m.c b/drivers/usb/typec/mux/nb7vpq904m.c
+index d1fa26f..f989e00
+--- a/drivers/usb/typec/mux/nb7vpq904m.c
++++ b/drivers/usb/typec/mux/nb7vpq904m.c
+@@ -395,6 +395,8 @@ static int nb7vpq904m_probe(struct i2c_client *client)
+ 	if (!nb7)
+ 		return -ENOMEM;
+ 
++	i2c_set_clientdata(client, nb7);
++
+ 	nb7->client = client;
+ 
+ 	nb7->regmap = devm_regmap_init_i2c(client, &nb7_regmap);

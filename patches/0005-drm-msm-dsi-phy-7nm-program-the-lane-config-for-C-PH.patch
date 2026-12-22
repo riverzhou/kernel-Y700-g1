@@ -1,0 +1,58 @@
+From 7c2d4c2684d46d34968e9e32c9ddd145466dbe47 Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Sat, 7 Nov 2026 05:29:32 +0800
+Subject: [PATCH 5/18] drm/msm/dsi: phy 7nm: program the lane config for C-PHY
+ and start the PLL
+
+Two register writes are missing for a three-lane C-PHY link.
+
+LANE_CFG1 is hardcoded to 0x84, which is a four-lane D-PHY mapping; the
+comment above it admits the value should be calculated. In C-PHY mode the
+bootloader programs 0x04, and with 0x84 only the leftmost part of the panel
+updates. Select by cphy_mode, leaving D-PHY on the existing value. This still
+does not derive the mapping from phy->lanes, but it stops actively breaking
+the mode the rest of the function already branches on.
+
+PLL_SYSTEM_MUXES is left at whatever the bootloader programmed. For a bonded
+dual-link setup it has to be 0xc0 before the PLL comes out of shutdown, with a
+short settle delay; leaving it alone leaves the bonded PLL unconfigured.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+---
+ drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c | 14 ++++++++++++--
+ 1 file changed, 12 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
+index 5d805a7..43f9182 100644
+--- a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
++++ b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
+@@ -1096,7 +1096,9 @@ static int dsi_7nm_phy_enable(struct msm_dsi_phy *phy,
+ 	data = DSI_7nm_PHY_CMN_CTRL_0_DIGTOP_PWRDN_B |
+ 	       DSI_7nm_PHY_CMN_CTRL_0_PLL_SHUTDOWNB;
+ 	writel(data, base + REG_DSI_7nm_PHY_CMN_CTRL_0);
++	writel(0xc0, phy->pll_base + REG_DSI_7nm_PHY_PLL_SYSTEM_MUXES);
+ 	spin_unlock_irqrestore(&pll->pll_enable_lock, flags);
++	ndelay(250);
+ 
+ 	/* Assert PLL core reset */
+ 	writel(0x00, base + REG_DSI_7nm_PHY_CMN_PLL_CNTRL);
+@@ -1110,9 +1112,17 @@ static int dsi_7nm_phy_enable(struct msm_dsi_phy *phy,
+ 	    (readl(base + REG_DSI_7nm_PHY_CMN_REVISION_ID0) & (0xf0)) == 0x20)
+ 		writel(0x04, base + REG_DSI_7nm_PHY_CMN_CTRL_4);
+ 
+-	/* Configure PHY lane swap (TODO: we need to calculate this) */
++	/*
++	 * Configure PHY lane swap (TODO: we need to calculate this)
++	 *
++	 * The 0x84 below is a four-lane D-PHY mapping. This controller runs
++	 * three lanes in C-PHY mode, where the bootloader programs 0x04, and
++	 * with 0x84 no data reaches the panel. Until the value is actually
++	 * derived from phy->lanes and phy->cphy_mode, pick it by mode.
++	 */
+ 	writel(0x21, base + REG_DSI_7nm_PHY_CMN_LANE_CFG0);
+-	writel(0x84, base + REG_DSI_7nm_PHY_CMN_LANE_CFG1);
++	writel(phy->cphy_mode ? 0x04 : 0x84,
++	       base + REG_DSI_7nm_PHY_CMN_LANE_CFG1);
+ 
+ 	if (phy->cphy_mode)
+ 		writel(BIT(6), base + REG_DSI_7nm_PHY_CMN_GLBL_CTRL);

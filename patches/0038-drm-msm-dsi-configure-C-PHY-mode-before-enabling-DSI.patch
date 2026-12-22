@@ -1,0 +1,43 @@
+From 8c0e55f20bc3e188dc771d24c0fdf3a2bde859b8 Mon Sep 17 00:00:00 2001
+From: Jiekai He <i@seaslug.moe>
+Date: Thu, 10 Dec 2026 22:21:42 +0800
+Subject: [PATCH 2/2] drm/msm/dsi: configure C-PHY mode before enabling DSI
+ controller
+
+In dsi_ctrl_enable(), REG_DSI_CPHY_MODE_CTRL is currently written after
+REG_DSI_CTRL with DSI_CTRL_ENABLE already asserted, briefly enabling the
+DSI controller in default D-PHY mode before switching to C-PHY.
+
+Write REG_DSI_CPHY_MODE_CTRL before enabling REG_DSI_CTRL so the
+controller comes up directly in C-PHY mode, matching the hardware
+programming sequence.
+
+Fixes: 5ac178381d26 ("drm/msm/dsi: support CPHY mode for 7nm pll/phy")
+Signed-off-by: Jiekai He <i@seaslug.moe>
+---
+ drivers/gpu/drm/msm/dsi/dsi_host.c | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
+index bf0659233..49af8ec9c 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi_host.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
+@@ -938,12 +938,12 @@ static void dsi_ctrl_enable(struct msm_dsi_host *msm_host,
+ 			lane_ctrl | DSI_LANE_CTRL_CLKLN_HS_FORCE_REQUEST);
+ 	}
+ 
++	if (msm_host->cphy_mode)
++		dsi_write(msm_host, REG_DSI_CPHY_MODE_CTRL, BIT(0));
++
+ 	data |= DSI_CTRL_ENABLE;
+ 
+ 	dsi_write(msm_host, REG_DSI_CTRL, data);
+-
+-	if (msm_host->cphy_mode)
+-		dsi_write(msm_host, REG_DSI_CPHY_MODE_CTRL, BIT(0));
+ }
+ 
+ static void dsi_update_dsc_timing(struct msm_dsi_host *msm_host, bool is_cmd_mode)
+-- 
+2.43.0
+

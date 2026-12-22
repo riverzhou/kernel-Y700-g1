@@ -1,0 +1,50 @@
+From: ShioUmiusi <i@seaslug.moe>
+Subject: [PATCH 2/5] usb: typec: mux: nb7vpq904m: stop touching the chip during removal
+
+
+Unregistering the typec switch, mux and retimer makes the class emit a
+final state notification, which ends up in nb7vpq904m_set() and writes
+the registers of a device that is being torn down:
+
+  pc : regmap_write+0x14/0x78
+  lr : nb7vpq904m_set+0x160/0x28c [nb7vpq904m]
+
+Flag the removal and ignore further set requests, so the hardware is
+left untouched from that point on.
+
+Fixes: 88d8f3ac9c67 ("usb: typec: add support for the nb7vpq904m Type-C Linear Redriver")
+Cc: stable@vger.kernel.org  # 6.5+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+---
+diff --git a/drivers/usb/typec/mux/nb7vpq904m.c b/drivers/usb/typec/mux/nb7vpq904m.c
+index f989e00..ff3d6f6
+--- a/drivers/usb/typec/mux/nb7vpq904m.c
++++ b/drivers/usb/typec/mux/nb7vpq904m.c
+@@ -65,6 +65,8 @@ struct nb7vpq904m {
+ 	struct regulator *vcc_supply;
+ 	struct regmap *regmap;
+ 	struct typec_switch_dev *sw;
++
++	bool removing;
+ 	struct typec_retimer *retimer;
+ 
+ 	bool swap_data_lanes;
+@@ -108,6 +110,9 @@ static int nb7vpq904m_set(struct nb7vpq904m *nb7)
+ {
+ 	bool reverse = (nb7->orientation == TYPEC_ORIENTATION_REVERSE);
+ 
++	if (nb7->removing)
++		return 0;
++
+ 	switch (nb7->mode) {
+ 	case TYPEC_STATE_SAFE:
+ 		regmap_write(nb7->regmap, GEN_DEV_SET_REG,
+@@ -489,6 +494,8 @@ static void nb7vpq904m_remove(struct i2c_client *client)
+ {
+ 	struct nb7vpq904m *nb7 = i2c_get_clientdata(client);
+ 
++	nb7->removing = true;
++
+ 	typec_retimer_unregister(nb7->retimer);
+ 	typec_switch_unregister(nb7->sw);
+ 

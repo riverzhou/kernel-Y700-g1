@@ -1,0 +1,102 @@
+From 85a6b68a2f776cd70aecd5a4b9c06ccff90d43eb Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Sat, 7 Nov 2026 05:29:32 +0800
+Subject: [PATCH 9/18] drm/msm/dsi: start video mode after the panel has been
+ initialised
+
+The DSI bridge starts video mode in atomic_pre_enable(), which runs before
+drm_panel_prepare(). Panels that ask for qcom,mdss-dsi-lp11-init - and the
+Novatek NT36523 in the Lenovo Y700 does - need the data lanes to stay in
+LP-11 while they are reset and while their init sequence is clocked out in
+LP mode. Starting the video stream first puts the lanes in high speed before
+the panel is ready, and the panel never answers.
+
+Move the host enable into atomic_enable(), which runs after the panel's
+prepare(). pre_enable keeps doing the power-on and PHY setup only.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+---
+ drivers/gpu/drm/msm/dsi/dsi_manager.c | 47 +++++++++++++++++++--------
+ 1 file changed, 34 insertions(+), 13 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/dsi/dsi_manager.c b/drivers/gpu/drm/msm/dsi/dsi_manager.c
+index 71b59f1..c35991d 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi_manager.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_manager.c
+@@ -280,8 +280,6 @@ static void dsi_mgr_bridge_pre_enable(struct drm_bridge *bridge,
+ {
+ 	int id = dsi_mgr_bridge_get_id(bridge);
+ 	struct msm_dsi *msm_dsi = dsi_mgr_get_dsi(id);
+-	struct msm_dsi *msm_dsi1 = dsi_mgr_get_dsi(DSI_1);
+-	struct mipi_dsi_host *host = msm_dsi->host;
+ 	bool is_bonded_dsi = IS_BONDED_DSI();
+ 	int ret;
+ 
+@@ -297,26 +295,48 @@ static void dsi_mgr_bridge_pre_enable(struct drm_bridge *bridge,
+ 		return;
+ 	}
+ 
++	/*
++	 * Video mode is deliberately not started here.
++	 *
++	 * pre_enable runs before drm_panel_prepare(), which is where the panel
++	 * is reset and where its init sequence is sent. The vendor DT declares
++	 * qcom,mdss-dsi-lp11-init and
++	 * qcom,mdss-dsi-on-command-state = "dsi_lp_mode": the data lanes have
++	 * to stay idle in LP-11 while that happens.
++	 *
++	 * There is no per-phase LP-11 hold in this driver, and the only way to
++	 * keep the lanes out of high speed is to leave DSI_CTRL_VID_MODE_EN
++	 * clear. Video mode is therefore started in atomic_enable(), after the
++	 * panel is ready.
++	 */
++}
++
++static void dsi_mgr_bridge_enable(struct drm_bridge *bridge,
++				  struct drm_atomic_commit *commit)
++{
++	int id = dsi_mgr_bridge_get_id(bridge);
++	struct msm_dsi *msm_dsi = dsi_mgr_get_dsi(id);
++	struct msm_dsi *msm_dsi1 = dsi_mgr_get_dsi(DSI_1);
++	struct mipi_dsi_host *host = msm_dsi->host;
++	bool is_bonded_dsi = IS_BONDED_DSI();
++	int ret;
++
++	DBG("id=%d", id);
++
++	if (is_bonded_dsi && !IS_MASTER_DSI_LINK(id))
++		return;
++
+ 	ret = msm_dsi_host_enable(host);
+ 	if (ret) {
+ 		pr_err("%s: enable host %d failed, %d\n", __func__, id, ret);
+-		goto host_en_fail;
++		return;
+ 	}
+ 
+ 	if (is_bonded_dsi && msm_dsi1) {
+ 		ret = msm_dsi_host_enable(msm_dsi1->host);
+-		if (ret) {
++		if (ret)
+ 			pr_err("%s: enable host1 failed, %d\n", __func__, ret);
+-			goto host1_en_fail;
+-		}
+ 	}
+-
+-	return;
+-
+-host1_en_fail:
+-	msm_dsi_host_disable(host);
+-host_en_fail:
+-	dsi_mgr_bridge_power_off(bridge);
+ }
+ 
+ void msm_dsi_manager_tpg_enable(void)
+@@ -452,6 +472,7 @@ static const struct drm_bridge_funcs dsi_mgr_bridge_funcs = {
+ 	.atomic_duplicate_state = drm_atomic_helper_bridge_duplicate_state,
+ 	.attach = dsi_mgr_bridge_attach,
+ 	.atomic_pre_enable = dsi_mgr_bridge_pre_enable,
++	.atomic_enable = dsi_mgr_bridge_enable,
+ 	.atomic_post_disable = dsi_mgr_bridge_post_disable,
+ 	.mode_set = dsi_mgr_bridge_mode_set,
+ 	.mode_valid = dsi_mgr_bridge_mode_valid,

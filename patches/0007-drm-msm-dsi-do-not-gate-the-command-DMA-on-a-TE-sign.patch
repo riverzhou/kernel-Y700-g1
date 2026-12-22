@@ -1,0 +1,51 @@
+From aca8ac8286ee37d3d23b1697b325e58d704feb51 Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Sat, 7 Nov 2026 05:29:32 +0800
+Subject: [PATCH 7/18] drm/msm/dsi: do not gate the command DMA on a TE signal
+ nobody provides
+
+dsi_ctrl_enable() sets DSI_TRIG_CTRL_TE unconditionally and, on 6G v1.2+,
+also DSI_TRIG_CTRL_BLOCK_DMA_WITHIN_FRAME. Nothing in the msm driver ever
+requests the panel's TE GPIO, so the first bit gates on a signal that is not
+connected, and the second makes the command DMA wait for a frame boundary.
+
+While video mode is off there is no frame boundary to wait for, so every
+command transfer times out with -110 and the panel never receives its init
+sequence. Program the software DMA trigger alone.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+---
+ drivers/gpu/drm/msm/dsi/dsi_host.c | 17 ++++++++++++-----
+ 1 file changed, 12 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
+index b292dfd..2d16eec 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi_host.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
+@@ -880,14 +880,21 @@ static void dsi_ctrl_enable(struct msm_dsi_host *msm_host,
+ 			DSI_CMD_DMA_CTRL_LOW_POWER);
+ 
+ 	data = 0;
+-	/* Always assume dedicated TE pin */
+-	data |= DSI_TRIG_CTRL_TE;
++	/*
++	 * No dedicated TE pin.
++	 *
++	 * The TE bit is set unconditionally, but nothing in the msm driver ever
++	 * claims a panel TE GPIO, so that bit has no signal behind it. Combined
++	 * with DSI_TRIG_CTRL_BLOCK_DMA_WITHIN_FRAME the command DMA then waits
++	 * for a frame boundary that never arrives while video mode is off, and
++	 * the transfer times out with -110.
++	 *
++	 * Keep only the software DMA trigger, which is what the bootloader
++	 * leaves in this register.
++	 */
+ 	data |= DSI_TRIG_CTRL_MDP_TRIGGER(TRIGGER_NONE);
+ 	data |= DSI_TRIG_CTRL_DMA_TRIGGER(TRIGGER_SW);
+ 	data |= DSI_TRIG_CTRL_STREAM(msm_host->channel);
+-	if ((cfg_hnd->major == MSM_DSI_VER_MAJOR_6G) &&
+-		(cfg_hnd->minor >= MSM_DSI_6G_VER_MINOR_V1_2))
+-		data |= DSI_TRIG_CTRL_BLOCK_DMA_WITHIN_FRAME;
+ 	dsi_write(msm_host, REG_DSI_TRIG_CTRL, data);
+ 
+ 	data = DSI_CLKOUT_TIMING_CTRL_T_CLK_POST(phy_shared_timings->clk_post) |

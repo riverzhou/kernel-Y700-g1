@@ -1,0 +1,174 @@
+diff --git a/arch/arm64/include/asm/kernel-pgtable.h b/arch/arm64/include/asm/kernel-pgtable.h
+index 929b5ac39..be8a4fe77 100644
+--- a/arch/arm64/include/asm/kernel-pgtable.h
++++ b/arch/arm64/include/asm/kernel-pgtable.h
+@@ -68,7 +68,9 @@
+ 				    + EARLY_SEGMENT_EXTRA_PAGES))
+ 
+ #define INIT_IDMAP_DIR_PAGES	(EARLY_PAGES(INIT_IDMAP_PGTABLE_LEVELS, KIMAGE_VADDR, _end, 1))
+-#define INIT_IDMAP_DIR_SIZE	((INIT_IDMAP_DIR_PAGES + EARLY_IDMAP_EXTRA_PAGES) * PAGE_SIZE)
++/* Y700 debug: room for the framebuffer identity mapping */
++#define Y700_EXTRA_IDMAP_PAGES	256
++#define INIT_IDMAP_DIR_SIZE	((INIT_IDMAP_DIR_PAGES + EARLY_IDMAP_EXTRA_PAGES + Y700_EXTRA_IDMAP_PAGES) * PAGE_SIZE)
+ 
+ #define INIT_IDMAP_FDT_PAGES	(EARLY_PAGES(INIT_IDMAP_PGTABLE_LEVELS, 0UL, UL(MAX_FDT_SIZE), 1) - 1)
+ #define INIT_IDMAP_FDT_SIZE	((INIT_IDMAP_FDT_PAGES + EARLY_IDMAP_EXTRA_FDT_PAGES) * PAGE_SIZE)
+diff --git a/arch/arm64/kernel/pi/map_range.c b/arch/arm64/kernel/pi/map_range.c
+index 761b14893..2c9686327 100644
+--- a/arch/arm64/kernel/pi/map_range.c
++++ b/arch/arm64/kernel/pi/map_range.c
+@@ -105,5 +105,10 @@ asmlinkage phys_addr_t __init create_init_idmap(pgd_t *pg_dir, ptval_t clrmask)
+ 		  (phys_addr_t)__initdata_begin, data_prot, IDMAP_ROOT_LEVEL,
+ 		  (pte_t *)pg_dir, false, 0);
+ 
++	/* Y700 debug: map the bootloader framebuffer NC for progress markers */
++	map_range(&ptep, 0x9c000000UL, 0xa0000000UL, 0x9c000000UL,
++		  __pgprot(PROT_NORMAL_NC), IDMAP_ROOT_LEVEL, (pte_t *)pg_dir,
++		  false, 0);
++
+ 	return ptep;
+ }
+diff --git a/arch/arm64/kernel/setup.c b/arch/arm64/kernel/setup.c
+index 9a8e825d1..5c3fadc78 100644
+--- a/arch/arm64/kernel/setup.c
++++ b/arch/arm64/kernel/setup.c
+@@ -58,6 +58,24 @@
+ 
+ extern char _y700_dtb[];
+ 
++/*
++ * Y700 debug progress marker: fill the bootloader splash buffer with a solid
++ * colour.  The framebuffer is identity mapped (see map_range.c) and the idmap
++ * is kept for this debug build, so the physical address can be used directly.
++ * Colours: red=after setup_machine_fdt, green=after parse_early_param,
++ * blue=after paging_init, yellow=after bootmem_init, magenta=after
++ * request_standard_resources, cyan=after smp_build_mpidr_hash,
++ * white=end of setup_arch.
++ */
++void y700_mark(u32 color)
++{
++	volatile u32 *fb = (volatile u32 *)0x9c000000UL;
++	unsigned int i;
++
++	for (i = 0; i < 1600u * 2560u; i++)
++		fb[i] = color;
++}
++
+ static int num_standard_resources;
+ static struct resource *standard_resources;
+ 
+@@ -337,6 +355,7 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
+ 		y700_vendor_fdt = (phys_addr_t)__fdt_pointer;
+ 	__fdt_pointer = __pa_symbol(_y700_dtb);
+ 	setup_machine_fdt(__fdt_pointer);
++	y700_mark(0x00ff0000); /* red: after setup_machine_fdt */
+ 
+ 	/*
+ 	 * Initialise the static keys early as they may be enabled by the
+@@ -344,6 +363,7 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
+ 	 */
+ 	jump_label_init();
+ 	parse_early_param();
++	y700_mark(0x0000ff00); /* green: after parse_early_param */
+ 
+ 	dynamic_scs_init();
+ 
+@@ -364,7 +384,8 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
+ 	 * TTBR0 is only used for the identity mapping at this stage. Make it
+ 	 * point to zero page to avoid speculatively fetching new entries.
+ 	 */
+-	cpu_uninstall_idmap();
++	/* Y700 debug: keep idmap so progress markers can use the framebuffer PA */
++	/* cpu_uninstall_idmap(); */
+ 
+ 	xen_early_init();
+ 	efi_init();
+@@ -379,6 +400,7 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
+ 	arm64_memblock_init();
+ 
+ 	paging_init();
++	y700_mark(0x000000ff); /* blue: after paging_init */
+ 
+ 	/*
+ 	 * The linear map exists now, so the vendor DT can be read directly and
+@@ -405,10 +427,12 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
+ 		unflatten_device_tree();
+ 
+ 	bootmem_init();
++	y700_mark(0x00ffff00); /* yellow: after bootmem_init */
+ 
+ 	kasan_init();
+ 
+ 	request_standard_resources();
++	y700_mark(0x00ff00ff); /* magenta: after request_standard_resources */
+ 
+ 	if (acpi_disabled)
+ 		psci_dt_init();
+@@ -420,6 +444,7 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
+ 	init_bootcpu_ops();
+ 	smp_init_cpus();
+ 	smp_build_mpidr_hash();
++	y700_mark(0x0000ffff); /* cyan: after smp_build_mpidr_hash */
+ 
+ #ifdef CONFIG_ARM64_SW_TTBR0_PAN
+ 	/*
+@@ -436,6 +461,7 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
+ 			"This indicates a broken bootloader or old kernel\n",
+ 			boot_args[1], boot_args[2], boot_args[3]);
+ 	}
++	y700_mark(0x00ffffff); /* white: end of setup_arch */
+ }
+ 
+ static inline bool cpu_can_disable(unsigned int cpu)
+diff --git a/init/main.c b/init/main.c
+index cd994b674..93a4ed2b9 100644
+--- a/init/main.c
++++ b/init/main.c
+@@ -27,6 +27,7 @@
+ #include <linux/ioport.h>
+ #include <linux/init.h>
+ #include <linux/initrd.h>
++extern void y700_mark(u32 color); /* Y700 debug progress marker */
+ #include <linux/memblock.h>
+ #include <linux/acpi.h>
+ #include <linux/bootconfig.h>
+@@ -1020,6 +1021,7 @@ void start_kernel(void)
+ 	page_address_init();
+ 	pr_notice("%s", linux_banner);
+ 	setup_arch(&command_line);
++	y700_mark(0x00ff8000); /* orange: after setup_arch */
+ 	mm_core_init_early();
+ 	/* Static keys and static calls are needed by LSMs */
+ 	jump_label_init();
+@@ -1060,6 +1062,7 @@ void start_kernel(void)
+ 	sort_main_extable();
+ 	trap_init();
+ 	mm_core_init();
++	y700_mark(0x008000ff); /* purple: after mm_core_init */
+ 	maple_tree_init();
+ 	poking_init();
+ 	ftrace_init();
+@@ -1073,6 +1076,7 @@ void start_kernel(void)
+ 	 * time - but meanwhile we still have a functioning scheduler.
+ 	 */
+ 	sched_init();
++	y700_mark(0x00ff0080); /* pink: after sched_init */
+ 
+ 	if (WARN(!irqs_disabled(),
+ 		 "Interrupts were enabled *very* early, fixing it\n"))
+@@ -1105,6 +1109,7 @@ void start_kernel(void)
+ 	/* init some links before init_ISA_irqs() */
+ 	early_irq_init();
+ 	init_IRQ();
++	y700_mark(0x00808000); /* olive: after init_IRQ */
+ 	tick_init();
+ 	rcu_init_nohz();
+ 	timers_init();
+@@ -1138,6 +1143,7 @@ void start_kernel(void)
+ 	 * this. But we do want output early, in case something goes wrong.
+ 	 */
+ 	console_init();
++	y700_mark(0x00808080); /* gray: after console_init */
+ 	if (panic_later)
+ 		panic("Too many boot %s vars at `%s'", panic_later,
+ 		      panic_param);

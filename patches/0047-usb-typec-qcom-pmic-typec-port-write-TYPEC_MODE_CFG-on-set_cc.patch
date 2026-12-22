@@ -1,0 +1,158 @@
+From 621f4355bdeb286ed4c6691536e00892ee828da0 Mon Sep 17 00:00:00 2001
+From: Jiekai He <i@seaslug.moe>
+Date: Mon, 14 Dec 2026 06:05:04 +0800
+Subject: [PATCH] usb: typec: qcom-pmic-typec: write TYPEC_MODE_CFG and hold
+ CCOUT on set_cc
+
+qcom_pmic_typec_port_set_cc() computes EN_SRC_ONLY / EN_SNK_ONLY but
+never writes TYPEC_MODE_CFG_REG, and leaves TYPEC_CC_OPEN mapped to
+EN_SRC_ONLY. During an incoming PD PR_SWAP (SRC -> SNK, e.g. USB-C
+dock or gamepad PD passthrough), the PMIC therefore keeps asserting Rp
+when the partner turns on VBUS and Rp, causing an Rp-Rp collision,
+CC disconnect, missed PS_RDY, Hard Reset, and loss of host role.
+
+Fix qcom_pmic_typec_port_set_cc() to program TYPEC_MODE_CFG_REG
+(TYPEC_DISABLE_CMD for TYPEC_CC_OPEN, EN_SNK_ONLY for TYPEC_CC_RD,
+EN_SRC_ONLY for Rp) while pinning TYPEC_CCOUT_CONTROL_REG to the active
+CC line during attached SRC<->SNK transitions (releasing CCOUT back to
+hardware control on disable/start/toggle). Also set
+EXIT_SNK_BASED_ON_CC in qcom_pmic_typec_port_start() so VBUS drop
+during Hard Reset is not mistaken for a physical detach.
+
+Verified on TB-9707F (SM8250) with USB-C HDMI/100W PD dock (KZWN01HR)
+and Legion G3 gamepad PD passthrough.
+
+Signed-off-by: Jiekai He <i@seaslug.moe>
+---
+ .../typec/tcpm/qcom/qcom_pmic_typec_port.c    | 75 +++++++++++++++++--
+ 1 file changed, 70 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_port.c b/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_port.c
+index d3523435f..08ab1e547 100644
+--- a/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_port.c
++++ b/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_port.c
+@@ -474,20 +474,22 @@ static int qcom_pmic_typec_port_set_cc(struct tcpc_dev *tcpc,
+ 	if (ret)
+ 		goto done;
+ 
+-	mode = EN_SRC_ONLY;
+-
+ 	switch (cc) {
+ 	case TYPEC_CC_OPEN:
+ 		currsrc = TYPEC_SRC_RP_SEL_80UA;
++		mode = TYPEC_DISABLE_CMD;
+ 		break;
+ 	case TYPEC_CC_RP_DEF:
+ 		currsrc = TYPEC_SRC_RP_SEL_80UA;
++		mode = EN_SRC_ONLY;
+ 		break;
+ 	case TYPEC_CC_RP_1_5:
+ 		currsrc = TYPEC_SRC_RP_SEL_180UA;
++		mode = EN_SRC_ONLY;
+ 		break;
+ 	case TYPEC_CC_RP_3_0:
+ 		currsrc = TYPEC_SRC_RP_SEL_330UA;
++		mode = EN_SRC_ONLY;
+ 		break;
+ 	case TYPEC_CC_RD:
+ 		currsrc = TYPEC_SRC_RP_SEL_80UA;
+@@ -507,6 +509,50 @@ static int qcom_pmic_typec_port_set_cc(struct tcpc_dev *tcpc,
+ 			goto done;
+ 	}
+ 
++	if (mode == TYPEC_DISABLE_CMD) {
++		ret = regmap_update_bits(pmic_typec_port->regmap,
++					 pmic_typec_port->base + TYPEC_CCOUT_CONTROL_REG,
++					 TYPEC_CCOUT_SRC, 0);
++		if (ret)
++			goto done;
++
++		ret = regmap_update_bits(pmic_typec_port->regmap,
++					 pmic_typec_port->base + TYPEC_MODE_CFG_REG,
++					 TYPEC_POWER_ROLE_CMD_MASK | TYPEC_TRY_MODE_MASK,
++					 TYPEC_DISABLE_CMD);
++		if (ret)
++			goto done;
++	} else if (mode == EN_SNK_ONLY || !(misc & CC_ATTACHED) ||
++		   !(misc & SNK_SRC_MODE)) {
++		/*
++		 * During an attached PR_SWAP (SRC<->SNK), pin CCOUT to the
++		 * active CC orientation so the PD PHY keeps talking while
++		 * the Type-C state machine switches termination.
++		 */
++		if ((misc & CC_ATTACHED) &&
++		    ((mode == EN_SNK_ONLY && (misc & SNK_SRC_MODE)) ||
++		     (mode == EN_SRC_ONLY && !(misc & SNK_SRC_MODE)))) {
++			unsigned int orientation = (misc & CC_ORIENTATION) ?
++						   TYPEC_CCOUT_VALUE : 0;
++
++			ret = regmap_update_bits(pmic_typec_port->regmap,
++						 pmic_typec_port->base + TYPEC_CCOUT_CONTROL_REG,
++						 TYPEC_CCOUT_SRC | TYPEC_CCOUT_BUFFER_EN |
++						 TYPEC_CCOUT_VALUE,
++						 TYPEC_CCOUT_SRC | TYPEC_CCOUT_BUFFER_EN |
++						 orientation);
++			if (ret)
++				goto done;
++		}
++
++		ret = regmap_update_bits(pmic_typec_port->regmap,
++					 pmic_typec_port->base + TYPEC_MODE_CFG_REG,
++					 TYPEC_POWER_ROLE_CMD_MASK | TYPEC_TRY_MODE_MASK,
++					 mode);
++		if (ret)
++			goto done;
++	}
++
+ 	pmic_typec_port->cc = cc;
+ 	qcom_pmic_set_cc_debounce(pmic_typec_port);
+ 	ret = 0;
+@@ -516,7 +562,8 @@ static int qcom_pmic_typec_port_set_cc(struct tcpc_dev *tcpc,
+ 
+ 	dev_dbg(dev, "set_cc: currsrc=%x %s mode %s debounce %d attached %d cc=%s\n",
+ 		currsrc, rp_sel_to_name(currsrc),
+-		mode == EN_SRC_ONLY ? "EN_SRC_ONLY" : "EN_SNK_ONLY",
++		mode == EN_SRC_ONLY ? "EN_SRC_ONLY" :
++		mode == EN_SNK_ONLY ? "EN_SNK_ONLY" : "TYPEC_DISABLE_CMD",
+ 		pmic_typec_port->debouncing_cc, !!(misc & CC_ATTACHED),
+ 		misc_to_cc(misc));
+ 
+@@ -605,6 +652,13 @@ static int qcom_pmic_typec_port_start_toggling(struct tcpc_dev *tcpc,
+ 
+ 	qcom_pmic_set_cc_debounce(pmic_typec_port);
+ 
++	/* Return CCOUT routing to hardware automatic mode before toggling */
++	ret = regmap_update_bits(pmic_typec_port->regmap,
++				 pmic_typec_port->base + TYPEC_CCOUT_CONTROL_REG,
++				 TYPEC_CCOUT_SRC, 0);
++	if (ret)
++		goto done;
++
+ 	/* force it to toggle at least once */
+ 	ret = regmap_write(pmic_typec_port->regmap,
+ 			   pmic_typec_port->base + TYPEC_MODE_CFG_REG,
+@@ -669,8 +723,19 @@ static int qcom_pmic_typec_port_start(struct pmic_typec *tcpm,
+ 	if (ret)
+ 		goto done;
+ 
+-	/* Set CC threshold to 1.6 Volts | tPDdebounce = 10-20ms */
+-	mask = SEL_SRC_UPPER_REF | USE_TPD_FOR_EXITING_ATTACHSRC;
++	ret = regmap_update_bits(pmic_typec_port->regmap,
++				 pmic_typec_port->base + TYPEC_CCOUT_CONTROL_REG,
++				 TYPEC_CCOUT_SRC, 0);
++	if (ret)
++		goto done;
++
++	/*
++	 * Set CC threshold to 1.6 Volts | tPDdebounce = 10-20ms.
++	 * Leave attached sink on CC detach only so VBUS drop during Hard Reset
++	 * is not mistaken for a physical detach.
++	 */
++	mask = SEL_SRC_UPPER_REF | USE_TPD_FOR_EXITING_ATTACHSRC |
++	       EXIT_SNK_BASED_ON_CC;
+ 	ret = regmap_update_bits(pmic_typec_port->regmap,
+ 				 pmic_typec_port->base + TYPEC_EXIT_STATE_CFG_REG,
+ 				 mask, mask);
+-- 
+2.43.0
+

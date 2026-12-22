@@ -1,0 +1,186 @@
+From 0d03fa4cff277ec506faf1d0f9b2bfc87ff3754b Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Sat, 7 Nov 2026 05:29:32 +0800
+Subject: [PATCH 4/18] arm64: use a device tree linked into the image on the
+ Lenovo Y700
+
+The Y700 bootloader validates the device tree it is given and refuses to boot
+with a mainline one: it never reaches the kernel. Booting with the vendor DT
+and letting the kernel replace it afterwards does work.
+
+So link the mainline DT into the image as .y700dtb, and have setup_arch()
+swap __fdt_pointer to it before setup_machine_fdt(). The vendor DT stays
+readable at its physical address, which matters because it is the only
+record of where the initramfs was loaded - our own DT has no
+linux,initrd-start/end properties. That address is kept until paging_init()
+has built the linear map, then read through __va() and reserved.
+
+This is board-specific plumbing, not a generic facility; a generic one exists
+(CONFIG_GENERIC_BUILTIN_DTB) but it replaces the DT only when the bootloader
+passes none, which is not the case here.
+
+arch/arm64/kernel/y700-dtb.dtb is a build product: compile
+arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dts and copy it there before
+building the image.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+---
+ arch/arm64/kernel/Makefile      |  2 ++
+ arch/arm64/kernel/setup.c       | 63 +++++++++++++++++++++++++++++++++
+ arch/arm64/kernel/vmlinux.lds.S |  7 ++++
+ arch/arm64/kernel/y700_dtb.S    | 16 +++++++++
+ 4 files changed, 88 insertions(+)
+ create mode 100644 arch/arm64/kernel/y700_dtb.S
+
+diff --git a/arch/arm64/kernel/Makefile b/arch/arm64/kernel/Makefile
+index ea66339..89f6e71 100644
+--- a/arch/arm64/kernel/Makefile
++++ b/arch/arm64/kernel/Makefile
+@@ -90,3 +90,5 @@ endif
+ 
+ # for cleaning
+ subdir- += vdso vdso32
++
++obj-y += y700_dtb.o
+diff --git a/arch/arm64/kernel/setup.c b/arch/arm64/kernel/setup.c
+index 29c6100..9a8e825 100644
+--- a/arch/arm64/kernel/setup.c
++++ b/arch/arm64/kernel/setup.c
+@@ -27,6 +27,7 @@
+ #include <linux/proc_fs.h>
+ #include <linux/memblock.h>
+ #include <linux/of_fdt.h>
++#include <linux/libfdt.h>
+ #include <linux/efi.h>
+ #include <linux/psci.h>
+ #include <linux/sched/task.h>
+@@ -55,6 +56,8 @@
+ #include <asm/xen/hypervisor.h>
+ #include <asm/mmu_context.h>
+ 
++extern char _y700_dtb[];
++
+ static int num_standard_resources;
+ static struct resource *standard_resources;
+ 
+@@ -278,6 +281,39 @@ u64 cpu_logical_map(unsigned int cpu)
+ 	return __cpu_logical_map[cpu];
+ }
+ 
++/*
++ * The bootloader hands over its own DT and loads the initramfs wherever it
++ * likes. The embedded mainline DT has no usable linux,initrd-* properties,
++ * so the addresses are taken from the vendor DT instead.
++ */
++static phys_addr_t y700_vendor_fdt __initdata;
++
++static void __init y700_adopt_vendor_initrd(void *fdt, phys_addr_t *start,
++					    phys_addr_t *end)
++{
++	int off;
++	const __be32 *p;
++	int len;
++
++	*start = 0;
++	*end = 0;
++	if (!fdt || fdt_check_header(fdt) != 0)
++		return;
++	off = fdt_path_offset(fdt, "/chosen");
++	if (off < 0)
++		return;
++
++	p = fdt_getprop(fdt, off, "linux,initrd-start", &len);
++	if (p && len >= 4)
++		*start = (len == 8) ? (phys_addr_t)be64_to_cpup((const __be64 *)p)
++				    : (phys_addr_t)be32_to_cpup(p);
++
++	p = fdt_getprop(fdt, off, "linux,initrd-end", &len);
++	if (p && len >= 4)
++		*end = (len == 8) ? (phys_addr_t)be64_to_cpup((const __be64 *)p)
++				  : (phys_addr_t)be32_to_cpup(p);
++}
++
+ void __init __no_sanitize_address setup_arch(char **cmdline_p)
+ {
+ 	setup_initial_init_mm(_text, _etext, _edata, _end);
+@@ -289,6 +325,17 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
+ 	early_fixmap_init();
+ 	early_ioremap_init();
+ 
++	/*
++	 * The bootloader only accepts the vendor DT, so it is what we get in
++	 * x0. Switch to the mainline DT linked into the image, but remember
++	 * where the vendor DT lives: it is the only record of where the
++	 * initramfs was loaded, and our own DT has no linux,initrd-* properties.
++	 * It cannot be read yet - the linear map does not exist until
++	 * paging_init() - so only the physical address is kept here.
++	 */
++	if (__fdt_pointer)
++		y700_vendor_fdt = (phys_addr_t)__fdt_pointer;
++	__fdt_pointer = __pa_symbol(_y700_dtb);
+ 	setup_machine_fdt(__fdt_pointer);
+ 
+ 	/*
+@@ -333,6 +380,22 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
+ 
+ 	paging_init();
+ 
++	/*
++	 * The linear map exists now, so the vendor DT can be read directly and
++	 * its initramfs location adopted.
++	 */
++	if (y700_vendor_fdt) {
++		phys_addr_t ir_start = 0, ir_end = 0;
++
++		y700_adopt_vendor_initrd(__va(y700_vendor_fdt),
++					 &ir_start, &ir_end);
++		if (ir_end > ir_start) {
++			initrd_start = (unsigned long)__va(ir_start);
++			initrd_end = (unsigned long)__va(ir_end);
++			memblock_reserve(ir_start, ir_end - ir_start);
++		}
++	}
++
+ 	acpi_table_upgrade();
+ 
+ 	/* Parse the ACPI tables for possible boot-time configuration */
+diff --git a/arch/arm64/kernel/vmlinux.lds.S b/arch/arm64/kernel/vmlinux.lds.S
+index af1d720..2538c68 100644
+--- a/arch/arm64/kernel/vmlinux.lds.S
++++ b/arch/arm64/kernel/vmlinux.lds.S
+@@ -212,6 +212,13 @@ SECTIONS
+ 	/* everything from this point to __init_begin will be marked RO NX */
+ 	RO_DATA(PAGE_SIZE)
+ 
++	.y700_dtb : {
++		. = ALIGN(8);
++		_y700_dtb = .;
++		KEEP(*(.y700dtb))
++		_y700_dtb_end = .;
++	}
++
+ 	HYPERVISOR_RODATA_SECTIONS
+ 
+ 	.got : { *(.got) }
+diff --git a/arch/arm64/kernel/y700_dtb.S b/arch/arm64/kernel/y700_dtb.S
+new file mode 100644
+index 0000000..fa0b200
+--- /dev/null
++++ b/arch/arm64/kernel/y700_dtb.S
+@@ -0,0 +1,16 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * Mainline device tree for the Lenovo Y700, linked into the kernel image.
++ *
++ * The bootloader only accepts its own DT, so it hands that one over and
++ * setup_arch() swaps __fdt_pointer to this copy afterwards.  The
++ * _y700_dtb / _y700_dtb_end symbols come from vmlinux.lds.S.
++ *
++ * y700-dtb.dtb is a build product, not a source file: compile
++ * arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dts and copy the result
++ * here before building the image.  See the top-level README.
++ */
++	.section .y700dtb, "a"
++	.balign 8
++	.incbin "y700-dtb.dtb"
++	.balign 8

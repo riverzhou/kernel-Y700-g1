@@ -1,0 +1,304 @@
+# 移植状态与实验记录
+
+时间均为 Asia/Shanghai（2026-12-22）。大日志在 `work/`（gitignore）。
+
+## 设备基线（本轮开始）
+
+- 机型 Lenovo TB-9707F（Y700 一代），序列号 HA1KDQE6，SM8250-AC / kona。
+- 原系统 `TB-9707F_CN_OPEN_USER_Q00024.0_T_ZUI_15.0.418_ST_240116`，Android 13。
+- Bootloader：`unlocked: yes`；Android `ro.boot.flash.locked=0`、`verifiedbootstate=orange`。
+- 分区：`boot_a=sde11`，`boot_b=sde34`，`dtbo_a=sde17`，`dtbo_b=sde40`，
+  `userdata=sda18`，`super=sda17`；active slot a；`boot_a` size 0x6000000 (96 MiB)；
+  `userdata` size 0x38DB4D3000 (~244 GB)。
+- 解锁时已清空数据（用户确认）；ADB 调试在解锁后由用户重新开启。
+
+## 已完成
+
+### 1. 调研 / clone（10:40–10:45）
+
+- 搜索到 2026-11/12 的 Y700 Gen1 主线社区工作：
+  - `Nioctris/legion-y700-g1-linux`（pmOS sm8250 7.2，U-Boot + extlinux，硬件状态文档很全）
+  - `ShioUmiusi/TB-9707F_Mainline`（基于 torvalds v7.3 的 48 个补丁 + DTS + config）
+  - `ShioUmiusi/TB-9707F_Ubuntu`（Ubuntu 26.04 平台文件）
+  - `QingTin-YL/y700-arch-steamos`、`ShioUmiusi/TB-9707F_Armada`
+  - `lwz114/kernel_lenovo_tb9707f`（基于 Lenovo TB-Q706F 官方 4.19 源码的移植）
+- 已 clone 到 `D:\GitHub\y700-ref-*`（见 README 表）。
+- 邮件列表线索：Jiekai He（与 Shio 工作同期）在 lore.kernel.org 的
+  "LANE_CFG1 hardcoded to 0x84 on a 3-lane C-PHY panel (7nm PHY, SM8250)" 与
+  "drm/msm/dpu: start only the master INTF timing engine for C-PHY dual-DSI"。
+- 联想 TB-9707F 官方 kernel source：公开渠道未找到；联想 Open Source Portal 访问 403。
+  社区实际用的是 TB-Q706F 的官方 4.19 源码（lwz114）或直接 mainline。
+
+### 2. 固件下载与提取（10:45–11:00）
+
+- ZUI 15.0.361 OTA（Lenovo 官方 CDN）3,432,810,105 B 下载完成；
+  `payload-dumper-go` 提取 boot/dtbo/vbmeta/vbmeta_system/modem/bluetooth/dsp/vendor/odm/recovery。
+  - boot header v2，page 4096，kernel 39,641,104 B（未压缩 ARM64 Image，
+    text_offset=0x80000，image_size=0x2e72000），ramdisk 1,152,001 B；
+    cmdline 381 B；dtb_size=1,606,983（4 个 FDT），dtb_addr=0x1f00000。
+  - tail 之后还有 AVB vbmeta（在 file offset 0x2873000，896 B）与 96 MiB 分区末尾的
+    AVB footer（orig size 0x2873000）；`pack_boot.py` 只保留到 DTB pages。
+  - `modem.img` FAT16 → `modem_image/`（293 files：adsp/cdsp/slpi/venus 的 .mdt + .bNN）；
+    `bluetooth.img` FAT16 → `bluetooth_image/`（htbtfw20.tlv、htnv20.bin 等）；
+    `vendor.img` ext4 → `vendor_firmware/firmware/`（novatek_ts_fw.bin、a650_zap.elf、
+    a650_sqe.fw、a650_gmu.bin、CS35L45 wmfw/bin、haptics 等）。
+  - `pil_squash.py`（来自 Nioctris）拼出 fw-mbn/{adsp 15,532,032 B; cdsp 6,090,752 B;
+    slpi 7,315,456 B; venus 1,974,836 B}。
+- ZUI 13.0.586 QPST zip（3,413,938,040 B，lolinet）下载完成；
+  `prog_firehose_ddr.elf` sha1 09363db802d1f236ce198843cb927ca8ef77dfb9（与 Nioctris 一致）。
+- ZUI 15.0.418 QPST 7z（3,227,139,482 B，lolinet）下载中（并行 range 脚本，
+  `work/dl_parallel.log`；见后续更新）。
+- 观察到一次 EDL 9008：`USB\VID_05C6&PID_9008`（QUSB_BULK_CID:0412_SN:C3CBF8DD），
+  Windows 无 QDLoader 驱动（PnP Error，无 COM 口）；尚未使用 EDL 写任何东西。
+
+### 3. 7.3.10 内核（10:47–11:00）
+
+- WSL1 浅克隆 `v7.3.10`（`ea5adf2e9e93`）到 `/home/river/y700/linux`。
+  `git am` 应用 ShioUmiusi 的补丁（先转 LF）：47 个成功，跳过 0019（qcom_smbx SMB5；
+  与 7.3.10 的 qcom_smbx 上下文冲突，且属于充电写路径）；0027 在 7.3.10 已上游
+  （"No changes -- Patch already applied"）。最终 46 commits。
+- 复制 Shio DTS：`arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.{dts,dtsi}`。
+- config：`arm64 defconfig` + Shio `y700.config`（去掉 `CONFIG_CHARGER_QCOM_PM8150B=m`，
+  显式 `# CONFIG_CHARGER_QCOM_PM8150B is not set`、`# CONFIG_CHARGER_QCOM_SMB2 is not set`）。
+  关键项确认 `=y`：DRM_MSM、PANEL_NOVATEK_NT36523、KTZ8866、NT36523_SPI、QCOM_Q6V5_PAS、
+  USB_CONFIGFS、TYPEC_QCOM_PMIC、SCSI_UFS_QCOM、PHY_QCOM_QMP_USB 等。
+- Clang 23.1.8 + LLD 构建 `O=build`：Image 50,956,800 B，`_y700_dtb` 在
+  `ffff80008246f000`（符号存在），Image 内嵌 136,544 B DTB 与字符串
+  `Lenovo Legion Y700 (TB-9707F)`；`Linux version 7.3.10`。
+  - 注意 `strings Image` 里能看到 `Linux version 7.3.10 ... #1 SMP PREEMPT Tue Dec 22 10:56:42 CST 2026`。
+  - 生成 `Image.gz` 17,236,397 B。
+- GCC 13.3 对照构建（`O=build-gcc`）正在进行（`work/build-gcc-image.log`）。
+
+### 4. initramfs（10:59）
+
+- `y700-initramfs-debug.cpio.gz` 13,660,207 B：K40S slim initramfs 的静态 busybox +
+  `kernel/initramfs/y700-init` + 固件：
+  `qcom/sm8250/{adsp,cdsp,slpi,venus,a650_zap}.mbn`，`qcom/{a650_gmu.bin,a650_sqe.fw}`，
+  `novatek/nt36523.bin`，`qca/{htbtfw20.tlv,htnv20.bin}`。
+- init 做的事：mount devtmpfs/proc/sys/configfs；建 `rndis.usb0`+`acm.usb0` gadget
+  （MS OS descriptors，serial `y700-7310-net-first`）；等待 usb0，设 172.16.42.1/24 +
+  169.254.42.1/16，udhcpd、telnetd 23；在 ttyGS0 上起 shell（console=ttyGS0）；
+  若 `/dev/sda18` 有 ext4 且有 `/usr/lib/systemd/systemd` 则挂载并 switch_root；
+  否则留在 RAM rescue。
+- **未在实机验证**（内核还没起来）。
+
+### 5. 启动试验（11:01–11:33）
+
+| 时间 | boot_a 镜像 | 内核 | 结果 |
+|---|---|---|---|
+| 11:01 | `boot-y700-debug.img` 32,518,144 B | Image.gz 17,236,397 B + initrd 13,660,207 B + 4 vendor DTB 1,609,728 B | fastboot flash OK，`slot-successful:a` → no；重启后 Orange State 警告（需短按电源）→ Legion 标志不动；无 USB（无 RNDIS/ACM/adb/fastboot）。 |
+| ~11:31 | `boot-y700-debug-raw.img` 66,236,416 B | 未压缩 Image 50,956,800 B + 同 initrd + 同 DTB | 先 `fastboot set_active a`（retry 7），再 flash；仍卡 Legion 标志；无 USB。retry 变 6。 |
+
+- 第一次测试期间 `slot-retry-count:a` 从 6 降到 3（3 次失败启动，含用户多次按键）；
+  `fastboot set_active a` 重置到 7。**每次失败启动消耗 1 次重试；耗尽 ABL 切 slot b。**
+- 观察：`fastboot getvar slot-successful:b → yes`、`slot-unbootable:b → no`、
+  `slot-retry-count:b → 6`，slot b 仍是原厂 Android 的退路。
+- 用户观察到：冷启动会先出现解锁 Orange State 警告屏（"The boot loader is unlocked ...
+  PRESS POWER KEY TO CONTINUE"，g.co/ABH），按电源键后才继续。此屏不是 fastboot。
+- 观察过一次 EDL 9008 画面（用户描述“进入 Android”时实际 PnP 是 QUSB_BULK 9008）。
+- 曾有一次 `timeout 20 fastboot getvar ...` 留下僵尸 fastboot.exe 进程占住 USB，
+  导致后续 fastboot 都看不到设备；杀掉后恢复。**改用 Python subprocess timeout。**
+- 设备在 fastboot 时 `secure boot - yes` 正常（SoC 签名保险丝），`unlocked: yes`；
+  这不是卡 logo 的原因。
+
+## 当前结论（截至最后更新）
+
+- 内核构建成功，但实机在**极早期**卡在 Legion 标志：既没有显示切换，也没有 USB
+  gadget/adb/fastboot 枚举。可能原因（未定）：
+  1. ABL 实际上没有接受/加载我们的 boot.img（DTB 与 .418 dtbo 不匹配、boot 格式问题），
+     但现象不是 fastboot 菜单而是 logo，需更多证据；
+  2. 7.3.10 上补丁/配置的语义冲突导致 early panic（stock cmdline 带 `reboot=panic_warm`，
+     Nioctris 提醒 panic 后 warm reset 会 hang，正好表现成卡 logo）；
+  3. Clang 23 构建问题（GCC 对照中）；
+  4. initramfs/console 导致 init 前卡住（可能性较低：USB gadget 尚未建，且连 UDC 都没有）。
+- 下一步：GCC 构建测试 → 15.0.418 原厂 boot 骨架/DTB 对比 → 最小化内核配置 → 7.3.0 对照。
+
+## 11:40–12:04 的追加试验与调研（12GB 根因）
+
+- GCC 13.3 构建（`O=build-gcc`，Image 62,528,000 B）→ 打包 gzip 版
+  `boot-y700-debug-gcc.img` 刷 boot_a → 仍卡 Legion 标志。**排除编译器差异**。
+- 刷回原厂 `.361` boot.img 到 boot_a：Android 正常启动，`ro.boot.slot_suffix=_a`
+  → **.361 原厂 boot 与 .418 系统/dtbo 兼容，slot a 与 boot 管线没问题**。随后又
+  刷入 mainline。
+- 用户确认本机是 **12GB 内存版**。网上调研（见 `docs/research-12gb.md`）：
+  - issue #1：12GB 版 v7.3 卡在 parse_early_param 之后；8GB 正常；Shio 无 12GB 实机。
+  - issue #2：DTS 硬编码 8GB /memory 在 12GB 上错误（第一段多 34MB、少 4GB）。
+  - QingTin 的 12GB DTS：/memory、xbl-aop、cdsp-secure-heap 与 8GB 不同。
+  - XDA 上 Nioctris（同为 12GB）：**“My bet is reserved-memory”** — 把 stock
+    /reserved-memory 原样复制到 dtb，缺失/偏移的 hyp/TZ/subsystem carveout 会让内核在
+    MMU 打开后立刻触碰保护内存而死，没有任何输出。
+- 已修 12GB 的 3 处（/memory、xbl-aop、cdsp-secure-heap）并测试：仍卡 Legion 标志
+  （`boot-y700-12gb.img`、`boot-y700-12gb-b.img`，每次 set_active a 重置 retry）。
+- 对比本地 `.361` vendor DTB（12GB 布局）与我们的 mainline DTB：vendor 有 34 个
+  reserved-memory 节点，我们只有 21 个，缺 15 个 vendor carveout（xbl_uefi_log、
+  disp_rdump、dfps_data、adsp_region、sdsp_region、cdsp_region、mem_dump_region、
+  sp_region、user_contig_region、qseecom_region、qseecom_ta_region、
+  secure_display_region、cnss_wlan_region、linux,cma、mailbox_region）。
+- 已把这 15 个节点按 vendor 属性加入 `kernel/dts/sm8250-lenovo-tb9707f.dtsi`，重建
+  DTB（reserved-memory 子节点 36 个；所有 vendor reg 范围都被覆盖，唯一重叠是 vendor
+  本身就重叠的 cont-splash/disp_rdump），并打包：
+  `artifacts/boot/boot-y700-12gb-rm.img`（kernel 17,236,439 B gz，ramdisk 13,660,207 B，
+  total 32,518,144 B）。**待实机测试**。
+- 同时 simplefb 调试节点仍开着（chosen/framebuffer status=okay），bootargs 里有
+  `console=tty0 ... console=ttyGS0 ...`（来自 embedded DTB 的 chosen）。
+
+## 12:04–12:30 突破：用“12GB 用户能启动的源码基线”对照
+
+- 12GB reserved-memory 补全版仍卡 Legion 标志；色块进度调试版（`boot-y700-marker.img`，
+  在 setup_arch/start_kernel 关键点向 0x9c000000 填红/绿/蓝/…）也仍显示 Legion 标志，
+  连第一个 setup_machine_fdt 之后的红色都没出现（可能内核更早死，或 FB 映射/显示
+  不可见；调试补丁在 `kernel/debug/y700-framebuffer-progress-markers.patch`，已 revert）。
+- 用户建议：**先拿一个自称能启动 12GB 的源码来启动对照**。按此执行：
+  - Shio 仓库历史里找到了 QingTin-YL（12GB 用户）当时用的 **旧 26 补丁版**：
+    commit `ce337c0`（2026-12-05，26 个 patches，0001–0026）。
+  - WSL 里 `git worktree add /home/river/y700/qingtin-linux v7.3`（v7.3.0，`c03c1a145`），
+    `git am` 26 个旧补丁全部干净。复制 QingTin 的 `ubuntu/kernel/sm8250-lenovo-tb9707f.dts/.dtsi`
+    （12GB DTS）和 `ubuntu/kernel/y700.config`（旧 config），未加他的 local-mods。
+  - 用 Clang 23 构建：Image 44,812,296 B，`Linux version 7.3.0`；打包
+    `artifacts/boot/boot-y700-qingtin26.img`（30,134,272 B；同一 `y700-initramfs-debug.cpio.gz`）。
+  - 刷入 boot_a → **成功启动到 initramfs！** Windows 出现：
+    `USB\VID_1D6B&PID_0106\Y700-7310-NET-FIRST` 复合设备、
+    `Remote NDIS Compatible Device #3`、`USB 串行设备 (COM8)`（ACM）。
+  - 通过 COM8 115200 pyserial 得到 root shell（`uid=0`）：
+    `Linux (none) 7.3.0 #1 SMP PREEMPT Tue Dec 22 12:24:58 CST 2026 aarch64`，
+    `MemTotal: 11821160 kB`（12GB 版确认）。
+    `dmesg` 已保存 `work/qingtin26-dmesg.txt`（343KB）。
+  - dmesg 关键点：`KASLR enabled`；`Machine model: Lenovo Legion Y700 (TB-9707F)`；
+    `[Firmware Bug]: Kernel image misaligned at boot`（但能启动）；
+    `Malformed early option 'earlycon'`（无害）；reserved-memory 只有旧的 21 个节点
+    （**没有**我们加的 15 个 vendor 节点）也启动成功 → 那 15 个节点不是必需的。
+    `/proc/iomem`: `a0080000-a1fdffff : Kernel code`（ABL 把 Image 放在 0xa0080000，
+    所以 misaligned 警告正常），System RAM 到 0x37fffffff。
+  - 这个基线是 **headless**：旧 config 里 DRM_MSM=m、PANEL=m、TOUCH=m、PAS=m、
+    SND_SOC_QDSP6=m、VIDEO_QCOM_IRIS=m、TYPEC_QCOM_PMIC=m、TYPEC_MUX_NB7VPQ904M=m，
+    未加载模块 → 屏幕无输出；但 USB gadget/UFS/serial 工作。initramfs 与 USB gadget 正常。
+- 结论：我们的 initramfs、USB gadget、boot 打包、12GB 内存硬编码在 7.3.0+26 旧树上都 OK。
+  问题在 **7.3.10 / 48 补丁 / 新 config / 新 DTS** 这几项之中。正在做对照实验：
+  `7.3.10 + 48 patches + 新 DTS + 旧 config`（`build-oldcfg`，`boot-y700-7.3.10-oldcfg.img`）。
+
+## 12:30–12:50 定位到“新 config 的某个 =y 驱动”导致 hang
+
+- 12:39 刷入 `boot-y700-7.3.10-oldcfg.img`（7.3.10 + 48 补丁 + 新 DTS（含我们 12GB
+  + reserved-memory + simplefb 改动）+ **旧 config**）：
+  - **启动成功！** 面板亮了（simplefb/fbcon 显示内核日志），Windows 出现 RNDIS + COM8；
+    COM8 shell: `Linux (none) 7.3.10 #1 SMP PREEMPT Tue Dec 22 12:35:36 CST 2026 aarch64`,
+    `MemTotal: 11811584 kB`；dmesg 保存 `work/7310-oldcfg-dmesg.txt`。
+  - dmesg: `simple-framebuffer ... simplefb registered!`、`Console: switching to colour
+    frame buffer device 200x160`；initramfs/USB gadget 正常。
+  - 结论：**7.3.10、48 补丁、新 DTS、我们的 12GB 修改都 OK**；问题在新 config 的
+    某些 =y 选项。
+- 12:47 编好 `boot-y700-noefi.img`（新 config 但 `CONFIG_EFI=n` → ACPI 也关）→ 刷入
+  → **仍卡 Legion 标志**。排除 EFI/ACPI 作为原因。
+- 用 System.map 比较 initcall 顺序（build-noefi vs build-oldcfg，按函数名比较）：
+  在 `simplefb_driver_init`（device_initcall）之前出现的 **新 config 独有的
+  initcall** 只有 16 个：`slimbus_init2`、`sdw_bus_init2`、`qrtr_proto_init2`、
+  `apr_init4`、`dp_aux_bus_init4`、`media_devnode_init4`、`v4l2_async_init4`、
+  `videodev_init4`、`init_dvbdev4`、`cec_devnode_init4`、`init_soundcore4`、
+  `alsa_sound_init4`、`bt_init4`、`rfkill_init4`、`ecdh_init6`、
+  `lpi_pinctrl_driver_init6`。DRM_MSM、q6v5_pas、typec、iris、snd_soc 的 initcall
+  **都在 simplefb 之后**（所以新 config 里 simplefb 连日志都没出，说明 hang 在这些
+  早期 initcall 或其触发的 probe 中）。
+- 下一步（正在编译）：按 QingTin 的“12GB 可用配方”，在 **旧 config** 基础上只把
+  `DRM_MSM`、`DRM_PANEL_NOVATEK_NT36523`、`TOUCHSCREEN_NT36523_SPI`、
+  `REGULATOR_QCOM_REFGEN`、`REGULATOR_QCOM_LABIBB`、`I2C_QCOM_GENI`、
+  `SPI_QCOM_GENI` 改成 =y（其余保持旧 config）→ `boot-y700-7.3.10-displaycfg.img`。
+  若它能启动并出 DRM 显示，就先以此 config 继续 Ubuntu；之后再逐项加音频/视频/
+  USB-C 等并定位是哪个 =y 选项导致 hang。
+
+## 12:51–13:00 displaycfg：内核起来了，但 DRM card 没注册（DP 组件卡住 MDSS）
+
+- 12:51 刷入 `boot-y700-7.3.10-displaycfg.img`（旧 config + 7 个显示/触摸 =y）：
+  - 过了 Legion 标志；屏幕闪过内核日志后**黑屏、背光亮**；COM8 + RNDIS 正常 →
+    initramfs 成功。`uname` = `7.3.10 #2 SMP PREEMPT Tue Dec 22 12:51:38 CST 2026`。
+  - `ls /sys/class/drm` 只有 `version`，**没有 card0**。
+  - dmesg (`work/displaycfg-dmesg.txt`)：
+    - MDSS probe 0，DPU 0，`ae94000.dsi` / `ae96000.dsi` 0，panel 0，NVT touch 0，
+      `ktz8866` probe 0，GPU adreno probe 0。DSI PLL lock failed + clk warnings
+      （QingTin 日志里也有，非致命）。
+    - `ae90000.displayport-controller` (msm-dp-display) 一直返回 517 (EPROBE_DEFER)；
+      `aux_bridge.aux_bridge.0` 也是 517: "failed to acquire drm_bridge"；
+      deferred probe pending: ae90000.displayport-controller。
+    - 因为 **MDSS 是 component master，要等 DP 组件也绑定**；DP 一直 deferred →
+      DRM 设备不注册 → 无 card0 → 黑屏。
+  - 原因：旧 config 里 `TYPEC_DP_ALTMODE`、`TYPEC_MUX_NB7VPQ904M`、`TYPEC_QCOM_PMIC`、
+    `TYPEC_TCPM`、`DRM_AUX_HPD_BRIDGE` 是 =m（未加载）；新 config 是 =y。DP/altmode
+    组件缺这些依赖。
+- 下一步（正在编译）：在 displaycfg config 上把这 5 个选项也设 =y →
+  `boot-y700-7.3.10-displaycfg2.img`。如果 DRM card 出现，显示/触摸就齐了。
+  之后可继续加其它新 config 选项（音频等），同时用已确认的 16 个早期 initcall 清单
+  定位新 config 的 hang 元凶。
+- 上游 Jiekai He（= ShioUmiusi，i@seaslug.moe）的补丁（lore）：v3 DSI PHY lane config、
+  v4 DPU master-only INTF timing、q6afe/q6adm 96k 修复。本地 48 补丁的 0028 是早期版
+  （未加 is_cphy gating）；显示正常后可考虑换成 v4。这些与当前 hang 无直接关系。
+
+## 13:00–13:05 displaycfg3：禁用 mdss_dp 后 DRM 显示成功
+
+- displaycfg2（加了 TYPEC_DP_ALTMODE / TYPEC_QCOM_PMIC / TYPEC_MUX_NB7VPQ904M /
+  TYPEC_TCPM / DRM_AUX_HPD_BRIDGE）→ 仍黑屏。dmesg：`aux_bridge.0/.1` 仍报
+  "failed to acquire drm_bridge"，`c440000.spmi:pmic@2:typec@1500` 也 deferred；
+  DP 控制器仍 defer → MDSS component master 仍不完整 → 没有 card0。
+- 为先把平板自己的面板点亮：把 DTS 的 `&mdss_dp { status = "okay"; }` 改为
+  `status = "disabled"`（只禁用 USB-C DP 输出控制器；DSI 面板不动），重建 DTB+Image →
+  `boot-y700-7.3.10-displaycfg3.img`。
+- 结果：**屏幕亮了！** COM8 验证：
+  - `ls /sys/class/drm` → `card0 card0-Writeback-1 card0-DSI-1 renderD128 version`
+  - `card0-DSI-1/status=connected`，`modes` = `1600x2560`，`enabled`
+  - dmesg：`Console: switching to colour frame buffer device 200x160`、
+    `msm_dpu ae01000.display-controller: [drm] fb0: msmdrmfb frame buffer device`、
+    `NVT-ts-spi update_firmware_request ... novatek/nt36523.bin`。
+  - backlight: `ktz8866-backlight/max_brightness=2047`，当前 1500。
+- **回答“之前 old config 点亮用的是 simplefb 吗？”：是的。** 旧 config 下
+  DRM_MSM=m（模块没加载），dmesg 明确是 `simplefb registered!` + `Console: switching
+  to colour frame buffer device 200x160`，只是 fbcon 文本；displaycfg3 才是真正的
+  DRM/KMS（card0 + msmdrmfb）。
+- 当前工作配置（displaycfg3）在旧 config 基础上 =y：DRM_MSM、NT36523 panel、
+  NT36523 SPI touch、QCOM_REFGEN、LABIBB、I2C_QCOM_GENI、SPI_QCOM_GENI，以及
+  DRM_AUX_HPD_BRIDGE、TYPEC_DP_ALTMODE、TYPEC_QCOM_PMIC、TYPEC_MUX_NB7VPQ904M、TYPEC_TCPM；
+  DTS 中 mdss_dp disabled。已知缺点：USB-C DP 输出不可用；音频/视频/传感器/无线等
+  新 config 的功能还未启用（见下）。
+
+## 13:05–13:33 最终安装成功：displaycfg4 + Ubuntu rootfs + SSH + qbootctl
+
+- 13:07 编好 `boot-y700-7.3.10-displaycfg4.img`：DTS `framebuffer@9c000000` status 改
+  **disabled**（用户要求，DRM 已工作后关掉 simplefb）；initramfs 加 `mkdir -p /dev/pts`
+  （修 telnetd）。启动后屏幕由 DRM 直接接管，`card0`/`card0-DSI-1` 都在；initramfs 显示
+  "root fs not found"（此时 sda18 还是空/旧数据）。
+- 13:08 从 K40S 的官方 Ubuntu 26.04.1 ARM64 cloud rootfs tar.xz 解压
+  `/home/river/y700/rootfs`（SHA256 722bea…）；写 hostname y700-ubuntu、fstab
+  LABEL=y700-ubuntu、`/etc/systemd/network/10-usb0.network`、SSH root key + 密码 y700、
+  cloud-init.disabled、mask 服务。生成 4GiB ext4（`mkfs.ext4 -L y700-ubuntu -m1 -d`），
+  gzip ~427MB。
+- 13:10 在 initramfs 里 `nc -l -p 4444 > /tmp/rootfs.img.gz`，Windows Python TCP 发送
+  （18.8s），`gzip -dc | dd of=/dev/sda18 bs=1M`（DD_RC=0；写前确认 sda18=476948120
+  sectors），挂载校验 hostname=y700-ubuntu，`reboot -f` → **Ubuntu 启动到登录界面**。
+- 首次 SSH 失败：cloud rootfs 无 host keys，第一次 TCP 连接触发 sshd 启动失败后
+  ssh.socket 被停 → 22 refused。13:22 在 rootfs 里预生成 ssh_host_{ed25519,ecdsa,rsa}
+  host keys，重建 ext4+gz；用 **no-switch 调试 initramfs**（`boot-y700-noswitch.img`，
+  注释 try_root_and_switch）启动，COM8 shell `mount /dev/sda18 /sysroot` 验证 host keys；
+  `nc` 传新 gz 重写 sda18；再把 displaycfg4 boot img `dd` 到 `/dev/sde11`
+  （uevent `PARTNAME=boot_a`）→ `reboot -f`。
+- 13:24 **SSH 成功**：`root@169.254.42.1`，key `artifacts/rootfs/y700-root-ed25519`
+  （paramiko helper `work/ssh_cmd.py`）。`/proc/1/comm=systemd`，`is-system-running=running`，
+  `--failed` 无输出；`/etc/os-release` = Ubuntu 26.04.1 LTS；`uname` = Linux y700-ubuntu
+  7.3.10 #5 SMP PREEMPT Tue Dec 22 13:07:13 CST 2026 aarch64；根 `/dev/sda18 ext4 rw`。
+- 13:25 `resize2fs -p /dev/sda18` → 59618515 个 4K 块；`df -h /` = 224G，已用 1.2G。
+- 13:30 在 WSL 构建 qbootctl（Shio `scripts/build-qbootctl.sh`；需 meson/ninja +
+  libc6-dev-arm64-cross，脚本 CRLF→LF），SFTP 安装 `/usr/bin/qbootctl`、libexec 脚本、
+  `tb9707f-boot-successful.service` 并 enable。`systemctl start` 成功：
+  `SLOT _a: Marked boot successful`；`qbootctl` 显示 `_a Active 1 / Successful 1 /
+  Bootable 1`。
+- 13:31 `systemctl reboot` → 约 20–30s 后 **SSH 重新连入**：`uptime -p` 0 minutes，
+  systemd running，根 224G，`qbootctl` slot _a Successful:1，service enabled。
+  **持久化安装已实机验证。**
+- 当前状态：见 README 顶部状态表；详细安装步骤 `docs/ubuntu-install.md`。
+
+## 待更新（下一阶段）
+
+- 继续定位新 config 的 16 个早期 initcall 中导致 hang 的选项；再逐项启用音频/视频/
+  WiFi/BT/传感器等（当前是旧 config + 显示/触摸/typec =y 的最小可用配置）。
+- 验证触摸、GPU 的完整交互；USB-C DP 输出目前被 `&mdss_dp disabled` 关掉，待 typec
+  依赖链修好后恢复。
+- 按用户要求用 IDA Pro MCP 反编官方 kernel/firmware 核对设置（DSI/PLL、充电/电源参数等）；
+  上游 Jiekai He 的 v3/v4 补丁与本地 48 补丁的差异已读，未替换。
+- 整理 git 提交：README/AGENTS/docs、DTS、initramfs、pack_boot.py、配置片段/补丁。
+- 未做：WiFi/apt 外网（RNDIS 直连无默认路由）；当前仅 SSH/RNDIS/DRM/背光/触摸 probe 已验证。

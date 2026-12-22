@@ -1,0 +1,163 @@
+From 075dad7b1914fabf9e8e66d325eea0be280c7f8c Mon Sep 17 00:00:00 2001
+From: Jiekai He <i@seaslug.moe>
+Date: Sun, 13 Dec 2026 15:43:13 +0800
+Subject: [PATCH] ASoC: qcom: qdsp6: q6afe-dai: vote LPASS MACRO and DCODEC
+ while MI2S IBIT is active
+
+On SM8250, 44.1/88.2/176.4 kHz MI2S IBIT clocks source from
+lpass_audio_cc_pll inside lpass_audio_hm_gdsc, which requires both
+Q6AFE_LPASS_CORE_HW_MACRO_BLOCK (3) and Q6AFE_LPASS_CORE_HW_DCODEC_BLOCK
+(4) to be voted. Once other LPASS consumers runtime-suspend and devote to
+0, setting PRI_MI2S_IBIT to 2822400 Hz crashes ADSP in ClockSources.c
+('Unable to enable source[lpass_audio_cc_pll]').
+
+Vote MACRO then DCODEC in q6i2s_hw_params() and unvote in reverse order in
+q6afe_dai_shutdown() after releasing the IBIT clock.
+
+Verified on Lenovo Legion Y700 (TB-9707F, SM8250) in #23 across
+44.1/88.2/48/96 kHz cold-idle playback.
+
+Signed-off-by: Jiekai He <i@seaslug.moe>
+---
+ sound/soc/qcom/qdsp6/q6afe-dai.c | 92 +++++++++++++++++++++++++++-----
+ 1 file changed, 80 insertions(+), 12 deletions(-)
+
+diff --git a/sound/soc/qcom/qdsp6/q6afe-dai.c b/sound/soc/qcom/qdsp6/q6afe-dai.c
+index 13b0346..ce7e9eb 100644
+--- a/sound/soc/qcom/qdsp6/q6afe-dai.c
++++ b/sound/soc/qcom/qdsp6/q6afe-dai.c
+@@ -31,6 +31,9 @@ struct q6afe_dai_data {
+ 	struct q6afe_port *port[AFE_PORT_MAX];
+ 	struct q6afe_port_config port_config[AFE_PORT_MAX];
+ 	bool is_port_started[AFE_PORT_MAX];
++	bool lpass_hw_voted[AFE_PORT_MAX];
++	uint32_t macro_vote_handle[AFE_PORT_MAX];
++	uint32_t dcodec_vote_handle[AFE_PORT_MAX];
+ 	struct q6afe_dai_priv_data priv[AFE_PORT_MAX];
+ };
+ 
+@@ -154,6 +157,54 @@ static int q6afe_i2s_ibit_clk_id(int dai_id)
+ 	}
+ }
+ 
++static int q6afe_dai_vote_lpass_hw(struct snd_soc_dai *dai,
++				   struct q6afe_dai_data *dai_data)
++{
++	int ret;
++
++	if (dai_data->lpass_hw_voted[dai->id])
++		return 0;
++
++	ret = q6afe_vote_lpass_core_hw(dai->dev,
++				       Q6AFE_LPASS_CORE_HW_MACRO_BLOCK,
++				       "MI2S",
++				       &dai_data->macro_vote_handle[dai->id]);
++	if (ret)
++		return ret;
++
++	ret = q6afe_vote_lpass_core_hw(dai->dev,
++				       Q6AFE_LPASS_CORE_HW_DCODEC_BLOCK,
++				       "MI2S",
++				       &dai_data->dcodec_vote_handle[dai->id]);
++	if (ret) {
++		q6afe_unvote_lpass_core_hw(dai->dev,
++					   Q6AFE_LPASS_CORE_HW_MACRO_BLOCK,
++					   dai_data->macro_vote_handle[dai->id]);
++		dai_data->macro_vote_handle[dai->id] = 0;
++		return ret;
++	}
++
++	dai_data->lpass_hw_voted[dai->id] = true;
++	return 0;
++}
++
++static void q6afe_dai_unvote_lpass_hw(struct snd_soc_dai *dai,
++				      struct q6afe_dai_data *dai_data)
++{
++	if (!dai_data->lpass_hw_voted[dai->id])
++		return;
++
++	q6afe_unvote_lpass_core_hw(dai->dev,
++				   Q6AFE_LPASS_CORE_HW_DCODEC_BLOCK,
++				   dai_data->dcodec_vote_handle[dai->id]);
++	q6afe_unvote_lpass_core_hw(dai->dev,
++				   Q6AFE_LPASS_CORE_HW_MACRO_BLOCK,
++				   dai_data->macro_vote_handle[dai->id]);
++	dai_data->dcodec_vote_handle[dai->id] = 0;
++	dai_data->macro_vote_handle[dai->id] = 0;
++	dai_data->lpass_hw_voted[dai->id] = false;
++}
++
+ static int q6i2s_hw_params(struct snd_pcm_substream *substream,
+ 			   struct snd_pcm_hw_params *params,
+ 			   struct snd_soc_dai *dai)
+@@ -188,13 +239,24 @@ static int q6i2s_hw_params(struct snd_pcm_substream *substream,
+ 	i2s->sd_line_mask = dai_data->priv[dai->id].sd_line_mask;
+ 
+ 	if (clk_id) {
++		/* 44.1 kHz family MI2S clocks source from lpass_audio_cc_pll
++		 * inside lpass_audio_hm_gdsc (DCODEC block = audio vote).
++		 */
++		ret = q6afe_dai_vote_lpass_hw(dai, dai_data);
++		if (ret) {
++			dev_err(dai->dev, "fail to vote LPASS HW (%d)\n", ret);
++			return ret;
++		}
++
+ 		ret = q6afe_port_set_sysclk(dai_data->port[dai->id], clk_id,
+ 					    Q6AFE_LPASS_CLK_ATTRIBUTE_COUPLE_NO,
+ 					    Q6AFE_LPASS_CLK_ROOT_DEFAULT,
+ 					    fs * ch * bw, substream->stream);
+-		if (ret)
++		if (ret) {
+ 			dev_err(dai->dev, "fail to set IBIT %u Hz (%d)\n",
+ 				fs * ch * bw, ret);
++			q6afe_dai_unvote_lpass_hw(dai, dai_data);
++		}
+ 		return ret;
+ 	}
+ 
+@@ -435,23 +497,29 @@ static void q6afe_dai_shutdown(struct snd_pcm_substream *substream,
+ 	int clk_id = q6afe_i2s_ibit_clk_id(dai->id);
+ 	int rc;
+ 
+-	if (!dai_data->is_port_started[dai->id])
+-		return;
++	if (dai_data->is_port_started[dai->id]) {
++		/* Release the AFE clock vote; without this the next stream cannot ask
++		 * for a different rate (the DSP keeps the first one enabled).
++		 */
++		if (clk_id)
++			q6afe_port_set_sysclk(dai_data->port[dai->id], clk_id,
++					      Q6AFE_LPASS_CLK_ATTRIBUTE_COUPLE_NO,
++					      Q6AFE_LPASS_CLK_ROOT_DEFAULT, 0,
++					      substream->stream);
+ 
+-	/* Release the AFE clock vote; without this the next stream cannot ask
+-	 * for a different rate (the DSP keeps the first one enabled).
+-	 */
+-	if (clk_id)
++		rc = q6afe_port_stop(dai_data->port[dai->id]);
++		if (rc < 0)
++			dev_err(dai->dev, "fail to close AFE port (%d)\n", rc);
++
++		dai_data->is_port_started[dai->id] = false;
++	} else if (clk_id && dai_data->lpass_hw_voted[dai->id]) {
+ 		q6afe_port_set_sysclk(dai_data->port[dai->id], clk_id,
+ 				      Q6AFE_LPASS_CLK_ATTRIBUTE_COUPLE_NO,
+ 				      Q6AFE_LPASS_CLK_ROOT_DEFAULT, 0,
+ 				      substream->stream);
++	}
+ 
+-	rc = q6afe_port_stop(dai_data->port[dai->id]);
+-	if (rc < 0)
+-		dev_err(dai->dev, "fail to close AFE port (%d)\n", rc);
+-
+-	dai_data->is_port_started[dai->id] = false;
++	q6afe_dai_unvote_lpass_hw(dai, dai_data);
+ 
+ }
+ 
+-- 
+2.43.0
+

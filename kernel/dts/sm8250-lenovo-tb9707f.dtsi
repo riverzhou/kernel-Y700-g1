@@ -1,0 +1,2444 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Copyright (c) 2022-2024 Jianhua Lu <lujianhua000@gmail.com>
+ */
+
+#include <dt-bindings/arm/qcom,ids.h>
+#include <dt-bindings/media/video-interfaces.h>
+#include <dt-bindings/phy/phy.h>
+#include <dt-bindings/regulator/qcom,rpmh-regulator.h>
+#include <dt-bindings/usb/pd.h>
+#include <dt-bindings/sound/qcom,q6asm.h>
+#include <dt-bindings/sound/qcom,q6dsp-lpass-ports.h>
+#include "sm8250.dtsi"
+#include "pm8150.dtsi"
+#include "pm8150b.dtsi"
+#include "pm8150l.dtsi"
+#include "pm8009.dtsi"
+
+/*
+ * Delete following upstream (sm8250.dtsi) reserved
+ * memory mappings which are different on this device.
+ */
+/delete-node/ &adsp_mem;
+/delete-node/ &cdsp_secure_heap;
+/delete-node/ &slpi_mem;
+/delete-node/ &spss_mem;
+/delete-node/ &xbl_aop_mem;
+
+/ {
+	chassis-type = "tablet";
+
+	/* required for bootloader to select correct board */
+	qcom,msm-id = <QCOM_ID_SM8250 0x20001>; /* SM8250 v2.1 */
+	qcom,board-id = <0x0 0>;
+
+	aliases {
+		serial0 = &uart6;
+	};
+
+	chosen {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		bootargs = "console=tty0 console=ttyMSM0,115200n8 console=ttyGS0 earlycon keep_bootcon loglevel=7 panic=-1 clk_ignore_unused regulator_ignore_unused pd_ignore_unused initcall_debug";
+
+		framebuffer: framebuffer@9c000000 {
+			/*
+			 * DRM/KMS (msmdrmfb) now takes over the panel, so the early
+			 * simplefb is no longer needed.  Keeping it only makes fbcon
+			 * switch twice (simplefb -> dummy -> msmdrmfb).
+			 */
+			status = "disabled";
+			compatible = "simple-framebuffer";
+			reg = <0x0 0x9c000000 0x0 0x2300000>;
+			width = <1600>;
+			height = <2560>;
+			stride = <(1600 * 4)>;
+			format = "a8r8g8b8";
+		};
+	};
+
+	/*
+	 * WCD9385 audio codec (the mainboard calls it a WCD9385, m18479).
+	 *
+	 * The driver reads the exact variant back from DIGITAL_EFUSE_REG_0 at
+	 * probe time (wcd938x.c:3031), so either compatible works; 9385 is
+	 * written because it is what the board has.
+	 *
+	 * gpio32 is the reset line and is free on this board (used gpios so far:
+	 * 0, 20, 21, 39, 61, 62, 75, 77).
+	 *
+	 * micbias values are the vendor's, converted from qcom,cdc-micbiasN-mv
+	 * (mV) to qcom,micbiasN-microvolt (uV). The names are NOT interchangeable:
+	 * wcd-common.c:38-49 reads "qcom,micbias%d-microvolt" and silently falls
+	 * back to the 1.8 V default when it is absent, so copying the vendor
+	 * property name would quietly power every mic from the wrong bias.
+	 *
+	 * This node must be a direct child of /, not of /chosen: the platform bus
+	 * only enumerates device nodes that sit under the root, and /chosen is a
+	 * container for boot parameters. It was first written inside /chosen by
+	 * mistake and the codec never appeared in /sys/bus/platform/devices.
+	 */
+	wcd938x: audio-codec {
+		compatible = "qcom,wcd9385-codec";
+
+		reset-gpios = <&tlmm 32 GPIO_ACTIVE_LOW>;
+
+		vdd-buck-supply = <&vreg_s4a_1p8>;
+		vdd-rxtx-supply = <&vreg_s4a_1p8>;
+		vdd-io-supply = <&vreg_s4a_1p8>;
+		vdd-mic-bias-supply = <&vreg_bob>;
+
+		qcom,micbias1-microvolt = <2750000>;
+		qcom,micbias2-microvolt = <2700000>;
+		qcom,micbias3-microvolt = <2750000>;
+		qcom,micbias4-microvolt = <1800000>;
+
+		qcom,mbhc-buttons-vthreshold-microvolt = <75000 150000 237000 500000 500000 500000 500000 500000>;
+		qcom,mbhc-headset-vthreshold-microvolt = <1700000>;
+		qcom,mbhc-headphone-vthreshold-microvolt = <50000>;
+
+		qcom,rx-device = <&wcd_rx>;
+		qcom,tx-device = <&wcd_tx>;
+
+		#sound-dai-cells = <1>;
+
+	};
+
+	/*
+	 * 6550 mAh, this board's cell. Mainline bq27xxx reports a percentage only
+	 * when the gauge has a monitored-battery to compare against; the vendor's
+	 * qcom,battery-data profile is read by qcom,fg, which has no mainline
+	 * counterpart for this PMIC.
+	 *
+	 * energy = 6.55 Ah * 3.86 V, the ratio the vendor profile implies.
+	 */
+	battery: battery {
+		compatible = "simple-battery";
+		/* Vendor dtbo (ZUI15 e1): qcom,max-voltage-uv = <0x00445c00> = 4480000 */
+		voltage-max-design-microvolt = <4480000>;
+		voltage-min-design-microvolt = <3870000>;
+		charge-full-design-microamp-hours = <6550000>;
+		energy-full-design-microwatt-hours = <25283000>;
+	};
+
+	gpio_keys: gpio-keys {
+		compatible = "gpio-keys";
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&vol_up_n>;
+
+		key-vol-up {
+			label = "Volume Up";
+			gpios = <&pm8150_gpios 6 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_VOLUMEUP>;
+			debounce-interval = <15>;
+			linux,can-disable;
+			wakeup-source;
+		};
+
+		key-game-mode {
+			label = "Game Mode Switch";
+			gpios = <&tlmm 24 GPIO_ACTIVE_LOW>;
+			linux,input-type = <EV_SW>;
+			linux,code = <SW_KEYPAD_SLIDE>;
+			debounce-interval = <15>;
+			linux,can-disable;
+		};
+	};
+
+	qca6390-pmu {
+		compatible = "qcom,qca6390-pmu";
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&bt_en_state>, <&wlan_en_state>;
+
+		vddaon-supply = <&vreg_s6a_0p95>;
+		vddpmu-supply = <&vreg_s6a_0p95>;
+		vddrfa0p95-supply = <&vreg_s6a_0p95>;
+		vddrfa1p3-supply = <&vreg_s8c_1p35>;
+		vddrfa1p9-supply = <&vreg_s5a_1p9>;
+		vddpcie1p3-supply = <&vreg_s8c_1p35>;
+		vddpcie1p9-supply = <&vreg_s5a_1p9>;
+		vddio-supply = <&vreg_s4a_1p8>;
+
+		wlan-enable-gpios = <&tlmm 20 GPIO_ACTIVE_HIGH>;
+		bt-enable-gpios = <&tlmm 21 GPIO_ACTIVE_HIGH>;
+
+		regulators {
+			vreg_pmu_rfa_cmn: ldo0 {
+				regulator-name = "vreg_pmu_rfa_cmn";
+			};
+
+			vreg_pmu_aon_0p59: ldo1 {
+				regulator-name = "vreg_pmu_aon_0p59";
+			};
+
+			vreg_pmu_wlcx_0p8: ldo2 {
+				regulator-name = "vreg_pmu_wlcx_0p8";
+			};
+
+			vreg_pmu_wlmx_0p85: ldo3 {
+				regulator-name = "vreg_pmu_wlmx_0p85";
+			};
+
+			vreg_pmu_btcmx_0p85: ldo4 {
+				regulator-name = "vreg_pmu_btcmx_0p85";
+			};
+
+			vreg_pmu_rfa_0p8: ldo5 {
+				regulator-name = "vreg_pmu_rfa_0p8";
+			};
+
+			vreg_pmu_rfa_1p2: ldo6 {
+				regulator-name = "vreg_pmu_rfa_1p2";
+			};
+
+			vreg_pmu_rfa_1p7: ldo7 {
+				regulator-name = "vreg_pmu_rfa_1p7";
+			};
+
+			vreg_pmu_pcie_0p9: ldo8 {
+				regulator-name = "vreg_pmu_pcie_0p9";
+			};
+
+			vreg_pmu_pcie_1p8: ldo9 {
+				regulator-name = "vreg_pmu_pcie_1p8";
+			};
+		};
+	};
+
+	/* PCIe endpoint 3.3V: vendor DT has no switchable rail for it (hardwired) */
+	vddpe_3v3: regulator-vddpe-3v3 {
+		compatible = "regulator-fixed";
+		regulator-name = "vddpe-3v3";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		regulator-always-on;
+	};
+
+	vph_pwr: vph-pwr-regulator {
+		compatible = "regulator-fixed";
+		regulator-name = "vph_pwr";
+		regulator-min-microvolt = <3700000>;
+		regulator-max-microvolt = <3700000>;
+	};
+
+	/* S6c is really ebi.lvl but it's there for supply map completeness sake. */
+	vreg_s6c_0p88: smpc6-regulator {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_s6c_0p88";
+		regulator-min-microvolt = <880000>;
+		regulator-max-microvolt = <880000>;
+		regulator-always-on;
+		vin-supply = <&vph_pwr>;
+	};
+
+	/* Real RAM map as ABL reports it on this tablet (see ABL log "Add Base"
+	 * lines). Stated explicitly so the kernel has usable memory even if the
+	 * bootloader does not patch our node. */
+	memory {
+		device_type = "memory";
+		/* 12 GB variant (this unit); values reported by its ABL. */
+		reg = <0x0 0x80000000 0x0 0x39900000>,
+		      <0x0 0xc0000000 0x1 0x40000000>,
+		      <0x2 0x00000000 0x1 0x80000000>;
+	};
+
+	reserved-memory {
+		xbl_aop_mem: xbl-aop@80700000 {
+			/* 12 GB variant; 8 GB board uses 0x80600000/0x260000 */
+			reg = <0x0 0x80700000 0x0 0x160000>;
+			no-map;
+		};
+
+		slpi_mem: slpi@88c00000 {
+			reg = <0x0 0x88c00000 0x0 0x1500000>;
+			no-map;
+		};
+
+		adsp_mem: adsp@8a100000 {
+			reg = <0x0 0x8a100000 0x0 0x1d00000>;
+			no-map;
+		};
+
+		spss_mem: spss@8be00000 {
+			reg = <0x0 0x8be00000 0x0 0x100000>;
+			no-map;
+		};
+
+		cdsp_secure_heap: cdsp-secure-heap@8bf00000 {
+			/* 12 GB variant; 8 GB board uses 0x8e100000 */
+			reg = <0x0 0x8bf00000 0x0 0x4600000>;
+			no-map;
+		};
+
+		cont_splash_mem: cont-splash@9c000000 {
+			reg = <0x0 0x9c000000 0x0 0x2300000>;
+			no-map;
+		};
+
+		ramoops@b0000000 {
+			compatible = "ramoops";
+			reg = <0x0 0xb0000000 0x0 0x400000>;
+			record-size = <0x1000>;
+			console-size = <0x200000>;
+			ecc-size = <16>;
+			no-map;
+		};
+
+		/*
+		 * The remaining stock (12 GB unit) reserved-memory carveouts.
+		 * Nioctris (XDA post 90867745, same 12 GB hardware): a missing or
+		 * shifted hyp/TZ/subsystem carveout lets the kernel map or touch
+		 * protected memory and the board dies right after the MMU is up.
+		 * Copied verbatim from the vendor DTB of the .361 OTA (which
+		 * matches the live .418 /proc/device-tree ranges).
+		 */
+		res_xbl_uefi_log_region@80880000 {
+			compatible = "removed-dma-pool";
+			reg = <0x0 0x80880000 0x0 0x14000>;
+			no-map;
+		};
+
+		disp_rdump_region@9c000000 {
+			reg = <0x0 0x9c000000 0x0 0x800000>;
+			label = "disp_rdump_region";
+		};
+
+		dfps_data_region@9e300000 {
+			reg = <0x0 0x9e300000 0x0 0x100000>;
+			label = "dfps_data_region";
+		};
+
+		adsp_region {
+			compatible = "shared-dma-pool";
+			alloc-ranges = <0x0 0x0 0x0 0xffffffff>;
+			reusable;
+			alignment = <0x0 0x400000>;
+			size = <0x0 0xc00000>;
+		};
+
+		sdsp_region {
+			compatible = "shared-dma-pool";
+			alloc-ranges = <0x0 0x0 0x0 0xffffffff>;
+			reusable;
+			alignment = <0x0 0x400000>;
+			size = <0x0 0x800000>;
+		};
+
+		cdsp_region {
+			compatible = "shared-dma-pool";
+			alloc-ranges = <0x0 0x0 0x0 0xffffffff>;
+			reusable;
+			alignment = <0x0 0x400000>;
+			size = <0x0 0x400000>;
+		};
+
+		mem_dump_region {
+			compatible = "shared-dma-pool";
+			alloc-ranges = <0x0 0x0 0x0 0xffffffff>;
+			reusable;
+			size = <0x0 0x2800000>;
+		};
+
+		sp_region {
+			compatible = "shared-dma-pool";
+			alloc-ranges = <0x0 0x0 0x0 0xffffffff>;
+			reusable;
+			alignment = <0x0 0x400000>;
+			size = <0x0 0x1000000>;
+		};
+
+		user_contig_region {
+			compatible = "shared-dma-pool";
+			alloc-ranges = <0x0 0x0 0x0 0xffffffff>;
+			reusable;
+			alignment = <0x0 0x400000>;
+			size = <0x0 0x1000000>;
+		};
+
+		qseecom_region {
+			compatible = "shared-dma-pool";
+			alloc-ranges = <0x0 0x0 0x0 0xffffffff>;
+			reusable;
+			alignment = <0x0 0x400000>;
+			size = <0x0 0x1400000>;
+		};
+
+		qseecom_ta_region {
+			compatible = "shared-dma-pool";
+			alloc-ranges = <0x0 0x0 0x0 0xffffffff>;
+			reusable;
+			alignment = <0x0 0x400000>;
+			size = <0x0 0x1000000>;
+		};
+
+		secure_display_region {
+			compatible = "shared-dma-pool";
+			alloc-ranges = <0x0 0x0 0x0 0xffffffff>;
+			reusable;
+			alignment = <0x0 0x400000>;
+			size = <0x0 0xa400000>;
+		};
+
+		cnss_wlan_region {
+			compatible = "shared-dma-pool";
+			alloc-ranges = <0x0 0x0 0x0 0xffffffff>;
+			reusable;
+			alignment = <0x0 0x400000>;
+			size = <0x0 0x1400000>;
+		};
+
+		linux,cma {
+			compatible = "shared-dma-pool";
+			alloc-ranges = <0x0 0x0 0x0 0xffffffff>;
+			reusable;
+			alignment = <0x0 0x400000>;
+			size = <0x0 0x2000000>;
+			linux,cma-default;
+		};
+
+		mailbox_region {
+			compatible = "shared-dma-pool";
+			no-map;
+			alloc-ranges = <0x0 0x0 0x0 0xffffffff>;
+			alignment = <0x0 0x400000>;
+			size = <0x0 0x20000>;
+		};
+	};
+};
+
+&adsp {
+	firmware-name = "qcom/sm8250/adsp.mbn";
+	status = "okay";
+};
+
+&apps_rsc {
+	regulators-0 {
+		compatible = "qcom,pm8150-rpmh-regulators";
+		qcom,pmic-id = "a";
+
+		vdd-s1-supply = <&vph_pwr>;
+		vdd-s2-supply = <&vph_pwr>;
+		vdd-s3-supply = <&vph_pwr>;
+		vdd-s4-supply = <&vph_pwr>;
+		vdd-s5-supply = <&vph_pwr>;
+		vdd-s6-supply = <&vph_pwr>;
+		vdd-s7-supply = <&vph_pwr>;
+		vdd-s8-supply = <&vph_pwr>;
+		vdd-s9-supply = <&vph_pwr>;
+		vdd-s10-supply = <&vph_pwr>;
+		vdd-l1-l8-l11-supply = <&vreg_s6c_0p88>;
+		vdd-l2-l10-supply = <&vreg_bob>;
+		vdd-l3-l4-l5-l18-supply = <&vreg_s6a_0p95>;
+		vdd-l6-l9-supply = <&vreg_s8c_1p35>;
+		vdd-l7-l12-l14-l15-supply = <&vreg_s5a_1p9>;
+		vdd-l13-l16-l17-supply = <&vreg_bob>;
+
+		/* (S1+S2+S3) - cx.lvl (ARC) */
+
+		vreg_s4a_1p8: smps4 {
+			regulator-name = "vreg_s4a_1p8";
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1920000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+			regulator-allow-set-load;
+			regulator-allowed-modes = <RPMH_REGULATOR_MODE_LPM
+						   RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_s5a_1p9: smps5 {
+			regulator-name = "vreg_s5a_1p9";
+			regulator-min-microvolt = <1900000>;
+			regulator-max-microvolt = <2040000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_s6a_0p95: smps6 {
+			regulator-name = "vreg_s6a_0p95";
+			regulator-min-microvolt = <950000>;
+			regulator-max-microvolt = <1128000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_l2a_3p1: ldo2 {
+			regulator-name = "vreg_l2a_3p1";
+			regulator-min-microvolt = <3072000>;
+			regulator-max-microvolt = <3072000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_l3a_0p9: ldo3 {
+			regulator-name = "vreg_l3a_0p9";
+			regulator-min-microvolt = <928000>;
+			regulator-max-microvolt = <932000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		/* L4 - lmx.lvl (ARC) */
+
+		vreg_l5a_0p88: ldo5 {
+			regulator-name = "vreg_l5a_0p88";
+			regulator-min-microvolt = <880000>;
+			regulator-max-microvolt = <880000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_l6a_1p2: ldo6 {
+			regulator-name = "vreg_l6a_1p2";
+			regulator-min-microvolt = <1200000>;
+			regulator-max-microvolt = <1200000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+			regulator-allow-set-load;
+			regulator-allowed-modes = <RPMH_REGULATOR_MODE_LPM
+						   RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		/* L7 is unused. */
+
+		vreg_l9a_1p2: ldo9 {
+			regulator-name = "vreg_l9a_1p2";
+			regulator-min-microvolt = <1200000>;
+			regulator-max-microvolt = <1200000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		/* L10 is unused, L11 - lcx.lvl (ARC) */
+
+		vreg_l12a_1p8: ldo12 {
+			regulator-name = "vreg_l12a_1p8";
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		/* L13 is unused. */
+
+		vreg_l14a_1p88: ldo14 {
+			regulator-name = "vreg_l14a_1p88";
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1880000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		/* L15 & L16 are unused. */
+
+		vreg_l17a_3p0: ldo17 {
+			regulator-name = "vreg_l17a_3p0";
+			regulator-min-microvolt = <2496000>;
+			regulator-max-microvolt = <3008000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+			regulator-allow-set-load;
+			regulator-allowed-modes = <RPMH_REGULATOR_MODE_LPM
+						   RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_l18a_0p9: ldo18 {
+			regulator-name = "vreg_l18a_0p9";
+			regulator-min-microvolt = <800000>;
+			regulator-max-microvolt = <920000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+	};
+
+	/*
+	 * Remaining regulators that are not yet supported:
+	 * OLEDB: 4925000-8100000
+	 * ab: 4600000-6100000
+	 * ibb: 800000-5400000
+	 */
+	regulators-1 {
+		compatible = "qcom,pm8150l-rpmh-regulators";
+		qcom,pmic-id = "c";
+
+		vdd-s1-supply = <&vph_pwr>;
+		vdd-s2-supply = <&vph_pwr>;
+		vdd-s3-supply = <&vph_pwr>;
+		vdd-s4-supply = <&vph_pwr>;
+		vdd-s5-supply = <&vph_pwr>;
+		vdd-s6-supply = <&vph_pwr>;
+		vdd-s7-supply = <&vph_pwr>;
+		vdd-s8-supply = <&vph_pwr>;
+		vdd-l1-l8-supply = <&vreg_s4a_1p8>;
+		vdd-l2-l3-supply = <&vreg_s8c_1p35>;
+		vdd-l4-l5-l6-supply = <&vreg_bob>;
+		vdd-l7-l11-supply = <&vreg_bob>;
+		vdd-l9-l10-supply = <&vreg_bob>;
+		vdd-bob-supply = <&vph_pwr>;
+
+		vreg_bob: bob {
+			regulator-name = "vreg_bob";
+			regulator-min-microvolt = <3350000>;
+			regulator-max-microvolt = <3960000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_AUTO>;
+		};
+
+		/*
+		 * S1-S6 are ARCs:
+		 * (S1+S2) - gfx.lvl,
+		 * S3 - mx.lvl,
+		 * (S4+S5) - mmcx.lvl,
+		 * S6 - ebi.lvl
+		 */
+
+		vreg_s7c_0p35: smps7 {
+			regulator-name = "vreg_s7c_0p35";
+			regulator-min-microvolt = <348000>;
+			regulator-max-microvolt = <1000000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_s8c_1p35: smps8 {
+			regulator-name = "vreg_s8c_1p35";
+			regulator-min-microvolt = <1350000>;
+			regulator-max-microvolt = <1400000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_l1c_1p8: ldo1 {
+			regulator-name = "vreg_l1c_1p8";
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		/* L2-4 are unused. */
+
+		vreg_l5c_1p8: ldo5 {
+			regulator-name = "vreg_l5c_1p8";
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <2800000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_l6c_2p9: ldo6 {
+			regulator-name = "vreg_l6c_2p9";
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <2960000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+			regulator-allow-set-load;
+			regulator-allowed-modes = <RPMH_REGULATOR_MODE_LPM
+						   RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_l7c_2p85: ldo7 {
+			regulator-name = "vreg_l7c_2p85";
+			regulator-min-microvolt = <2856000>;
+			regulator-max-microvolt = <3104000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_l8c_1p8: ldo8 {
+			regulator-name = "vreg_l8c_1p8";
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_l9c_2p9: ldo9 {
+			regulator-name = "vreg_l9c_2p9";
+			regulator-min-microvolt = <2704000>;
+			regulator-max-microvolt = <2960000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+			regulator-allow-set-load;
+			regulator-allowed-modes = <RPMH_REGULATOR_MODE_LPM
+						   RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_l10c_3p3: ldo10 {
+			regulator-name = "vreg_l10c_3p3";
+			regulator-min-microvolt = <3296000>;
+			regulator-max-microvolt = <3296000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_l11c_3p0: ldo11 {
+			regulator-name = "vreg_l11c_3p0";
+			regulator-min-microvolt = <3104000>;
+			regulator-max-microvolt = <3304000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+	};
+
+	regulators-2 {
+		compatible = "qcom,pm8009-rpmh-regulators";
+		qcom,pmic-id = "f";
+
+		vdd-s1-supply = <&vph_pwr>;
+		vdd-s2-supply = <&vreg_bob>;
+		vdd-l2-supply = <&vreg_s8c_1p35>;
+		vdd-l5-l6-supply = <&vreg_bob>;
+		vdd-l7-supply = <&vreg_s4a_1p8>;
+
+		vreg_s1f_1p2: smps1 {
+			regulator-name = "vreg_s1f_1p2";
+			regulator-min-microvolt = <1200000>;
+			regulator-max-microvolt = <1200000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_s2f_0p5: smps2 {
+			regulator-name = "vreg_s2f_0p5";
+			regulator-min-microvolt = <512000>;
+			regulator-max-microvolt = <1100000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		/* L1 is unused. */
+
+		vreg_l2f_1p3: ldo2 {
+			regulator-name = "vreg_l2f_1p3";
+			regulator-min-microvolt = <1304000>;
+			regulator-max-microvolt = <1304000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		/* L3 & L4 are unused. */
+
+		vreg_l5f_2p8: ldo5 {
+			regulator-name = "vreg_l5f_2p85";
+			regulator-min-microvolt = <2800000>;
+			regulator-max-microvolt = <2800000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_l6f_2p8: ldo6 {
+			regulator-name = "vreg_l6f_2p8";
+			regulator-min-microvolt = <2800000>;
+			regulator-max-microvolt = <2800000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_l7f_1p8: ldo7 {
+			regulator-name = "vreg_l7f_1p8";
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+	};
+};
+
+&camss {
+	status = "okay";
+
+	vdda-phy-supply = <&vreg_l5a_0p88>;
+	vdda-pll-supply = <&vreg_l9a_1p2>;
+
+};
+
+/*
+ * No camera node: the vendor DT has zero ov8856 hits. The previous ov8856 node
+ * came from the Xiaomi Pad 5 Pro together with its MCLK3 clock, tlmm 109 reset
+ * line and pm8008 rails. Add a camera only after confirming the sensor on this
+ * board.
+ */
+&cci1 {
+	status = "disabled";
+};
+
+&cdsp {
+	firmware-name = "qcom/sm8250/cdsp.mbn";
+	status = "okay";
+};
+
+&gmu {
+	status = "okay";
+};
+
+&gpi_dma0 {
+	status = "okay";
+};
+
+&gpi_dma1 {
+	status = "okay";
+};
+
+&gpi_dma2 {
+	status = "okay";
+};
+
+&gpu {
+	status = "okay";
+};
+
+&gpu_zap_shader {
+	firmware-name = "qcom/sm8250/a650_zap.mbn";
+};
+
+/*
+ * i2c@980000 is disabled in the vendor DT; the only fuel gauge sits on
+ * i2c@884000. Do not re-enable this bus.
+ */
+&i2c0 {
+	status = "disabled";
+};
+
+&i2c5 {
+	clock-frequency = <400000>;
+	status = "okay";
+
+	/*
+	 * The vendor DT only describes the address and the enable pin:
+	 *
+	 *     KTZ8866@11 { compatible = "ktz,ktz8866"; reg = <0x11>;
+	 *                  ktz8866_hw_en = <0x65 0x3e 0x00>; };
+	 *
+	 * Do not add kinetic,current-num-sinks, kinetic,current-ramp-delay-ms,
+	 * kinetic,led-enable-ramp-delay-ms or kinetic,enable-lcd-bias here - they
+	 * were copied from the Xiaomi Pad 5 Pro, which is a different board. In
+	 * particular kinetic,enable-lcd-bias makes the driver overwrite
+	 * LCD_BIAS_CFG1 with a fixed 0x9f, which replaces the bias the bootloader
+	 * programmed and leaves the panel showing a backlight and nothing else.
+	 */
+	backlight: backlight@11 {
+		compatible = "kinetic,ktz8866";
+		reg = <0x11>;
+		enable-gpios = <&tlmm 62 GPIO_ACTIVE_HIGH>;
+	};
+};
+
+/*
+ * i2c@a94000 (this bus) carries the ST FingerTip touch controller in the
+ * vendor DT, not a fuel gauge. Probing a gauge here times out on every read
+ * and prints "geni_i2c a94000.i2c: Timeout cancel_m_cmd" forever; the gauge
+ * itself answers on i2c@884000.
+ */
+&i2c13 {
+	clock-frequency = <100000>;
+	status = "okay";
+};
+
+&i2c15 {
+	clock-frequency = <100000>;
+
+	status = "okay";
+
+	/*
+	 * Vendor: bq27541@55 on i2c@884000. The mainline bq27xxx-i2c driver binds
+	 * to bq27z561 as well; address and bus are what matter.
+	 */
+	fuel-gauge@55 {
+		compatible = "ti,bq27z561";
+		reg = <0x55>;
+		monitored-battery = <&battery>;
+	};
+
+};
+
+&mdss {
+	status = "okay";
+};
+
+&mdss_dsi0 {
+	vdda-supply = <&vreg_l9a_1p2>;
+	qcom,dual-dsi-mode;
+	qcom,sync-dual-dsi;
+	qcom,master-dsi;
+	status = "okay";
+
+	display_panel: panel@0 {
+		reg = <0>;
+		/* 原厂 dsi_panel_pwr_supply 四条 entry，顺序即上电顺序：
+		 *   entry0 vddio 1.85V post-on 20ms
+		 *   entry1 vdd   3.3V
+		 *   entry2 lab   4.6V
+		 *   entry3 ibb   3.8V post-on 20ms
+		 * avdd 5.5V 不在这里：原厂靠 pinctrl 把 gpio61 拉高，regulator 节点是死属性。
+		 */
+		vddio-supply = <&vreg_l14a_1p88>;
+		vdd-supply = <&vreg_l11c_3p0>;
+		lab-supply = <&lab>;
+		ibb-supply = <&ibb>;
+		reset-gpios = <&tlmm 75 GPIO_ACTIVE_LOW>;
+		backlight = <&backlight>;
+		rotation = <90>;
+
+		status = "okay";
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+
+				panel_in_0: endpoint {
+					remote-endpoint = <&mdss_dsi0_out>;
+				};
+			};
+
+			port@1 {
+				reg = <1>;
+
+				panel_in_1: endpoint {
+					remote-endpoint = <&mdss_dsi1_out>;
+				};
+			};
+		};
+	};
+};
+
+&mdss_dsi0_out {
+	data-lanes = <0 1 2>;
+	remote-endpoint = <&panel_in_0>;
+};
+
+&mdss_dsi0_phy {
+	vdds-supply = <&vreg_l5a_0p88>;
+	phy-type = <PHY_TYPE_CPHY>;
+	status = "okay";
+};
+
+&mdss_dsi1 {
+	vdda-supply = <&vreg_l9a_1p2>;
+	qcom,dual-dsi-mode;
+	qcom,sync-dual-dsi;
+	/* DSI1 is slave, so use DSI0 clocks */
+	assigned-clock-parents = <&mdss_dsi0_phy DSI_BYTE_PLL_CLK>,
+				 <&mdss_dsi0_phy DSI_PIXEL_PLL_CLK>;
+	status = "okay";
+};
+
+&mdss_dsi1_out {
+	data-lanes = <0 1 2>;
+	remote-endpoint = <&panel_in_1>;
+};
+
+&mdss_dsi1_phy {
+	vdds-supply = <&vreg_l5a_0p88>;
+	phy-type = <PHY_TYPE_CPHY>;
+	status = "okay";
+};
+
+&pcie0 {
+	vdda-supply = <&vreg_l5a_0p88>;
+	vddpe-3v3-supply = <&vddpe_3v3>;
+	status = "okay";
+};
+
+&pcie0_phy {
+	vdda-phy-supply = <&vreg_l5a_0p88>;
+	vdda-pll-supply = <&vreg_l9a_1p2>;
+	status = "okay";
+};
+
+&pcieport0 {
+	wifi@0 {
+		compatible = "pci17cb,1101";
+		reg = <0x10000 0x0 0x0 0x0 0x0>;
+
+		vddrfacmn-supply = <&vreg_pmu_rfa_cmn>;
+		vddaon-supply = <&vreg_pmu_aon_0p59>;
+		vddwlcx-supply = <&vreg_pmu_wlcx_0p8>;
+		vddwlmx-supply = <&vreg_pmu_wlmx_0p85>;
+		vddrfa0p8-supply = <&vreg_pmu_rfa_0p8>;
+		vddrfa1p2-supply = <&vreg_pmu_rfa_1p2>;
+		vddrfa1p7-supply = <&vreg_pmu_rfa_1p7>;
+		vddpcie0p9-supply = <&vreg_pmu_pcie_0p9>;
+		vddpcie1p8-supply = <&vreg_pmu_pcie_1p8>;
+
+	};
+};
+
+&pm8150_gpios {
+	vol_up_n: vol-up-n-state {
+		pins = "gpio6";
+		function = "normal";
+		power-source = <1>;
+		input-enable;
+		bias-pull-up;
+	};
+};
+
+&pm8150b_typec {
+	vdd-pdphy-supply = <&vreg_l2a_3p1>;
+	status = "okay";
+
+	connector {
+		compatible = "usb-c-connector";
+
+		op-sink-microwatt = <10000000>;
+		power-role = "dual";
+		data-role = "dual";
+		self-powered;
+		sink-wait-cap-time-ms = <620>;
+
+		vbus-supply = <&pm8150b_vbus>;
+
+		source-pdos = <PDO_FIXED(5000, 3000,
+					 PDO_FIXED_DUAL_ROLE |
+					 PDO_FIXED_USB_COMM |
+					 PDO_FIXED_DATA_SWAP)>;
+
+		sink-pdos = <PDO_FIXED(5000, 3000,
+					PDO_FIXED_DUAL_ROLE |
+					PDO_FIXED_USB_COMM |
+					PDO_FIXED_DATA_SWAP)
+			     PDO_FIXED(9000, 2000, 0)
+			     PDO_FIXED(12000, 1500, 0)>; /* vendor dtbo:458 has 5V/3A+9V/3A+12V/2.25A but that assumes the SMB1396 pump; no pump here, so conservative: 12V at 1.5A = 18W. PDO entries are cell lists: no commas between them. */
+
+		/*
+		 * DisplayPort Alt Mode declaration (matching qrb5165-rb5.dts).
+		 * Must sit directly under connector (sibling of ports) so TCPM
+		 * registers port0.0 and binds typec_displayport.
+		 */
+		altmodes {
+			displayport {
+				svid = /bits/ 16 <0xff01>;
+				vdo = <0x00001c46>;
+			};
+		};
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+
+				pm8150b_hs_in: endpoint {
+					remote-endpoint = <&usb_1_dwc3_hs_out>;
+				};
+			};
+
+			port@1 {
+				reg = <1>;
+
+				pm8150b_typec_mux_in: endpoint {
+					remote-endpoint = <&redriver_usb_con_ss>;
+				};
+			};
+
+			port@2 {
+				reg = <2>;
+
+				pm8150b_typec_sbu_out: endpoint {
+					remote-endpoint = <&redriver_usb_con_sbu>;
+				};
+			};
+		};
+	};
+};
+
+&pm8150b_charger {
+	status = "okay";
+	monitored-battery = <&battery>;
+};
+
+&pm8150b_vbus {
+	regulator-min-microamp = <500000>;
+	regulator-max-microamp = <3000000>;
+	status = "okay";
+};
+
+&pon {
+	mode-bootloader = <0x2>;
+	mode-recovery = <0x1>;
+};
+
+&pon_pwrkey {
+	status = "okay";
+};
+
+&pon_resin {
+	linux,code = <KEY_VOLUMEDOWN>;
+	status = "okay";
+};
+
+&qupv3_id_0 {
+	status = "okay";
+};
+
+&qupv3_id_1 {
+	status = "okay";
+};
+
+&qupv3_id_2 {
+	status = "okay";
+};
+
+&slpi {
+	firmware-name = "qcom/sm8250/slpi.mbn";
+	status = "okay";
+};
+
+&tlmm {	bt_en_state: bt-default-state {
+		pins = "gpio21";
+		function = "gpio";
+		drive-strength = <16>;
+		output-low;
+		bias-pull-up;
+	};
+	wlan_en_state: wlan-default-state {
+		pins = "gpio20";
+		function = "gpio";
+		drive-strength = <16>;
+		output-low;
+		bias-pull-up;
+	};
+};
+
+&uart6 {
+	status = "okay";
+
+	bluetooth {
+		compatible = "qcom,qca6390-bt";
+
+		vddrfacmn-supply = <&vreg_pmu_rfa_cmn>;
+		vddaon-supply = <&vreg_pmu_aon_0p59>;
+		vddbtcmx-supply = <&vreg_pmu_btcmx_0p85>;
+		vddrfa0p8-supply = <&vreg_pmu_rfa_0p8>;
+		vddrfa1p2-supply = <&vreg_pmu_rfa_1p2>;
+		vddrfa1p7-supply = <&vreg_pmu_rfa_1p7>;
+	};
+};
+
+&usb_1 {
+	/*
+	 * 这里曾写 qcom,select-utmi-as-pipe-clk（早期只开 USB2 时的遗留）。
+	 * dwc3-qcom.c:678-683：该属性声明“没有 SSPHY，只跑 HS/FS/LS”，
+	 * 会让 wrapper 不用 SS PHY 的 pipe clock，SS 不可能训练。
+	 * 本机有 ssphy@88e8000，故删除。
+	 */
+	status = "okay";
+};
+
+&usb_1_dwc3 {
+	dr_mode = "otg";
+	/* 恢复上游的两路 phy（USB2 + USB3/DP combo），上游 sm8250.dtsi:4242 本来就有；
+	 * 之前从 elish 抄来的 "Remove USB3 phy" 对本机不成立（vendor 有 ssphy@88e8000 + 两颗 redriver）。
+	 * 参考板 qrb5165-rb5.dts:675/1424。 */
+	usb-role-switch;
+	role-switch-default-mode = "peripheral";
+};
+
+&usb_1_qmpphy {
+	status = "okay";
+	vdda-phy-supply = <&vreg_l18a_0p9>;
+	vdda-pll-supply = <&vreg_l9a_1p2>;
+	mode-switch;
+	orientation-switch;
+};
+
+&usb_1_qmpphy_out {
+	remote-endpoint = <&redriver_phy_con_ss>;
+};
+&usb_1_hsphy {
+	vdda-pll-supply = <&vreg_l5a_0p88>;
+	vdda18-supply = <&vreg_l12a_1p8>;
+	vdda33-supply = <&vreg_l2a_3p1>;
+	status = "okay";
+};
+
+&usb_1_dwc3_hs_out {
+	remote-endpoint = <&pm8150b_hs_in>;
+};
+
+&ufs_mem_hc {
+	vcc-supply = <&vreg_l17a_3p0>;
+	vcc-max-microamp = <800000>;
+	vccq-supply = <&vreg_l6a_1p2>;
+	vccq-max-microamp = <800000>;
+	vccq2-supply = <&vreg_s4a_1p8>;
+	vccq2-max-microamp = <800000>;
+	status = "okay";
+};
+
+&ufs_mem_phy {
+	vdda-phy-supply = <&vreg_l5a_0p88>;
+	vdda-pll-supply = <&vreg_l9a_1p2>;
+	status = "okay";
+};
+
+/*
+ * TB-9707F 是 SM8250-AC（骁龙 870），Prime 核最高 3.1872 GHz。
+ * 上游 sm8250.dtsi 的 cpu7_opp_table 是给骁龙 865 写的（最高 3091200000），
+ * 而 qcom-cpufreq-hw 只「调整」DT 里已存在的档位（dev_pm_opp_adjust_voltage），
+ * 不会新增 ⇒ 硬件 LUT 报的 3187200 因 DT 缺项被标 CPUFREQ_ENTRY_INVALID。
+ * 补上这一档，Prime 核最高从 2841600 提到 3187200。
+ * 3091200000 那档硬件 LUT 里没有，留着不生效，无害。
+ */
+&cpu7_opp_table {
+	cpu7_opp22: opp-3187200000 {
+		opp-hz = /bits/ 64 <3187200000>;
+		opp-peak-kBps = <8368000 51609600>;
+	};
+};
+
+&venus {
+	firmware-name = "qcom/sm8250/venus.mbn";   /* 抄自 elish 的路径已改；文件在 /lib/firmware/qcom/sm8250/venus.mbn */
+	status = "okay";
+};
+
+/* UFS: disabled for bring-up, it deadlocks in error recovery after devfreq -EBUSY
+ * (2026-10-29 13:50). Re-enable when we need a real rootfs.
+ */
+/* 2026-10-29 17:00 存储方案：重新启用 UFS（原为绕开 err_handler/devfreq 死锁而关） */
+
+/* keep simplefb alive: no DRM/kms takeover while debugging */
+
+/* 2026-11-02: 单变量实验 —— dispcc probe 会重写 PLL/分频寄存器
+ * (qcom_cc_really_probe -> qcom_cc_clk_pll_configure / clk_regs_configure)，
+ * 实测 0.748877s probe 成功，正好落在红帧(0.219s)与黑屏之间。
+ * 禁掉它，看红帧之后是否还黑。可逆：改回 okay。
+ */
+&dispcc { status = "okay"; };
+
+/*
+ * PM8150L LAB/IBB regulators (panel bias).
+ * Register bases verified on hardware: LAB @0xde00, IBB @0xdc00,
+ * PERPH_TYPE reads 0x24 (LAB) / 0x20 (IBB) on SPMI USID 5.
+ * Interrupt spec mirrors upstream pmi8998.dtsi, translated to USID 5.
+ */
+&pm8150l {
+	labibb {
+		compatible = "qcom,pmi8998-lab-ibb";
+		status = "okay";
+
+		ibb: ibb {
+			interrupts = <0x5 0xdc 0x2 IRQ_TYPE_EDGE_RISING>,
+				     <0x5 0xdc 0x0 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "sc-err", "ocp";
+		};
+
+		lab: lab {
+			interrupts = <0x5 0xde 0x1 IRQ_TYPE_EDGE_RISING>,
+				     <0x5 0xde 0x0 IRQ_TYPE_LEVEL_LOW>;
+			interrupt-names = "sc-err", "ocp";
+		};
+	};
+};
+
+/*
+ * RTC: the PMIC's own time registers are not writable from the AP.
+ *
+ * Two separate walls, both measured:
+ *
+ *   1. Without allow-set-time, pm8xxx_rtc_set_time() falls back to
+ *      pm8xxx_rtc_update_offset(), which returns -ENODEV when the PMIC has
+ *      no nvmem cell and UEFI is not in use -- both true here.
+ *   2. With allow-set-time, __pm8xxx_rtc_set_time() writes the RTC control
+ *      register at 0x6046, and the SPMI arbiter refuses:
+ *      "disallowed SPMI write to sid=0, addr=0x6046".  That peripheral is
+ *      owned by execution environment 1, not 0.
+ *
+ * So the offset is kept in the PMIC's SDAM instead, which *is* owned by
+ * environment 0.  pm8xxx_rtc_set_time() then stores the difference between
+ * the wall clock and the RTC's free-running counter there, and reads it back
+ * on the next boot.  The RTC counter itself is never written.
+ *
+ * pm8150_0 and rtc@6000 carry no labels, so both are reached by path.
+ */
+&pm8150_0 {
+	sdam@b100 {
+		compatible = "qcom,spmi-sdam";
+		reg = <0xb100 0x100>;
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges = <0 0xb100 0x100>;
+
+		rtc_offset: rtc-offset@a0 {
+			reg = <0xa0 0x4>;
+		};
+	};
+
+	rtc@6000 {
+		nvmem-cells = <&rtc_offset>;
+		nvmem-cell-names = "offset";
+	};
+};
+
+/*
+ * Touch: the NT36523 TDDI's touch half on QUPv3 SE14 (spi@880000).
+ *
+ * Vendor DT node spi@880000/novatek@0: "novatek,NVT-ts-spi", reg 0,
+ * 15 MHz (0xe4e1c0), novatek,irq-gpio tlmm 39, pen-support + wgp-stylus,
+ * swrst-n8-addr 0x3f0fe, spi-rd-fast-addr 0x3f310, panel = the NT36523
+ * panel. No reset gpio, no supply property, no interrupts property.
+ */
+&tlmm {
+	/*
+	 * Vendor DT, qupv3_se14_spi_active: gpio40=clk 41=mosi 42=miso 43=cs,
+	 * function "qup14", drive-strength 6, bias-disable.
+	 */
+	ts_spi14_default: ts-spi14-default-state {
+		pins = "gpio40", "gpio41", "gpio42", "gpio43";
+		function = "qup14";
+		drive-strength = <6>;
+		bias-disable;
+	};
+
+	/*
+	 * Vendor DT: novatek,irq-gpio = <&tlmm 39 0x2001>.
+	 * There is no touch reset line anywhere in the vendor DT.
+	 */
+	ts_irq_state: ts-irq-state {
+		pins = "gpio39";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+
+	/*
+	 * SD card slot pins.
+	 *
+	 * Vendor DT defines these in its own pinctrl node (symbols
+	 * sdc2_clk_on / sdc2_cmd_on / sdc2_data_on and their _off twins);
+	 * upstream sm8250.dtsi only ships the sleep state, so the active
+	 * state has to live in the board file. The three pin *groups* are
+	 * SDC pingroups in pinctrl-sm8250.c (sdc2_clk=181, sdc2_cmd=182,
+	 * sdc2_data=183, all in the 0xb7000 register block), and are
+	 * addressed by name, not by gpio number.
+	 *
+	 * Values are the vendor's: clk 16 mA / bias-disable, cmd and data
+	 * 16 mA / bias-pull-up.
+	 */
+	sdc2_default_state: sdc2-default-state {
+		clk-pins {
+			pins = "sdc2_clk";
+			bias-disable;
+			drive-strength = <16>;
+		};
+
+		cmd-pins {
+			pins = "sdc2_cmd";
+			bias-pull-up;
+			drive-strength = <16>;
+		};
+
+		data-pins {
+			pins = "sdc2_data";
+			bias-pull-up;
+			drive-strength = <16>;
+		};
+	};
+
+	/* vendor storage_cd: tlmm 77 as gpio, pull-up, 2 mA */
+	sdc2_card_det_n: sdc2-card-det-n-state {
+		pins = "gpio77";
+		function = "gpio";
+		bias-pull-up;
+		drive-strength = <2>;
+	};
+};
+
+&spi14 {
+	status = "okay";
+
+	pinctrl-names = "default";
+	pinctrl-0 = <&ts_spi14_default>, <&ts_irq_state>;
+
+	touchscreen@0 {
+		compatible = "novatek,NVT-ts-spi";
+		reg = <0>;
+
+		spi-max-frequency = <15000000>;
+
+		irq-gpios = <&tlmm 39 GPIO_ACTIVE_LOW>;
+
+		touchscreen-size-x = <1600>;
+		touchscreen-size-y = <2560>;
+
+		/* Our dumped vendor blob: /lib/firmware/novatek/nt36523.bin */
+		firmware-name = "novatek/nt36523.bin";
+
+		novatek,pen-support;
+		novatek,wgp-stylus;
+
+		novatek,swrst-n8-addr = <0x3f0fe>;
+		novatek,spi-rd-fast-addr = <0x3f310>;
+
+		/*
+		 * Panel follower is required, not optional.
+		 *
+		 * The touch controller lives inside the NT36523 display driver IC,
+		 * so it shares the panel's rails (vddio / vdd / lab / ibb).  When
+		 * the panel is unprepared those rails are switched off and the
+		 * touch MCU loses the firmware downloaded into its RAM.  The only
+		 * code that puts it back is nvt_ts_resume() ->
+		 * nvt_update_firmware(), and that path is entered through the
+		 * panel follower callbacks.  Without this property
+		 * drm_is_panel_follower() returns false, the callback is never
+		 * registered, and the controller stays uninitialised after the
+		 * first blank: fixed out-of-range coordinates, no real touches.
+		 *
+		 * The probe no longer blocks waiting for ts->panel_on, so adding
+		 * the property back does not reintroduce the -EPROBE_DEFER loop.
+		 */
+		panel = <&display_panel>;
+	};
+};
+
+/*
+ * Haptics: two Awinic AW869x on separate GENI I2C buses.
+ *
+ * Vendor DT (dtbo fragment@66 / fragment@67) puts the right motor on
+ * qupv3_se16_i2c (0x888000) at 0x5a and the left one on qupv3_se17_i2c
+ * (0x88c000) at 0x5b.  Both are marked disabled in the vendor DT and
+ * neither bus is enabled in ours yet, so nothing on them has been probed
+ * on hardware.  They are enabled here without child nodes first: the next
+ * step is an I2C scan to find out whether anything answers at 0x5a/0x5b.
+ *
+ * Pinctrl comes from sm8250.dtsi (gpio48/49 = qup16, gpio52/53 = qup17),
+ * which matches the vendor qupv3_se16/17_i2c_active states exactly.
+ */
+&i2c16 {
+	status = "okay";
+
+	/*
+	 * TOP motor (AW8697 #1, i2c-16 @0x5a) -- the one at the camera end.
+	 *
+	 * Naming: TB-9707F is a portrait tablet and its two motors sit on the
+	 * two SHORT edges, so "left/right" would be meaningless here.  The
+	 * stock dtbo calls this one `haptic_hv_r`, but that is a stock label,
+	 * not a physical side.  Measured 2026-11-13: firing 0x5a buzzes the
+	 * camera end, firing 0x5b buzzes the charging-port end.
+	 *
+	 * reset-gpio gpio61 is shared with the bottom chip; irq-gpio gpio26 is
+	 * unconnected in this design (the vendor driver polls, mainline
+	 * aw8697.c only warns when the IRQ is missing).
+	 *
+	 * All aw8697_vib_* values below are the stock TB-9707F parameters,
+	 * read out of the raw FDT of the stock dtbo.img entry 0 -- NOT from the
+	 * xaga reference board.  The two
+	 * boards differ on bst_vol (stock 0x16/0x15/0x16 vs xaga 0x0e) and
+	 * tset (stock 0x12 vs xaga 0x1a); the rest happens to match.
+	 */
+	haptic_top: haptic@5a {
+		compatible = "awinic,aw8697";
+		reg = <0x5a>;
+		status = "okay";
+
+		reset-gpios = <&tlmm 61 GPIO_ACTIVE_HIGH>;
+
+		/* stock: mode = <1> (RAM mode, not RTP) */
+		aw8697_vib_mode = <1>;
+		/* stock: f0_cali_percent = <7>, f0_pre = <0x6a4>, f0_coeff = <0x104> */
+		aw8697_vib_f0_cali_percen = <7>;
+		aw8697_vib_f0_pre = <0x6a4>;
+		aw8697_vib_f0_coeff = <0x104>;
+		/* stock: f0_trace_parameter = <0x09 0x03 0x01 0x1f> */
+		aw8697_vib_f0_trace_parameter = <0x09 0x03 0x01 0x1f>;
+		/* stock: bemf_config = <0x00 0x08 0x03 0xf8> */
+		aw8697_vib_bemf_config = <0x00 0x08 0x03 0xf8>;
+
+		/* stock: cont_drv_lev = 0x69, cont_drv_lvl_ov = 0x7d */
+		aw8697_vib_cont_drv_lev = <0x69>;
+		aw8697_vib_cont_drv_lvl_ov = <0x7d>;
+		aw8697_vib_cont_td = <0x9a>;
+		aw8697_vib_cont_zc_thr = <0xff1>;
+		aw8697_vib_cont_num_brk = <3>;
+
+		/* stock: tset = 0x12 (xaga uses 0x1a -- do not copy that here) */
+		aw8697_vib_tset = <0x12>;
+		aw8697_vib_r_spare = <0x68>;
+		/* stock: bstdbg = <0x30 0xeb 0xd4 0x00 0x00 0x00> */
+		aw8697_vib_bstdbg = <0x30 0xeb 0xd4 0x00 0x00 0x00>;
+
+		/*
+		 * stock: max_bst_vol = 0x1f for AW8697 (0x3f is the AW869xx
+		 * value, 0x7f the AW8692x one -- this board's chip answers
+		 * 0x97 at reg 0x00, so the 0x1f set applies).
+		 * stock bst_vol_default = 0x16, bst_vol_ram = 0x16,
+		 * bst_vol_rtp = 0x15.
+		 */
+		aw8697_vib_bst_vol_default = <0x16>;
+		aw8697_vib_bst_vol_ram = <0x16>;
+		aw8697_vib_bst_vol_rtp = <0x15>;
+
+		/* stock: trig_config, 3 groups of 5 */
+		aw8697_vib_trig_config = <0x01 0x00 0x01 0x01 0x01
+					  0x02 0x00 0x00 0x01 0x00
+					  0x00 0x01 0x00 0x02 0x00>;
+
+		/* stock: the RAM firmware carries effects 0..9 */
+		vib_effect_id_boundary = <0x0a>;
+		vib_effect_max = <0xc5>;
+	};
+};
+
+&i2c17 {
+	status = "okay";
+
+	/*
+	 * BOTTOM motor (AW8697 #2, i2c-17 @0x5b) -- the one at the charging
+	 * port end.  See the note above about why the labels are top/bottom
+	 * instead of the stock `haptic_hv_l` / `haptic_hv_r`.
+	 *
+	 * Shares reset with the top chip: both sit behind gpio61, so this
+	 * node carries the empty `share-reset;` marker and the driver leaves
+	 * the line alone here (it is already driven high by the pinctrl
+	 * default state).  Without the marker the second devm_gpiod_get()
+	 * would be refused and probe would defer forever.
+	 */
+	haptic_bottom: haptic@5b {
+		compatible = "awinic,aw8697";
+		reg = <0x5b>;
+		status = "okay";
+
+		reset-gpios = <&tlmm 61 GPIO_ACTIVE_HIGH>;
+		/* stock: empty `share_reset;` marker -- only one chip on
+		 * this line performs the hardware reset */
+		share-reset;
+
+		aw8697_vib_mode = <1>;
+		aw8697_vib_f0_cali_percen = <7>;
+		aw8697_vib_f0_pre = <0x6a4>;
+		aw8697_vib_f0_coeff = <0x104>;
+		aw8697_vib_f0_trace_parameter = <0x09 0x03 0x01 0x1f>;
+		aw8697_vib_bemf_config = <0x00 0x08 0x03 0xf8>;
+
+		aw8697_vib_cont_drv_lev = <0x69>;
+		aw8697_vib_cont_drv_lvl_ov = <0x7d>;
+		aw8697_vib_cont_td = <0x9a>;
+		aw8697_vib_cont_zc_thr = <0xff1>;
+		aw8697_vib_cont_num_brk = <3>;
+
+		aw8697_vib_tset = <0x12>;
+		aw8697_vib_r_spare = <0x68>;
+		aw8697_vib_bstdbg = <0x30 0xeb 0xd4 0x00 0x00 0x00>;
+
+		aw8697_vib_bst_vol_default = <0x16>;
+		aw8697_vib_bst_vol_ram = <0x16>;
+		aw8697_vib_bst_vol_rtp = <0x15>;
+
+		aw8697_vib_trig_config = <0x01 0x00 0x01 0x01 0x01
+					  0x02 0x00 0x00 0x01 0x00
+					  0x00 0x01 0x00 0x02 0x00>;
+
+		/* the firmware only carries one effect range; keep the ids
+		 * below the right chip's boundary so both stay RAM effects */
+		vib_effect_id_boundary = <0x0a>;
+		vib_effect_max = <0xc5>;
+	};
+};
+
+
+/*
+ * microSD slot on SDC2.
+ *
+ * Vendor DTBO fragment@87 declares the node as:
+ *   vdd-supply       -> pm8150a_l9  (labelled vreg_l9c_2p9 here)
+ *                       qcom,vdd-voltage-level    = <0x2d0370 0x2d2a80>
+ *                       qcom,vdd-current-level    = <0xc8 0xc3500>
+ *   vdd-io-supply    -> pm8150a_l6  (labelled vreg_l6c_2p9 here)
+ *                       qcom,vdd-io-voltage-level = <0x1b9680 0x2d2a80>
+ *                       qcom,vdd-io-current-level = <0xc8 0x55f0>
+ *   pinctrl-names    = "active", "sleep"     (four entries each: the three
+ *                       SDC pin groups plus the card-detect line)
+ *   cd-gpios         = <&tlmm 0x4d 0x1>     -> tlmm 77, GPIO_ACTIVE_LOW
+ *   status           = "ok"
+ *
+ * The qcom,*-voltage-level / -current-level pairs are vendor clock-scaling
+ * hints read by the downstream sdhci-msm; mainline derives the same numbers
+ * from mmc->ios, so they are dropped. Everything else is kept 1:1.
+ *
+ * sdhci-msm calls pinctrl_pm_select_default_state() / _sleep_state(), so the
+ * state names must be exactly "default" and "sleep"; the vendor's "active"
+ * would be ignored.
+ */
+&sdhc_2 {
+	status = "okay";
+
+	pinctrl-names = "default", "sleep";
+	pinctrl-0 = <&sdc2_default_state>, <&sdc2_card_det_n>;
+	pinctrl-1 = <&sdc2_sleep_state>, <&sdc2_card_det_n>;
+
+	vmmc-supply = <&vreg_l9c_2p9>;
+	vqmmc-supply = <&vreg_l6c_2p9>;
+
+	cd-gpios = <&tlmm 77 GPIO_ACTIVE_LOW>;
+	bus-width = <4>;
+	no-sdio;
+	no-mmc;
+};
+
+/*
+ * Audio: WCD9385 on SoundWire RX/TX macros, plus the VA macro's DMIC path.
+ *
+ * The RX/TX SoundWire controllers and their macros are all "disabled" in
+ * sm8250.dtsi; each has to be turned on by the board.
+ *
+ * DAI links mirror sm8250-mtp.dts. WSA is deliberately absent: the vendor
+ * DTBO defines wsa-macro and four wsa881x nodes but leaves the macro
+ * "disabled" (fragment@49, line 6751) and sets qcom,wsa-max-devs = <0>.
+ * This board's speakers are two CS35L45 amplifiers on i2c@a94000, driven over
+ * PRIMARY_MI2S. They are a required part of the audio subsystem, not an
+ * optional extra -- this device is a tablet and headphones alone do not cover
+ * playback. The speaker DAI link is the next step; it is missing here only
+ * because the CS35L45 driver is not compiled into this image yet.
+ */
+&rxmacro {
+	status = "okay";
+};
+
+&txmacro {
+	status = "okay";
+};
+
+&vamacro {
+	status = "okay";
+};
+
+&swr1 {
+	status = "okay";
+
+	/*
+	 * SoC 默认数组是下游值（port1 = 0x01 → 2 bits/sample），
+	 * 与 16-bit PCM 不符，会让 DP1 只传 2 位导致严重失真。
+	 * 按 PCM 位宽覆盖：value = bits - 1。
+	 */
+	qcom,ports-word-length = /bits/ 8 <0x0f 0x0f 0x0f 0xff 0xff>;
+
+	wcd_rx: wcd9385-rx@0,4 {
+		compatible = "sdw20217010d00";
+		reg = <0 4>;
+		qcom,rx-port-mapping = <1 2 3 4 5>;
+	};
+};
+
+&swr2 {
+	status = "okay";
+
+	wcd_tx: wcd9385-tx@0,3 {
+		compatible = "sdw20217010d00";
+		reg = <0 3>;
+		qcom,tx-port-mapping = <2 3 4 5>;
+	};
+};
+
+&tlmm {
+	wcd938x_reset_default: wcd938x-reset-default-state {
+		pins = "gpio32";
+		function = "gpio";
+		drive-strength = <16>;
+		output-high;
+	};
+
+	wcd938x_reset_sleep: wcd938x-reset-sleep-state {
+		pins = "gpio32";
+		function = "gpio";
+		drive-strength = <16>;
+		bias-disable;
+		output-low;
+	};
+};
+
+&sound {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pri_mi2s_active>;
+	compatible = "qcom,sm8250-sndcard";
+	model = "Lenovo Legion Y700 - TB-9707F";
+
+	audio-routing =
+		"IN1_HPHL", "HPHL_OUT",
+		"IN2_HPHR", "HPHR_OUT",
+		"AMIC1", "MIC BIAS1",
+		"AMIC2", "MIC BIAS2",
+		"AMIC3", "MIC BIAS3",
+		"AMIC4", "MIC BIAS3",
+		"AMIC5", "MIC BIAS4",
+		"TX SWR_ADC0", "ADC1_OUTPUT",
+		"TX SWR_ADC1", "ADC2_OUTPUT",
+		"TX SWR_ADC2", "ADC3_OUTPUT",
+		"TX SWR_ADC3", "ADC4_OUTPUT",
+		"TX SWR_DMIC0", "DMIC1_OUTPUT",
+		"TX SWR_DMIC1", "DMIC2_OUTPUT",
+		"TX SWR_DMIC2", "DMIC3_OUTPUT",
+		"TX SWR_DMIC3", "DMIC4_OUTPUT",
+		"TX SWR_DMIC4", "DMIC5_OUTPUT",
+		"TX SWR_DMIC5", "DMIC6_OUTPUT",
+		"TX SWR_DMIC6", "DMIC7_OUTPUT",
+		"TX SWR_DMIC7", "DMIC8_OUTPUT",
+		"Headphone Jack", "HPHL",
+		"Headphone Jack", "HPHR";
+
+	mm1-dai-link {
+		link-name = "MultiMedia1";
+		cpu {
+			sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA1>;
+		};
+	};
+
+	mm2-dai-link {
+		link-name = "MultiMedia2";
+		cpu {
+			sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA2>;
+		};
+	};
+
+	mm3-dai-link {
+		link-name = "MultiMedia3";
+		cpu {
+			sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA3>;
+		};
+	};
+
+	wcd-playback-dai-link {
+		link-name = "WCD Playback";
+		no-pcm;
+		cpu {
+			sound-dai = <&q6afedai RX_CODEC_DMA_RX_0>;
+		};
+
+		codec {
+			sound-dai = <&wcd938x 0>, <&swr1 0>, <&rxmacro 0>;
+		};
+
+		platform {
+			sound-dai = <&q6routing>;
+		};
+	};
+
+	wcd-capture-dai-link {
+		link-name = "WCD Capture";
+		no-pcm;
+		cpu {
+			sound-dai = <&q6afedai TX_CODEC_DMA_TX_3>;
+		};
+
+		codec {
+			sound-dai = <&wcd938x 1>, <&swr2 0>, <&txmacro 0>;
+		};
+
+		platform {
+			sound-dai = <&q6routing>;
+		};
+	};
+
+	va-capture-dai-link {
+		link-name = "VA Capture";
+		no-pcm;
+		cpu {
+			sound-dai = <&q6afedai VA_CODEC_DMA_TX_0>;
+		};
+
+		codec {
+			sound-dai = <&vamacro 0>;
+		};
+
+		platform {
+			sound-dai = <&q6routing>;
+		};
+	};
+	cs35l45-playback-dai-link {
+		link-name = "CS35L45 Playback";
+		no-pcm;
+		cpu {
+			sound-dai = <&q6afedai PRIMARY_MI2S_RX>;
+		};
+
+		codec {
+			sound-dai = <&cs35l45_1 0>, <&cs35l45_2 0>;
+		};
+
+		platform {
+			sound-dai = <&q6routing>;
+		};
+	};
+};
+
+/*
+ * The q6asm-dai driver sizes its DAI array with
+ * of_get_child_count(dev->of_node) and gives up with "No dais found in DT"
+ * when the node has none (q6asm-dai.c:1260). sm8250.dtsi declares the dais
+ * container with no children, so every board has to fill them in.
+ *
+ * qrb5165-rb5.dts:969 carries exactly these three. sm8250-mtp.dts only
+ * references &q6asmdai in its DAI links and never declares the children,
+ * so its own audio cannot register either -- which is why this table had to
+ * come from rb5 and not from the MTP board next to it.
+ */
+&q6asmdai {
+	/*
+	 * Keep the iommus property sm8250.dtsi gives this node.
+	 *
+	 * It was dropped here for a while, and that was a mistake: without it
+	 * q6asm-dai.c:1336 sets sid = -1 and hands the DSP the raw DMA
+	 * address, which is not the configuration any other board runs, so
+	 * nothing measured on this board stayed comparable to upstream.
+	 *
+	 * q6asm-dai.c:462-467 still builds the address as
+	 *
+	 *     phys = dma_buffer.addr | (pdata->sid << 32)
+	 *
+	 * so the sid lands in the upper word. Whether the ADSP honours or
+	 * ignores that word is what this board is here to find out; it is not
+	 * something the device tree gets to paper over.
+	 */
+
+	dai@0 {
+		reg = <MSM_FRONTEND_DAI_MULTIMEDIA1>;
+	};
+
+	dai@1 {
+		reg = <MSM_FRONTEND_DAI_MULTIMEDIA2>;
+	};
+
+	dai@2 {
+		reg = <MSM_FRONTEND_DAI_MULTIMEDIA3>;
+	};
+};
+
+&tlmm {
+	cs35l45_reset_default: cs35l45-reset-default-state {
+		pins = "gpio131";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+		output-high;
+	};
+
+	cs35l45_irq_default: cs35l45-irq-default-state {
+		pins = "gpio68";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+		input-enable;
+	};
+
+};
+
+/*
+ * Two CS35L45 speaker amplifiers on qupv3_se4_i2c (i2c@990000).
+ * Audio path is PRIMARY_MI2S RX (vendor DTBO fragment@73); DAI link not yet added.
+ * vdd-a = S4A is confirmed by the DTBO __fixups__ table (label S4A on VA-supply).
+ * vdd-batt = vph_pwr is a placeholder: the vendor DT declares only VA-supply,
+ * so the real VDD_BATT rail is still unverified.
+ */
+&i2c4 {
+	status = "okay";
+	clock-frequency = <400000>;
+
+	cs35l45_1: speaker@30 {
+		compatible = "cirrus,cs35l45";
+		reg = <0x30>;
+		sound-name-prefix = "SPK1";
+		#sound-dai-cells = <1>;
+		reset-gpios = <&tlmm 131 GPIO_ACTIVE_HIGH>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <68 IRQ_TYPE_EDGE_BOTH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cs35l45_reset_default &cs35l45_irq_default>;
+		vdd-a-supply = <&vreg_s4a_1p8>;
+		vdd-batt-supply = <&vph_pwr>;
+		cirrus,asp-sdout-hiz-ctrl = <3>;
+		cirrus,firmware-uid = "spk1";
+	};
+
+	cs35l45_2: speaker@31 {
+		compatible = "cirrus,cs35l45";
+		reg = <0x31>;
+		sound-name-prefix = "SPK2";
+		#sound-dai-cells = <1>;
+		reset-gpios = <&tlmm 131 GPIO_ACTIVE_HIGH>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <68 IRQ_TYPE_EDGE_BOTH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cs35l45_reset_default &cs35l45_irq_default>;
+		vdd-a-supply = <&vreg_s4a_1p8>;
+		vdd-batt-supply = <&vph_pwr>;
+		cirrus,asp-sdout-hiz-ctrl = <3>;
+		cirrus,firmware-uid = "spk2";
+	};
+
+	/*
+	 * USB3 SuperSpeed retimer/redriver (onnn nb7vpq904m, vendor calls it
+	 * "onnn,redriver" at the same address). 0x19 answers on this bus already,
+	 * so the 1.8 V rail is up and vcc-supply can stay unset (driver uses
+	 * devm_regulator_get_optional). Port map copied from qrb5165-rb5.dts:625-672:
+	 * port0 -> connector SS pins, port1 -> SoC combo phy, port2 -> SBU.
+	 */
+	typec-mux@19 {
+		compatible = "onnn,nb7vpq904m";
+		reg = <0x19>;
+
+		retimer-switch;
+		orientation-switch;
+
+		/*
+		 * 均衡/增益取 vendor DTBO 标定值（dtbo_lenovo.dts:9065-9068 的
+		 * eq / flat-gain / output-comp / loss-match）。vendor 的第二组
+		 * flat-gain（0x030300）会把 A/D 置 0，实测反向会退到 480M，故不用。
+		 * 驱动默认值（eq 4/4/4/4、flat-gain 3/1/1/3、loss-match 1/3/3/1）
+		 * 在本机经扩展均时信号余量不足：反向只能训练到 480M。见提交说明。
+		 * 通道顺序 A B C D；字段宽度 eq 3bit、flat-gain/loss-match/output-comp 2bit。
+		 */
+		onnn,eq = /bits/ 8 <4 6 6 4>;
+		onnn,flat-gain = /bits/ 8 <2 3 3 2>;
+		onnn,loss-match = /bits/ 8 <3 3 3 3>;
+		onnn,output-comp = /bits/ 8 <3 3 3 3>;
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+
+				redriver_usb_con_ss: endpoint {
+					remote-endpoint = <&pm8150b_typec_mux_in>;
+				};
+			};
+
+			port@1 {
+				reg = <1>;
+
+				redriver_phy_con_ss: endpoint {
+					remote-endpoint = <&usb_1_qmpphy_out>;
+					data-lanes = <0 1 2 3>;
+				};
+			};
+
+			port@2 {
+				reg = <2>;
+
+				redriver_usb_con_sbu: endpoint {
+					remote-endpoint = <&pm8150b_typec_sbu_out>;
+				};
+			};
+		};
+	};
+};
+
+/*
+ * PRIMARY_MI2S RX feeds both CS35L45 speaker amplifiers.
+ * Vendor DTBO fragment@73 sets qcom,tdm-audio-intf = <0>, i.e. plain I2S.
+ * q6afe_i2s_port_prepare() rejects sd_line_mask == 0 with -EINVAL,
+ * so the child node must assign one data line.
+ */
+&q6afedai {
+	dai@16 {
+		reg = <PRIMARY_MI2S_RX>;
+		/* vendor fragment@70: qcom,msm-mi2s-rx-lines = <2>, i.e. data line 1 */
+		qcom,sd-lines = <1>;
+	};
+};
+
+/*
+ * Touch: the NT36523 TDDI's touch half on QUPv3 SE14 (spi@880000).
+ *
+ * Vendor DT node spi@880000/novatek@0: "novatek,NVT-ts-spi", reg 0,
+ * 15 MHz (0xe4e1c0), novatek,irq-gpio tlmm 39, pen-support + wgp-stylus,
+ * swrst-n8-addr 0x3f0fe, spi-rd-fast-addr 0x3f310, panel = the NT36523
+ * panel. No reset gpio, no supply property, no interrupts property.
+ */
+&tlmm {
+	/*
+	 * Vendor DT, qupv3_se14_spi_active: gpio40=clk 41=mosi 42=miso 43=cs,
+	 * function "qup14", drive-strength 6, bias-disable.
+	 */
+	ts_spi14_default: ts-spi14-default-state {
+		pins = "gpio40", "gpio41", "gpio42", "gpio43";
+		function = "qup14";
+		drive-strength = <6>;
+		bias-disable;
+	};
+
+	/*
+	 * Vendor DT: novatek,irq-gpio = <&tlmm 39 0x2001>.
+	 * There is no touch reset line anywhere in the vendor DT.
+	 */
+	ts_irq_state: ts-irq-state {
+		pins = "gpio39";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+
+	/*
+	 * SD card slot pins.
+	 *
+	 * Vendor DT defines these in its own pinctrl node (symbols
+	 * sdc2_clk_on / sdc2_cmd_on / sdc2_data_on and their _off twins);
+	 * upstream sm8250.dtsi only ships the sleep state, so the active
+	 * state has to live in the board file. The three pin *groups* are
+	 * SDC pingroups in pinctrl-sm8250.c (sdc2_clk=181, sdc2_cmd=182,
+	 * sdc2_data=183, all in the 0xb7000 register block), and are
+	 * addressed by name, not by gpio number.
+	 *
+	 * Values are the vendor's: clk 16 mA / bias-disable, cmd and data
+	 * 16 mA / bias-pull-up.
+	 */
+	sdc2_default_state: sdc2-default-state {
+		clk-pins {
+			pins = "sdc2_clk";
+			bias-disable;
+			drive-strength = <16>;
+		};
+
+		cmd-pins {
+			pins = "sdc2_cmd";
+			bias-pull-up;
+			drive-strength = <16>;
+		};
+
+		data-pins {
+			pins = "sdc2_data";
+			bias-pull-up;
+			drive-strength = <16>;
+		};
+	};
+
+	/* vendor storage_cd: tlmm 77 as gpio, pull-up, 2 mA */
+	sdc2_card_det_n: sdc2-card-det-n-state {
+		pins = "gpio77";
+		function = "gpio";
+		bias-pull-up;
+		drive-strength = <2>;
+	};
+};
+
+&spi14 {
+	status = "okay";
+
+	pinctrl-names = "default";
+	pinctrl-0 = <&ts_spi14_default>, <&ts_irq_state>;
+
+	touchscreen@0 {
+		compatible = "novatek,NVT-ts-spi";
+		reg = <0>;
+
+		spi-max-frequency = <15000000>;
+
+		irq-gpios = <&tlmm 39 GPIO_ACTIVE_LOW>;
+
+		touchscreen-size-x = <1600>;
+		touchscreen-size-y = <2560>;
+
+		/* Our dumped vendor blob: /lib/firmware/novatek/nt36523.bin */
+		firmware-name = "novatek/nt36523.bin";
+
+		novatek,pen-support;
+		novatek,wgp-stylus;
+
+		novatek,swrst-n8-addr = <0x3f0fe>;
+		novatek,spi-rd-fast-addr = <0x3f310>;
+
+		/*
+		 * Panel follower is required, not optional.
+		 *
+		 * The touch controller lives inside the NT36523 display driver IC,
+		 * so it shares the panel's rails (vddio / vdd / lab / ibb).  When
+		 * the panel is unprepared those rails are switched off and the
+		 * touch MCU loses the firmware downloaded into its RAM.  The only
+		 * code that puts it back is nvt_ts_resume() ->
+		 * nvt_update_firmware(), and that path is entered through the
+		 * panel follower callbacks.  Without this property
+		 * drm_is_panel_follower() returns false, the callback is never
+		 * registered, and the controller stays uninitialised after the
+		 * first blank: fixed out-of-range coordinates, no real touches.
+		 *
+		 * The probe no longer blocks waiting for ts->panel_on, so adding
+		 * the property back does not reintroduce the -EPROBE_DEFER loop.
+		 */
+		panel = <&display_panel>;
+	};
+};
+
+/*
+ * Haptics: two Awinic AW869x on separate GENI I2C buses.
+ *
+ * Vendor DT (dtbo fragment@66 / fragment@67) puts the right motor on
+ * qupv3_se16_i2c (0x888000) at 0x5a and the left one on qupv3_se17_i2c
+ * (0x88c000) at 0x5b.  Both are marked disabled in the vendor DT and
+ * neither bus is enabled in ours yet, so nothing on them has been probed
+ * on hardware.  They are enabled here without child nodes first: the next
+ * step is an I2C scan to find out whether anything answers at 0x5a/0x5b.
+ *
+ * Pinctrl comes from sm8250.dtsi (gpio48/49 = qup16, gpio52/53 = qup17),
+ * which matches the vendor qupv3_se16/17_i2c_active states exactly.
+ */
+&i2c16 {
+	status = "okay";
+
+	/*
+	 * TOP motor (AW8697 #1, i2c-16 @0x5a) -- the one at the camera end.
+	 *
+	 * Naming: TB-9707F is a portrait tablet and its two motors sit on the
+	 * two SHORT edges, so "left/right" would be meaningless here.  The
+	 * stock dtbo calls this one `haptic_hv_r`, but that is a stock label,
+	 * not a physical side.  Measured 2026-11-13: firing 0x5a buzzes the
+	 * camera end, firing 0x5b buzzes the charging-port end.
+	 *
+	 * reset-gpio gpio61 is shared with the bottom chip; irq-gpio gpio26 is
+	 * unconnected in this design (the vendor driver polls, mainline
+	 * aw8697.c only warns when the IRQ is missing).
+	 *
+	 * All aw8697_vib_* values below are the stock TB-9707F parameters,
+	 * read out of the raw FDT of the stock dtbo.img entry 0 -- NOT from the
+	 * xaga reference board.  The two
+	 * boards differ on bst_vol (stock 0x16/0x15/0x16 vs xaga 0x0e) and
+	 * tset (stock 0x12 vs xaga 0x1a); the rest happens to match.
+	 */
+	haptic_top: haptic@5a {
+		compatible = "awinic,aw8697";
+		reg = <0x5a>;
+		status = "okay";
+
+		reset-gpios = <&tlmm 61 GPIO_ACTIVE_HIGH>;
+
+		/* stock: mode = <1> (RAM mode, not RTP) */
+		aw8697_vib_mode = <1>;
+		/* stock: f0_cali_percent = <7>, f0_pre = <0x6a4>, f0_coeff = <0x104> */
+		aw8697_vib_f0_cali_percen = <7>;
+		aw8697_vib_f0_pre = <0x6a4>;
+		aw8697_vib_f0_coeff = <0x104>;
+		/* stock: f0_trace_parameter = <0x09 0x03 0x01 0x1f> */
+		aw8697_vib_f0_trace_parameter = <0x09 0x03 0x01 0x1f>;
+		/* stock: bemf_config = <0x00 0x08 0x03 0xf8> */
+		aw8697_vib_bemf_config = <0x00 0x08 0x03 0xf8>;
+
+		/* stock: cont_drv_lev = 0x69, cont_drv_lvl_ov = 0x7d */
+		aw8697_vib_cont_drv_lev = <0x69>;
+		aw8697_vib_cont_drv_lvl_ov = <0x7d>;
+		aw8697_vib_cont_td = <0x9a>;
+		aw8697_vib_cont_zc_thr = <0xff1>;
+		aw8697_vib_cont_num_brk = <3>;
+
+		/* stock: tset = 0x12 (xaga uses 0x1a -- do not copy that here) */
+		aw8697_vib_tset = <0x12>;
+		aw8697_vib_r_spare = <0x68>;
+		/* stock: bstdbg = <0x30 0xeb 0xd4 0x00 0x00 0x00> */
+		aw8697_vib_bstdbg = <0x30 0xeb 0xd4 0x00 0x00 0x00>;
+
+		/*
+		 * stock: max_bst_vol = 0x1f for AW8697 (0x3f is the AW869xx
+		 * value, 0x7f the AW8692x one -- this board's chip answers
+		 * 0x97 at reg 0x00, so the 0x1f set applies).
+		 * stock bst_vol_default = 0x16, bst_vol_ram = 0x16,
+		 * bst_vol_rtp = 0x15.
+		 */
+		aw8697_vib_bst_vol_default = <0x16>;
+		aw8697_vib_bst_vol_ram = <0x16>;
+		aw8697_vib_bst_vol_rtp = <0x15>;
+
+		/* stock: trig_config, 3 groups of 5 */
+		aw8697_vib_trig_config = <0x01 0x00 0x01 0x01 0x01
+					  0x02 0x00 0x00 0x01 0x00
+					  0x00 0x01 0x00 0x02 0x00>;
+
+		/* stock: the RAM firmware carries effects 0..9 */
+		vib_effect_id_boundary = <0x0a>;
+		vib_effect_max = <0xc5>;
+	};
+};
+
+&i2c17 {
+	status = "okay";
+
+	/*
+	 * BOTTOM motor (AW8697 #2, i2c-17 @0x5b) -- the one at the charging
+	 * port end.  See the note above about why the labels are top/bottom
+	 * instead of the stock `haptic_hv_l` / `haptic_hv_r`.
+	 *
+	 * Shares reset with the top chip: both sit behind gpio61, so this
+	 * node carries the empty `share-reset;` marker and the driver leaves
+	 * the line alone here (it is already driven high by the pinctrl
+	 * default state).  Without the marker the second devm_gpiod_get()
+	 * would be refused and probe would defer forever.
+	 */
+	haptic_bottom: haptic@5b {
+		compatible = "awinic,aw8697";
+		reg = <0x5b>;
+		status = "okay";
+
+		reset-gpios = <&tlmm 61 GPIO_ACTIVE_HIGH>;
+		/* stock: empty `share_reset;` marker -- only one chip on
+		 * this line performs the hardware reset */
+		share-reset;
+
+		aw8697_vib_mode = <1>;
+		aw8697_vib_f0_cali_percen = <7>;
+		aw8697_vib_f0_pre = <0x6a4>;
+		aw8697_vib_f0_coeff = <0x104>;
+		aw8697_vib_f0_trace_parameter = <0x09 0x03 0x01 0x1f>;
+		aw8697_vib_bemf_config = <0x00 0x08 0x03 0xf8>;
+
+		aw8697_vib_cont_drv_lev = <0x69>;
+		aw8697_vib_cont_drv_lvl_ov = <0x7d>;
+		aw8697_vib_cont_td = <0x9a>;
+		aw8697_vib_cont_zc_thr = <0xff1>;
+		aw8697_vib_cont_num_brk = <3>;
+
+		aw8697_vib_tset = <0x12>;
+		aw8697_vib_r_spare = <0x68>;
+		aw8697_vib_bstdbg = <0x30 0xeb 0xd4 0x00 0x00 0x00>;
+
+		aw8697_vib_bst_vol_default = <0x16>;
+		aw8697_vib_bst_vol_ram = <0x16>;
+		aw8697_vib_bst_vol_rtp = <0x15>;
+
+		aw8697_vib_trig_config = <0x01 0x00 0x01 0x01 0x01
+					  0x02 0x00 0x00 0x01 0x00
+					  0x00 0x01 0x00 0x02 0x00>;
+
+		/* the firmware only carries one effect range; keep the ids
+		 * below the right chip's boundary so both stay RAM effects */
+		vib_effect_id_boundary = <0x0a>;
+		vib_effect_max = <0xc5>;
+	};
+};
+
+
+/*
+ * microSD slot on SDC2.
+ *
+ * Vendor DTBO fragment@87 declares the node as:
+ *   vdd-supply       -> pm8150a_l9  (labelled vreg_l9c_2p9 here)
+ *                       qcom,vdd-voltage-level    = <0x2d0370 0x2d2a80>
+ *                       qcom,vdd-current-level    = <0xc8 0xc3500>
+ *   vdd-io-supply    -> pm8150a_l6  (labelled vreg_l6c_2p9 here)
+ *                       qcom,vdd-io-voltage-level = <0x1b9680 0x2d2a80>
+ *                       qcom,vdd-io-current-level = <0xc8 0x55f0>
+ *   pinctrl-names    = "active", "sleep"     (four entries each: the three
+ *                       SDC pin groups plus the card-detect line)
+ *   cd-gpios         = <&tlmm 0x4d 0x1>     -> tlmm 77, GPIO_ACTIVE_LOW
+ *   status           = "ok"
+ *
+ * The qcom,*-voltage-level / -current-level pairs are vendor clock-scaling
+ * hints read by the downstream sdhci-msm; mainline derives the same numbers
+ * from mmc->ios, so they are dropped. Everything else is kept 1:1.
+ *
+ * sdhci-msm calls pinctrl_pm_select_default_state() / _sleep_state(), so the
+ * state names must be exactly "default" and "sleep"; the vendor's "active"
+ * would be ignored.
+ */
+&sdhc_2 {
+	status = "okay";
+
+	pinctrl-names = "default", "sleep";
+	pinctrl-0 = <&sdc2_default_state>, <&sdc2_card_det_n>;
+	pinctrl-1 = <&sdc2_sleep_state>, <&sdc2_card_det_n>;
+
+	vmmc-supply = <&vreg_l9c_2p9>;
+	vqmmc-supply = <&vreg_l6c_2p9>;
+
+	cd-gpios = <&tlmm 77 GPIO_ACTIVE_LOW>;
+	bus-width = <4>;
+	no-sdio;
+	no-mmc;
+};
+
+
+/*
+ * DisplayPort over USB-C (DP Alt Mode, 2-lane HBR2 + USB 3.0 Pin Assignment D).
+ */
+&mdss_dp {
+	/*
+	 * Bring-up: keep the DP controller disabled.  MDSS is a component master
+	 * and waits for the DP component; with the old config it stays in
+	 * EPROBE_DEFER (aux_bridge has no drm_bridge / typec@1500 defers) so the
+	 * DRM card never registers and the panel stays dark.  DP over USB-C can
+	 * be brought back once the typec chain is debugged.
+	 */
+	status = "disabled";
+};
+
+&mdss_dp_out {
+	data-lanes = <0 1>;
+	remote-endpoint = <&usb_1_qmpphy_dp_in>;
+};
+
+&usb_1_qmpphy_dp_in {
+	remote-endpoint = <&mdss_dp_out>;
+};
+
+/*
+ * Board thermistor channels and user-space thermal zones (from vendor DTBO).
+ * PM8150:  0x4c=XO_THERM, 0x52=GPIO1, 0x4d=AMUX_THM1, 0x4e=AMUX_THM2
+ * PM8150B: 0x4d=AMUX_THM1, 0x4e=AMUX_THM2, 0x4f=AMUX_THM3
+ * PM8150L: 0x4d=AMUX_THM1 (camera-therm), 0x4e=AMUX_THM2 (skin-msm), 0x4f=AMUX_THM3 (mmw-pa2)
+ */
+&pm8150_adc {
+	channel@4c { reg = <ADC5_XO_THERM_100K_PU>; qcom,pre-scaling = <1 1>; qcom,ratiometric; };
+	channel@52 { reg = <ADC5_GPIO1_100K_PU>; qcom,pre-scaling = <1 1>; qcom,ratiometric; };
+	channel@4d { reg = <ADC5_AMUX_THM1_100K_PU>; qcom,pre-scaling = <1 1>; qcom,ratiometric; };
+	channel@4e { reg = <ADC5_AMUX_THM2_100K_PU>; qcom,pre-scaling = <1 1>; qcom,ratiometric; };
+};
+
+&pm8150b_adc {
+	channel@4d { reg = <ADC5_AMUX_THM1_100K_PU>; qcom,pre-scaling = <1 1>; qcom,ratiometric; };
+	channel@4e { reg = <ADC5_AMUX_THM2_100K_PU>; qcom,pre-scaling = <1 1>; qcom,ratiometric; };
+	channel@4f { reg = <ADC5_AMUX_THM3_100K_PU>; qcom,pre-scaling = <1 1>; qcom,ratiometric; };
+};
+
+&pm8150_adc_tm {
+	status = "okay";
+
+	xo-therm@0 {
+		reg = <0>;
+		io-channels = <&pm8150_adc ADC5_XO_THERM_100K_PU>;
+		qcom,ratiometric;
+		qcom,hw-settle-time-us = <200>;
+	};
+
+	board-therm@1 {
+		reg = <1>;
+		io-channels = <&pm8150_adc ADC5_GPIO1_100K_PU>;
+		qcom,ratiometric;
+		qcom,hw-settle-time-us = <200>;
+	};
+
+	skin-therm@2 {
+		reg = <2>;
+		io-channels = <&pm8150_adc ADC5_AMUX_THM1_100K_PU>;
+		qcom,ratiometric;
+		qcom,hw-settle-time-us = <200>;
+	};
+
+	mmw-pa1-therm@3 {
+		reg = <3>;
+		io-channels = <&pm8150_adc ADC5_AMUX_THM2_100K_PU>;
+		qcom,ratiometric;
+		qcom,hw-settle-time-us = <200>;
+	};
+};
+
+&pm8150l_adc {
+	channel@4d { reg = <ADC5_AMUX_THM1_100K_PU>; qcom,pre-scaling = <1 1>; qcom,ratiometric; };
+	channel@4e { reg = <ADC5_AMUX_THM2_100K_PU>; qcom,pre-scaling = <1 1>; qcom,ratiometric; };
+	channel@4f { reg = <ADC5_AMUX_THM3_100K_PU>; qcom,pre-scaling = <1 1>; qcom,ratiometric; };
+};
+
+&pm8150l_adc_tm {
+	status = "okay";
+
+	camera-therm@0 {
+		reg = <0>;
+		io-channels = <&pm8150l_adc ADC5_AMUX_THM1_100K_PU>;
+		qcom,ratiometric;
+		qcom,hw-settle-time-us = <200>;
+	};
+
+	mmw-pa2-therm@1 {
+		reg = <1>;
+		io-channels = <&pm8150l_adc ADC5_AMUX_THM3_100K_PU>;
+		qcom,ratiometric;
+		qcom,hw-settle-time-us = <200>;
+	};
+
+	skin-msm-therm@2 {
+		reg = <2>;
+		io-channels = <&pm8150l_adc ADC5_AMUX_THM2_100K_PU>;
+		qcom,ratiometric;
+		qcom,hw-settle-time-us = <200>;
+	};
+};
+
+&{/thermal-zones} {
+	xo-therm-usr {
+		polling-delay-passive = <0>;
+		polling-delay = <0>;
+		thermal-governor = "user_space";
+		thermal-sensors = <&pm8150_adc_tm 0>;
+		wake-capable-sensor;
+
+		trips {
+			active-config0 {
+				temperature = <125000>;
+				hysteresis = <1000>;
+				type = "passive";
+			};
+		};
+	};
+
+	board-therm-usr {
+		polling-delay-passive = <0>;
+		polling-delay = <0>;
+		thermal-governor = "user_space";
+		thermal-sensors = <&pm8150_adc_tm 1>;
+		wake-capable-sensor;
+
+		trips {
+			active-config0 {
+				temperature = <125000>;
+				hysteresis = <1000>;
+				type = "passive";
+			};
+		};
+	};
+
+	skin-therm-usr {
+		polling-delay-passive = <0>;
+		polling-delay = <0>;
+		thermal-governor = "user_space";
+		thermal-sensors = <&pm8150_adc_tm 2>;
+		wake-capable-sensor;
+
+		trips {
+			active-config0 {
+				temperature = <125000>;
+				hysteresis = <1000>;
+				type = "passive";
+			};
+		};
+	};
+
+	mmw-pa1-usr {
+		polling-delay-passive = <0>;
+		polling-delay = <0>;
+		thermal-governor = "user_space";
+		thermal-sensors = <&pm8150_adc_tm 3>;
+		wake-capable-sensor;
+
+		trips {
+			active-config0 {
+				temperature = <125000>;
+				hysteresis = <1000>;
+				type = "passive";
+			};
+		};
+	};
+
+	camera-therm-usr {
+		polling-delay-passive = <0>;
+		polling-delay = <0>;
+		thermal-governor = "user_space";
+		thermal-sensors = <&pm8150l_adc_tm 0>;
+		wake-capable-sensor;
+
+		trips {
+			active-config0 {
+				temperature = <125000>;
+				hysteresis = <1000>;
+				type = "passive";
+			};
+		};
+	};
+
+	skin-msm-therm-usr {
+		polling-delay-passive = <0>;
+		polling-delay = <0>;
+		thermal-governor = "user_space";
+		thermal-sensors = <&pm8150l_adc_tm 2>;
+		wake-capable-sensor;
+
+		trips {
+			active-config0 {
+				temperature = <125000>;
+				hysteresis = <1000>;
+				type = "passive";
+			};
+		};
+	};
+
+	mmw-pa2-usr {
+		polling-delay-passive = <0>;
+		polling-delay = <0>;
+		thermal-governor = "user_space";
+		thermal-sensors = <&pm8150l_adc_tm 1>;
+		wake-capable-sensor;
+
+		trips {
+			active-config0 {
+				temperature = <125000>;
+				hysteresis = <1000>;
+				type = "passive";
+			};
+		};
+	};
+};

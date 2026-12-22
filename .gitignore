@@ -1,0 +1,11 @@
+# Local-only build artefacts, downloads and logs (never publish firmware here)
+/artifacts/
+/downloads/
+/work/
+*.log
+*.img
+*.gz
+*.xz
+*.7z
+*.zip
+*.ext4

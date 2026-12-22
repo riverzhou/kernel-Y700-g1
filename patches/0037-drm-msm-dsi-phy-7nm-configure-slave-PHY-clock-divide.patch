@@ -1,0 +1,76 @@
+From 82dbd09a4910f3e27969adccd2e24f85fd21eb03 Mon Sep 17 00:00:00 2001
+From: Jiekai He <i@seaslug.moe>
+Date: Thu, 10 Dec 2026 22:21:42 +0800
+Subject: [PATCH 1/2] drm/msm/dsi/phy: 7nm: configure slave PHY clock dividers
+ before PLL start
+
+In bonded dual-DSI mode, msm_dsi_phy_enable() resets both PHYs and then
+explicitly skips msm_dsi_phy_pll_restore_state() for MSM_DSI_PHY_SLAVE.
+In dsi_pll_7nm_vco_prepare(), the driver enables PLL bias, digital reset,
+global clock, and RBUF_CTRL on the slave PHY, but never reprograms the
+slave PHY's CMN_CLK_CFG0 divider or CMN_CLK_CFG1 DSICLK_SEL fields.
+
+As a result, after PHY reset on a 7nm bonded C-PHY link (SM8250 / Lenovo
+TB-9707F), the slave PHY remains at its reset defaults for these fields
+(CMN_CLK_CFG0 = 0xf1, DSICLK_SEL = 0) while the master PHY runs with
+CMN_CLK_CFG0 = 0x11 and DSICLK_SEL = 3.
+
+Match the hardware programming sequence in dsi_pll_7nm_vco_prepare()
+before asserting CMN_PLL_CNTRL: mirror the master PHY's pix_clk_div
+(DIV_CTRL_7_4) with bit_clk_div = 1 (DIV_CTRL_3_0) to the slave PHY's
+CMN_CLK_CFG0, and mirror the master PHY's DSICLK_SEL to the slave PHY's
+CMN_CLK_CFG1. Mirroring the master's current DSICLK_SEL rather than
+hardcoding a value keeps the sequence valid for both D-PHY and C-PHY
+configurations.
+
+After this change, both cold boot and suspend/resume converge cleanly to:
+  dsi0_phy: CMN_CLK_CFG0 = 0x11, CMN_CLK_CFG1 = 0x33
+  dsi1_phy: CMN_CLK_CFG0 = 0x11, CMN_CLK_CFG1 = 0x37
+
+Fixes: 1ef7c99d145c ("drm/msm/dsi: add support for 7nm DSI PHY/PLL")
+Signed-off-by: Jiekai He <i@seaslug.moe>
+---
+ drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c | 20 +++++++++++++++++---
+ 1 file changed, 17 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
+index 9f4383222..1183a227f 100644
+--- a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
++++ b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
+@@ -533,6 +533,20 @@ static int dsi_pll_7nm_vco_prepare(struct clk_hw *hw)
+ 	if (pll_7nm->slave)
+ 		dsi_pll_enable_pll_bias(pll_7nm->slave);
+ 
++	if (pll_7nm->slave) {
++		u32 cfg0 = readl(pll_7nm->phy->base + REG_DSI_7nm_PHY_CMN_CLK_CFG0);
++		u32 cfg1 = readl(pll_7nm->phy->base + REG_DSI_7nm_PHY_CMN_CLK_CFG1);
++
++		/* Mirror pix_clk_div (DIV_CTRL_7_4) and force slave bit_clk_div = 1 */
++		dsi_pll_cmn_clk_cfg0_write(pll_7nm->slave,
++					   (cfg0 & DSI_7nm_PHY_CMN_CLK_CFG0_DIV_CTRL_7_4__MASK) |
++					   DSI_7nm_PHY_CMN_CLK_CFG0_DIV_CTRL_3_0(1));
++		dsi_pll_cmn_clk_cfg1_update(pll_7nm->slave,
++					    DSI_7nm_PHY_CMN_CLK_CFG1_DSICLK_SEL__MASK,
++					    cfg1);
++		wmb(); /* ensure slave clock divider/mux config lands before PLL start */
++	}
++
+ 	/* Start PLL */
+ 	writel(BIT(0), pll_7nm->phy->base + REG_DSI_7nm_PHY_CMN_PLL_CNTRL);
+ 
+@@ -758,9 +772,9 @@ static int dsi_7nm_set_usecase(struct msm_dsi_phy *phy)
+ 
+ /*
+  * The post dividers and mux clocks are created using the standard divider and
+- * mux API. Unlike the 14nm PHY, the slave PLL doesn't need its dividers/mux
+- * state to follow the master PLL's divider/mux state. Therefore, we don't
+- * require special clock ops that also configure the slave PLL registers
++ * mux API. In bonded mode, dsi_pll_7nm_vco_prepare() mirrors the master PHY's
++ * pixel divider and DSICLK_SEL (with bit_clk_div = 1) to the slave PHY before
++ * starting the PLL, so special slave-aware clock ops are not required here.
+  */
+ static int pll_7nm_register(struct dsi_pll_7nm *pll_7nm, struct clk_hw **provided_clocks)
+ {
+-- 
+2.43.0
+

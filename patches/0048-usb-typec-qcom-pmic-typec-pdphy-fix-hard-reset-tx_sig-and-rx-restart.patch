@@ -1,0 +1,132 @@
+From 71e613f973d19085c302e55c5aca9c4d9e9540b5 Mon Sep 17 00:00:00 2001
+From: Jiekai He <i@seaslug.moe>
+Date: Mon, 14 Dec 2026 06:05:05 +0800
+Subject: [PATCH] usb: typec: qcom-pmic-typec: fix Hard Reset frame type,
+ SIG_TX completion, and RX restart
+
+Fix three defects in qcom_pmic_typec_pdphy:
+1. Transmit TCPC_TX_HARD_RESET with frame type 0 (not 1, which is Cable
+   Reset), matching Qualcomm qpnp-pdphy hardware.
+2. Report TCPC_TX_SUCCESS to tcpm_pd_transmit_complete() on
+   PMIC_PDPHY_SIG_TX_IRQ instead of only logging "isr: tx_sig" and
+   letting TCPM hit a 100 ms TX timeout.
+3. Reset the PD PHY cleanly when set_pd_rx() transitions off -> on
+   (disabling IRQs and flushing reset_work before reset) so RX recovers
+   after Hard Reset / Error Recovery.
+
+Verified on TB-9707F (SM8250).
+
+Signed-off-by: Jiekai He <i@seaslug.moe>
+---
+ .../typec/tcpm/qcom/qcom_pmic_typec_pdphy.c   | 56 ++++++++++++++++---
+ 1 file changed, 49 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_pdphy.c b/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_pdphy.c
+index 926fa017e..818768882 100644
+--- a/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_pdphy.c
++++ b/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_pdphy.c
+@@ -101,6 +101,7 @@ struct pmic_typec_pdphy {
+ 	struct work_struct		receive_work;
+ 	struct regulator		*vdd_pdphy;
+ 	spinlock_t			lock;		/* Register atomicity */
++	bool				rx_on;
+ };
+ 
+ static void qcom_pmic_typec_pdphy_reset_on(struct pmic_typec_pdphy *pmic_typec_pdphy)
+@@ -199,8 +200,9 @@ qcom_pmic_typec_pdphy_pd_transmit_signal(struct pmic_typec_pdphy *pmic_typec_pdp
+ 	else
+ 		val |= TX_CONTROL_RETRY_COUNT(3);
+ 
+-	if (type == TCPC_TX_CABLE_RESET || type == TCPC_TX_HARD_RESET)
+-		val |= TX_CONTROL_FRAME_TYPE(1);
++	/* Hard Reset is frame type 0 */
++	if (type == TCPC_TX_CABLE_RESET)
++		val |= TX_CONTROL_FRAME_TYPE_CABLE_RESET;
+ 
+ 	ret = regmap_write(pmic_typec_pdphy->regmap,
+ 			   pmic_typec_pdphy->base + USB_PDPHY_TX_CONTROL_REG, val);
+@@ -375,11 +377,11 @@ static irqreturn_t qcom_pmic_typec_pdphy_isr(int irq, void *dev_id)
+ {
+ 	struct pmic_typec_pdphy_irq_data *irq_data = dev_id;
+ 	struct pmic_typec_pdphy *pmic_typec_pdphy = irq_data->pmic_typec_pdphy;
+-	struct device *dev = pmic_typec_pdphy->dev;
+ 
+ 	switch (irq_data->virq) {
+ 	case PMIC_PDPHY_SIG_TX_IRQ:
+-		dev_err(dev, "isr: tx_sig\n");
++		tcpm_pd_transmit_complete(pmic_typec_pdphy->tcpm_port,
++					  TCPC_TX_SUCCESS);
+ 		break;
+ 	case PMIC_PDPHY_SIG_RX_IRQ:
+ 		schedule_work(&pmic_typec_pdphy->reset_work);
+@@ -404,10 +406,12 @@ static irqreturn_t qcom_pmic_typec_pdphy_isr(int irq, void *dev_id)
+ 	return IRQ_HANDLED;
+ }
+ 
+-static int qcom_pmic_typec_pdphy_set_pd_rx(struct tcpc_dev *tcpc, bool on)
++static int pmic_typec_pdphy_reset(struct pmic_typec_pdphy *pmic_typec_pdphy);
++
++static int
++qcom_pmic_typec_pdphy_write_rx_ack(struct pmic_typec_pdphy *pmic_typec_pdphy,
++				   bool on)
+ {
+-	struct pmic_typec *tcpm = tcpc_to_tcpm(tcpc);
+-	struct pmic_typec_pdphy *pmic_typec_pdphy = tcpm->pmic_typec_pdphy;
+ 	unsigned long flags;
+ 	int ret;
+ 
+@@ -418,6 +422,43 @@ static int qcom_pmic_typec_pdphy_set_pd_rx(struct tcpc_dev *tcpc, bool on)
+ 
+ 	spin_unlock_irqrestore(&pmic_typec_pdphy->lock, flags);
+ 
++	return ret;
++}
++
++static int
++qcom_pmic_typec_pdphy_restart(struct pmic_typec_pdphy *pmic_typec_pdphy)
++{
++	int i, ret;
++
++	for (i = 0; i < pmic_typec_pdphy->nr_irqs; i++)
++		disable_irq(pmic_typec_pdphy->irq_data[i].irq);
++
++	flush_work(&pmic_typec_pdphy->reset_work);
++
++	ret = pmic_typec_pdphy_reset(pmic_typec_pdphy);
++	if (!ret)
++		ret = qcom_pmic_typec_pdphy_write_rx_ack(pmic_typec_pdphy, true);
++
++	for (i = 0; i < pmic_typec_pdphy->nr_irqs; i++)
++		enable_irq(pmic_typec_pdphy->irq_data[i].irq);
++
++	return ret;
++}
++
++static int qcom_pmic_typec_pdphy_set_pd_rx(struct tcpc_dev *tcpc, bool on)
++{
++	struct pmic_typec *tcpm = tcpc_to_tcpm(tcpc);
++	struct pmic_typec_pdphy *pmic_typec_pdphy = tcpm->pmic_typec_pdphy;
++	int ret;
++
++	if (on && !pmic_typec_pdphy->rx_on)
++		ret = qcom_pmic_typec_pdphy_restart(pmic_typec_pdphy);
++	else
++		ret = qcom_pmic_typec_pdphy_write_rx_ack(pmic_typec_pdphy, on);
++
++	if (!ret)
++		pmic_typec_pdphy->rx_on = on;
++
+ 	dev_dbg(pmic_typec_pdphy->dev, "set_pd_rx: %s\n", str_on_off(on));
+ 
+ 	return ret;
+@@ -546,6 +587,7 @@ static void qcom_pmic_typec_pdphy_stop(struct pmic_typec *tcpm)
+ 	cancel_work_sync(&pmic_typec_pdphy->reset_work);
+ 
+ 	qcom_pmic_typec_pdphy_reset_on(pmic_typec_pdphy);
++	pmic_typec_pdphy->rx_on = false;
+ 
+ 	regulator_disable(pmic_typec_pdphy->vdd_pdphy);
+ }
+-- 
+2.43.0
+

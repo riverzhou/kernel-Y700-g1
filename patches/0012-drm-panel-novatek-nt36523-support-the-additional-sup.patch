@@ -1,0 +1,151 @@
+From 19ae4d94a8db3cc6f20c3899e957a97f7f656c19 Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Sat, 7 Nov 2026 05:29:32 +0800
+Subject: [PATCH 12/18] drm/panel: novatek-nt36523: support the additional
+ supply rails
+
+Panels in this family are not all powered from vddio alone. The vendor
+dsi_panel_pwr_supply entries for the NT36523 describe four rails - vddio,
+vdd, lab and ibb - enabled in that order, with a 20 ms settle after vddio
+and after ibb. Enabling them in the wrong order, or leaving lab and ibb
+unpowered, makes the panel stop answering DCS and the init sequence times
+out with -110.
+
+Add the three optional rails, enable them in the documented order, and tear
+them down in reverse on disable and on a failed prepare. Existing DTs that
+only describe vddio keep working: the new rails are optional.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+---
+ drivers/gpu/drm/panel/panel-novatek-nt36523.c | 83 ++++++++++++++++++-
+ 1 file changed, 81 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36523.c b/drivers/gpu/drm/panel/panel-novatek-nt36523.c
+index 23a2ae0..4a168dd 100644
+--- a/drivers/gpu/drm/panel/panel-novatek-nt36523.c
++++ b/drivers/gpu/drm/panel/panel-novatek-nt36523.c
+@@ -33,6 +33,9 @@ struct panel_info {
+ 	struct gpio_desc *reset_gpio;
+ 	struct backlight_device *backlight;
+ 	struct regulator *vddio;
++	struct regulator *vdd;
++	struct regulator *lab;
++	struct regulator *ibb;
+ };
+ 
+ struct panel_desc {
+@@ -1006,22 +1009,66 @@ static int nt36523_prepare(struct drm_panel *panel)
+ 	struct panel_info *pinfo = to_panel_info(panel);
+ 	int ret;
+ 
++	/*
++	 * Power-up order and delays copied from the vendor dsi_panel_pwr_supply:
++	 * vddio (+20 ms), vdd, lab, ibb (+20 ms). The panel does not answer
++	 * DCS if the order is wrong; the symptom is the init sequence timing
++	 * out with -110.
++	 */
+ 	ret = regulator_enable(pinfo->vddio);
+ 	if (ret) {
+ 		dev_err(panel->dev, "failed to enable vddio regulator: %d\n", ret);
+ 		return ret;
+ 	}
++	msleep(20);
++
++	if (pinfo->vdd) {
++		ret = regulator_enable(pinfo->vdd);
++		if (ret) {
++			dev_err(panel->dev, "failed to enable vdd regulator: %d\n", ret);
++			goto err_vddio;
++		}
++	}
++
++	if (pinfo->lab) {
++		ret = regulator_enable(pinfo->lab);
++		if (ret) {
++			dev_err(panel->dev, "failed to enable lab regulator: %d\n", ret);
++			goto err_vdd;
++		}
++	}
++
++	if (pinfo->ibb) {
++		ret = regulator_enable(pinfo->ibb);
++		if (ret) {
++			dev_err(panel->dev, "failed to enable ibb regulator: %d\n", ret);
++			goto err_lab;
++		}
++		msleep(20);
++	}
+ 
+ 	nt36523_reset(pinfo);
+ 
+ 	ret = pinfo->desc->init_sequence(pinfo);
+ 	if (ret < 0) {
+-		regulator_disable(pinfo->vddio);
+ 		dev_err(panel->dev, "failed to initialize panel: %d\n", ret);
+-		return ret;
++		goto err_ibb;
+ 	}
+ 
+ 	return 0;
++
++err_ibb:
++	if (pinfo->ibb)
++		regulator_disable(pinfo->ibb);
++err_lab:
++	if (pinfo->lab)
++		regulator_disable(pinfo->lab);
++err_vdd:
++	if (pinfo->vdd)
++		regulator_disable(pinfo->vdd);
++err_vddio:
++	regulator_disable(pinfo->vddio);
++	return ret;
+ }
+ 
+ static int nt36523_disable(struct drm_panel *panel)
+@@ -1051,6 +1098,14 @@ static int nt36523_unprepare(struct drm_panel *panel)
+ 	struct panel_info *pinfo = to_panel_info(panel);
+ 
+ 	gpiod_set_value_cansleep(pinfo->reset_gpio, 1);
++
++	/* Tear down in reverse order */
++	if (pinfo->ibb)
++		regulator_disable(pinfo->ibb);
++	if (pinfo->lab)
++		regulator_disable(pinfo->lab);
++	if (pinfo->vdd)
++		regulator_disable(pinfo->vdd);
+ 	regulator_disable(pinfo->vddio);
+ 
+ 	return 0;
+@@ -1182,6 +1237,30 @@ static int nt36523_probe(struct mipi_dsi_device *dsi)
+ 	if (IS_ERR(pinfo->vddio))
+ 		return dev_err_probe(dev, PTR_ERR(pinfo->vddio), "failed to get vddio regulator\n");
+ 
++	/*
++	 * vdd / lab / ibb are entries 1..3 of the vendor dsi_panel_pwr_supply.
++	 * They are optional so that a DT which only describes vddio still
++	 * probes instead of failing outright.
++	 */
++	pinfo->vdd = devm_regulator_get_optional(dev, "vdd");
++	if (IS_ERR(pinfo->vdd)) {
++		if (PTR_ERR(pinfo->vdd) != -ENODEV)
++			return dev_err_probe(dev, PTR_ERR(pinfo->vdd), "failed to get vdd regulator\n");
++		pinfo->vdd = NULL;
++	}
++	pinfo->lab = devm_regulator_get_optional(dev, "lab");
++	if (IS_ERR(pinfo->lab)) {
++		if (PTR_ERR(pinfo->lab) != -ENODEV)
++			return dev_err_probe(dev, PTR_ERR(pinfo->lab), "failed to get lab regulator\n");
++		pinfo->lab = NULL;
++	}
++	pinfo->ibb = devm_regulator_get_optional(dev, "ibb");
++	if (IS_ERR(pinfo->ibb)) {
++		if (PTR_ERR(pinfo->ibb) != -ENODEV)
++			return dev_err_probe(dev, PTR_ERR(pinfo->ibb), "failed to get ibb regulator\n");
++		pinfo->ibb = NULL;
++	}
++
+ 	pinfo->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
+ 	if (IS_ERR(pinfo->reset_gpio))
+ 		return dev_err_probe(dev, PTR_ERR(pinfo->reset_gpio), "failed to get reset gpio\n");
