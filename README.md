@@ -1,5 +1,28 @@
 # Lenovo Legion Y700 Gen1 (TB-9707F) — Linux 7.3.10-y700 / Ubuntu 26.04.1 ARM64 移植
 
+[![Kernel](https://img.shields.io/badge/kernel-7.3.10--y700%20%2339-blue)](https://github.com/riverzhou/kernel-Y700-g1/releases/tag/y700-7.3.10-r1)
+[![Ubuntu](https://img.shields.io/badge/Ubuntu-26.04.1%20ARM64-E95420)](https://ubuntu.com)
+[![License: GPL-2.0](https://img.shields.io/badge/license-GPL--2.0-blue)](LICENSE)
+
+**English summary** — A mainline Linux port for the **Lenovo Legion Y700 Gen1 (TB-9707F,
+Snapdragon 870 / SM8250-AC)** tablet: Linux **7.3.10-y700** (46 ShioUmiusi patches + 6
+cleaned-up Y700 patches, ABL-DTB boot), minimal initramfs, and Ubuntu 26.04.1 ARM64 with
+GNOME/Wayland.
+
+**Working:** 8.8" 1600×2560 120 Hz display + touch (NT36523), WiFi/BT (QCA6390),
+speakers/mics (WCD9385 + 2× CS35L45), USB-C DP 4K60 (4-lane HBR2), USB3 5 Gbps, USB-C PD
+charging up to 27 W (9 V/3 A, 12 V/2.25 A; stock 30 W profile, JEITA, BC1.2,
+termination/auto-recharge), s2idle suspend, power key/screen toggle, Chinese IME,
+GNOME/Vulkan (Turnip), Google Chrome (official ARM64 deb).
+**Not yet:** 45 W PPS charging (needs 2× SMB1396 charge pump), camera, video decode,
+sensors, Bluetooth A2DP.
+
+**Keywords:** Lenovo Legion Y700 · TB-9707F · Snapdragon 870 · SM8250 · Qualcomm ·
+mainline Linux · Ubuntu ARM64 · device tree · kernel patches · postmarketOS-style port ·
+charging · UCLAMP · ThinLTO
+
+> 以下为中文详细文档（本仓库主要语言）。
+
 > **最高原则：硬件安全。** 任何电压、电流、时钟、GPIO 电平、时序、PDO 参数必须逐项以
 > **本机**原厂 DTBO / 官方固件 / 实测证据核对；不得从其它机型（包括同为 SM8250 的 K40S）
 > 猜测或试错。没有核对清楚的电源/充电参数，宁可不启用驱动，保留 bootloader 设定。
