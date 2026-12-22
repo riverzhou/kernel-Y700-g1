@@ -19,7 +19,7 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 | 镜像 | `artifacts/boot/boot-y700-7.3.10-y700.img`（26,124,288 B，SHA-256 `7c7a32ce5ece91bc5e2f49ed51ff46de656986033d83fe960b253a5451db2ac6`） |
 | 配置 | `kernel/config/y700-abl-lean.config`（ThinLTO、UCLAMP_TASK(_GROUP)、INIT_STACK_NONE、SQUASHFS XZ 等） |
 | cmdline | `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1` |
-| 性能 | Geekbench 6：单核 **1337** / 多核 **3658**（#36 时）；#39 复测见 docs/status.md |
+| 性能 | Geekbench 6：单核 **1333** / 多核 **3620**（#39，ThinLTO 后复测；#36 为 1337/3658，差异在噪声内） |
 
 ## 当前状态（2026-12-23，发布 y700-7.3.10-r1）
 
@@ -46,7 +46,7 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 | 网络管理 | ✅ NetworkManager 同时管理 WiFi 与有线；`/etc/NetworkManager/conf.d/10-globally-managed-devices.conf` 将 ethernet 加入 managed，`y700-ethernet` 静态 profile 固定 192.168.3.109/24，networkd 的 `20-ethernet.network` 已 disable。GNOME 设置里能看到并连接有线；重启后自动恢复 |
 | USB3 / USB-C DP | ✅ USB 根 hub 10000M（USB 3.1 Gen2 控制器），外接 USB3.1 Hub 与 AX88179A 网卡均 5000M / version 3.20（SuperSpeed，未退 480M）。✅ **外接显示器 4K60 已实机确认**：4-lane HBR2（rate 540000、num_lanes=4），DP active 3840×2160@60、pixel clock 533.28MHz、bpp 30；`modetest` 列出 3840×2160@60.00，GNOME 会话正常。2-lane 配置曾验证 4K30；4K60 使用 4 条高速 lane（Pin Assignment C/E），因此**同一端口不能同时跑 USB3**（USB3 5Gbps 是在不接 DP 时单独验证的）。无 USB hub 的 4-lane 冷启动也已恢复：GNOME 正常、Page flip failed=0（修正 NetworkManager 管理后） |
 | 充电 / 电池保护 | ✅ **最终版**（#39 / 7.3.10-y700）：PM8150B 驱动默认只读，cmdline `qcom_pm8150b_charger.init_hw=1 stock_policy=1` 启用 stock 策略；PD sink 5V/3A+9V/3A+12V/2.25A，实测 9V/3A、12V/2.25A（27W）、PC USB-C 3A 档、SDP 500mA；JEITA 1.92/5.8/1.92 A（30 W profile）、FV 4.48 V（>45 °C 4.20 V）、step 6.4 A、ICL 3.0 A；BC1.2 三档 ICL（0.5/1.5/3 A）+ HC ICL 模式；ADC ITERM −1200/−1700 mA、auto-recharge、EXFG 维护步进；100% → TERMINATE → Full。45 W（PPS + 2×SMB1396 泵）未移植。详见 docs/charging.md |
-| CPU 调度 / 性能 | ✅ `CONFIG_UCLAMP_TASK=y` + `UCLAMP_TASK_GROUP=y`；EAS（`sched_energy_aware=1`）+ schedutil + EM（三簇 253/777/1024）。8 核 `yes` 满载 10 s 三簇满频（1.8048/2.4192/3.1872 GHz），之后 90 °C thermal trip 降到 2.3424/2.8416 GHz；单线程会迁到 prime 3.1872 GHz。**Geekbench 6：单 1337 / 多 3658**（#36 时） |
+| CPU 调度 / 性能 | ✅ `CONFIG_UCLAMP_TASK=y` + `UCLAMP_TASK_GROUP=y`；EAS（`sched_energy_aware=1`）+ schedutil + EM（三簇 253/777/1024）。8 核 `yes` 满载 10 s 三簇满频（1.8048/2.4192/3.1872 GHz），之后 90 °C thermal trip 降到 2.3424/2.8416 GHz；单线程会迁到 prime 3.1872 GHz。**Geekbench 6：单 1333 / 多 3620**（#39 复测；#36 为 1337/3658，噪声内） |
 | 构建优化 | ✅ `CONFIG_LTO_CLANG_THIN=y`（ThinLTO）、`INIT_STACK_NONE=y`、SQUASHFS XZ/LZ4/LZO/ZSTD + 多线程；`CONFIG_LOCALVERSION="-y700"` → `7.3.10-y700` |
 | 桌面软件 | ✅ Google Chrome **159.0.8154.112**（官方 arm64 .deb，非 snap）；snapd 已彻底移除（nosnap pin；保留 gnome-shell 依赖的 gir1.2-snapd-2 / libsnapd-glib-2-1 两个 GLib 库） |
 
