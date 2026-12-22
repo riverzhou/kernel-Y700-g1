@@ -9,6 +9,7 @@ DTB (built with -@) directly.
 Usage:
   pack_boot.py <stock_boot.img> <Image.gz> <initramfs.cpio.gz> <mainline.dtb> <out.img>
 """
+import os
 import struct
 import sys
 
@@ -16,6 +17,11 @@ PAGE_DEFAULT = 4096
 DTB_SIZE_OFF = 1648
 CMDLINE = (b"console=tty0 loglevel=4 panic=-1 "
            b"irqchip.gicv3_nolpi=1")
+# Optional extra kernel parameters (e.g. built-in module params for the
+# charging policy).  Kept out of the default so earlier images are unchanged.
+_extra = os.environ.get("Y700_CMDLINE_EXTRA", "").strip()
+if _extra:
+    CMDLINE += b" " + _extra.encode()
 
 
 def pages(n, page):

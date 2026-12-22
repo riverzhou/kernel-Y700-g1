@@ -678,3 +678,84 @@
   一条（启动早期 UCM 路由尚未生效时）。没有 CS35L45 mailbox/watchdog；
   不能称“干净无警告”。这些剩余项多数为
   驱动/固件提示，显示、音频、WiFi、BT 输入均正常。
+
+### 2026-12-22 20:20：插入原厂充电器后设备突然重启（调查中）
+
+- 用户报告：在已正常启动的 GNOME 中插入原厂充电器，设备突然重启；充电器仍插着。
+- 20:21 只读检查：`192.168.3.109` ping 不通（192.168.3.170 回复 destination host
+  unreachable）；`192.168.3.0/24` 的 22 端口扫描到 `.2/.110/.113/.123/.198/.251-.254`，
+  用本机 root key 逐一尝试均 `AuthenticationException`。设备当前不在 LAN/WiFi 上
+  （没接 USB hub 时本来就没有有线；可能停在 Orange 警告屏，也可能在重启循环）。
+- 当前 boot_a 仍是 `subsystems12`（#23，19:42:01）；config 中
+  `CONFIG_CHARGER_QCOM_PM8150B` / `CONFIG_CHARGER_QCOM_SMB2` 未设置（只有 TCPM 与只读
+  bq27xxx 在跑）。DTS `sink-pdos` 为 5V/3A + 9V/2A + 12V/1.5A；stock DTBO 的
+  `qcom,default-sink-caps` 是 5V/3A + 9V/3A + 12V/2.25A，`qcom,usb-icl-ua=3 A`，
+  `qcom,thermal-mitigation` 3.0/3.0/2.5/2.0/1.5/1.0/0.5 A，battery profile FV 4.48 V /
+  FCC 10 A（依赖 2× SMB1396 charge pump）/ JEITA 9.2 A。
+- 待设备恢复后只读取证：`journalctl -b -1`、`/sys/fs/pstore`、
+  `/sys/class/power_supply/*`、dmesg 里 typec/PD/charger 相关行、上一次 boot 的
+  battery capacity/voltage（确认是否只是电池耗尽）。
+- 安全处置：请用户先拔掉充电器；若屏幕是 Orange 警告屏，再短按电源键启动；随后接回
+  USB hub 或确认 WiFi，以便 SSH 取证。在原因未明前不重复插拔充电器试验。
+
+- 20:28 用户补充原厂充电器资料（来自其查询截图，未独立核实）：一代 Y700 标称 45 W，
+  随盒 50 W 1A1C 双口充电器（USB-A+USB-C），PD 3.0 + QC 4.0，支持旁路充电。
+  已新建 [docs/charging.md](charging.md)：整理本机 board-id 0x2010008 的 stock DTBO
+  （`01.dts`，.418 的 dtbo 与 .361 内容逐项哈希相同）里 smb5 / battery profile /
+  default-sink-caps / SMB1396 的全部充电数值、现有驱动审计与分阶段安全计划。
+  关键点：stock `qcom,usb-icl-ua`=3 A、`default-sink-caps`=5V/3A+9V/3A+12V/2.25A、
+  FV 4.48 V、FCC 10 A（依赖 2× SMB1396；30W profile 为 5.8 A）、step 6.4 A@4.25–4.48 V、
+  JEITA 1.92 A/9.2 A/1.92 A。现有 `qcom_pm8150b_charger.c` 的“只读”gating 不完整
+  （usb-plugin IRQ 仍会写 ICL；FV 公式仍是错误的 PMI8998 尺度），启用前必须先修。
+
+### 2026-12-22 20:31–20:33：阶段 1 安全镜像已构建（**未刷入**）
+
+- 设备仍不可达（20:31 ping 不通；未收到用户已完成拔充电器/短按电源键的确认）。
+  在等待期间只做本地/离线准备，**没有刷任何分区**。
+- WSL 源码树先提交 #23 工作树（`b685dc68e`），然后做阶段 1 修改
+  （`patches/0051-...patch`，`kernel/dts` 已同步）：
+  - DTS `sink-pdos` 暂时改成 **5 V only**（去掉 9V/2A、12V/1.5A 两个 PDO）。
+  - `qcom_pm8150b_charger.c` 真正只读化：`usb-plugin` IRQ 不再调度会写 ICL 的
+    `status_change_work`；`wdog-bark` 不再写 `BARK_BITE_WDOG_PET`；`CURRENT_MAX`
+    在只读模式不可写（set_property 返回 -EINVAL）。
+  - SMB5 充电状态枚举修正为 vendor 顺序（INHIBIT=0、TRICKLE=1、PRE=2、FULLON=3、
+    TAPER=4、TERMINATE=5、PAUSE=6、DISABLE=7），PAUSE→NOT_CHARGING。
+  - config：`CONFIG_CHARGER_QCOM_PM8150B=y`（init_hw=0 / set_float_voltage=0 默认），
+    `CONFIG_CHARGER_QCOM_SMB2` 仍未设置。
+- 构建成功：内核 **7.3.10 #24 SMP PREEMPT Tue Dec 22 20:32:13 CST 2026**；
+  `artifacts/boot/boot-y700-7.3.10-subsystems13.img`（25,800,704 B，
+  SHA-256 `36f68b04c765d8c5c839062b862fd79670fd3dda1cdb3919fea45ff6ff900e79`），
+  `Image-7.3.10-stage1.gz` SHA-256 `f59ab499728bc432bb78e006edf4286d1526b7c94f95a0530dcfa2f99bf89f32`。
+  **尚未刷入 boot_a**（当前设备仍是 subsystems12 / #23）。
+- 计划：设备恢复后先只读取证（journalctl -b -1 等），确认重启原因后再决定是否刷
+  阶段 1；阶段 2（SMB5 写路径 + 9V/12V + USBIN_ADAPTER_ALLOW + stock FV/FCC/JEITA）
+  见 [docs/charging.md](charging.md)。
+
+### 2026-12-22 20:36–20:41：阶段 2（stock 策略）代码与镜像已准备（**未刷入**）
+
+- 设备仍不可达（20:39 ping 不通；用户尚未回复操作结果）。以下全部是离线工作，**未刷任何分区**。
+- WSL 提交 `2df41f674`（patch `0052`）在 `qcom_pm8150b_charger.c` 加入 **stock 策略**
+  （`stock_policy=1` 时启动 2 s 周期 work；默认 0 = 只读）：
+  - 所有数值来自本机 DTBO `01.dts`（见 docs/charging.md）：
+    JEITA FCC **1.92 A / 5.8 A / 1.92 A**（用 stock `jeita-fcc-ranges-30w` 30 W profile；
+    45 W 的 9.2 A 依赖 2× SMB1396 泵，未移植前不写）、JEITA FV **4.48 V / 4.20 V**、
+    step charging **≥4.25 V → FCC ≤ 6.4 A**、`qcom,usb-icl-ua` **3.0 A**；
+    ICL = min(3 A, tcpm-source-psy CURRENT_MAX)。
+  - 按 tcpm-source-psy 的 VOLTAGE_NOW 写 `USBIN_ADAPTER_ALLOW_CFG`（0x360）：
+    ≥11.5 V → 0x04（12 V）；≥8.5 V → 0x02（9 V）；否则 0x00（5 V）。
+  - 电池温度 <0 °C 或 >50 °C → 清 `CHARGING_ENABLE_CMD` 停充，回范围后恢复；
+    FCC/FV/ICL 仅在变化时写。
+  - `init_hw=1` 的 init seq 增加/加固（对齐 Shio 在 Y700 验证过的 SMB5 init）：
+    清 `TYPE_C_CFG` 的 `APSD_START_ON_CC_BIT`（APSD 不抢 CC），
+    `USBIN_OPTIONS_1_CFG` 清 HVDCP_AUTH_ALG/HVDCP_AUTONOMOUS/HVDCP_EN 只留 BC1.2
+    source detect（防 PMIC 自己走 QC 升压），AICL rerun 12 s。
+  - DTS `sink-pdos` 恢复 **stock `default-sink-caps`**：5V/3A + 9V/3A + 12V/2.25A。
+- `scripts/pack_boot.py` 增加可选环境变量 `Y700_CMDLINE_EXTRA`（不改默认 cmdline）。
+- 构建并打包：**内核 7.3.10 #26 SMP PREEMPT Tue Dec 22 20:39:43 CST 2026**，
+  `artifacts/boot/boot-y700-7.3.10-subsystems14.img`（25,804,800 B，
+  SHA-256 `9508f65f61fbb22bc9b49f33153b31f0bc5861b136dcb931718327fa65e5e38f`），
+  cmdline 追加 `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1`。
+- 待设备恢复后的顺序：① 只读取证（journalctl -b -1 等）确认重启原因；
+  ② 先刷阶段 1 `subsystems13`（5 V-only + 只读）验证充电显示、无重启；
+  ③ 再刷阶段 2 `subsystems14`，用 2 s work 的 dev_info（adapter_allow/fcc/fv/icl）与
+  bq27xxx 的电压/电流/温度实测核对，异常立即回退 subsystems13。
