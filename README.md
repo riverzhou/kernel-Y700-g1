@@ -99,14 +99,16 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 | `docs/ubuntu-install.md` | Ubuntu 26.04.1 安装、rootfs 写入、SSH/qbootctl 与恢复方法 |
 | `docs/safety.md` | **硬件安全最高原则**、禁止操作、充电限制 |
 | `docs/status.md` | 当前进度、实验记录、失败原因、下一步 |
+| `docs/lessons-learned.md` | **经验/踩坑集中版**：硬件安全、构建刷机、4K60 DP、NetworkManager、UHID、音频、dmesg 与原厂内核研究 |
+| `docs/stock-kernel-research.md` | 原厂 `.361`/`.418` 内核、vendor `.ko`、Android root 内存可行性与研究计划 |
 | `docs/boot-optimization.md` | ABL DTB、dmesg 清零、极简 initramfs、启动优化与回滚 |
 | `docs/power-suspend-chinese.md` | dock 过滤、电源键/自动息屏、s2idle 菜单挂起、中文/字体/IBus |
 | `kernel/dts/` | `sm8250-lenovo-tb9707f.dts/.dtsi`（来自 ShioUmiusi，GPL-2.0） |
 | `kernel/config/y700-abl-lean.config` | 当前有效配置，**充电驱动 PM8150B/SMB2 未设置**；含 PON/RTC/PWRKEY、HIDRAW、OSM_L3 等 |
-| `kernel/initramfs/init.c` | 极简静态 init：只挂载/switch_root；initramfs 仅带 4 个启动期固件 |
+| `kernel/initramfs/init.c` | 极简静态 init：只挂载/switch_root；initramfs 带早期 probe 所需固件（GPU/触控/ADSP/BT/WiFi/regulatory.db） |
 | `rootfs/` | 设备端持久化文件副本：screen-toggle 服务、/etc/default/y700-screen、休眠启动项 |
 | `scripts/` | `build_boot.sh`、`wrap_image.py`、`pack_boot.py`、`build_initramfs.py`、`y700-screen-toggle.py` |
-| `patches/` | Shio 0001–0048 + 我们的 `y700-abl-lean-cleanup.patch`；逐项状态见 `patches/README.md` |
+| `patches/` | Shio 0001–0048 + 我们的 `0049`/`0050`/`y700-abl-lean-cleanup.patch`；逐项状态见 `patches/README.md` |
 | `work/` `downloads/` `artifacts/` | 本地日志、下载、镜像（gitignore，不入库） |
 
 ## 构建（WSL1，clang 23）

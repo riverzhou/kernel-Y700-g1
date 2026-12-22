@@ -1,6 +1,7 @@
 # 移植状态与实验记录
 
 时间均为 Asia/Shanghai（2026-12-22）。大日志在 `work/`（gitignore）。
+可复用的经验/踩坑集中版见 [docs/lessons-learned.md](lessons-learned.md)。
 
 ## 设备基线（本轮开始）
 
@@ -609,9 +610,10 @@
   若要用 USB3 并保留外接显示，只能 2-lane（该显示器 2-lane 时最高 4K30）。
 - 注意：首次 4-lane 尝试时 GNOME 曾出现 `Page flip failed: drmModeAtomicCommit:
   Invalid argument` 和黑屏，用户反馈进不了桌面；回退 `subsystems9` 后恢复。再次
-  刷入 `subsystems10` 并重启（显示器连接）后 4K60 与 GNOME 均正常；具体触发
-  条件未完全定位（可能是旧 GNOME 模式配置/连接状态），保留 `subsystems9`
-  （2-lane + HBR3 频率）作为可恢复镜像。当前最终状态已由用户确认。
+  刷入 `subsystems10` 并重启（显示器连接）后 4K60 与 GNOME 均正常。后续
+  19:30–20:10 的实验已把无 hub 失败定位到 networkd/NetworkManager 切换后的
+  中间状态（见后文）；保留 `subsystems9`（2-lane + HBR3 频率）作为可恢复镜像。
+  当前最终状态已由用户确认。
 - 另：GNOME Settings 打开时 PipeWire 会占用采集设备；直接 `arecord -D hw:0,1`
   可能 busy，桌面采集用 `pw-record`。WirePlumber 输入规则已固定 `audio.rate=48000`，
   避免 WCD TX 报 `Invalid TX sample rate: 44100`。NetworkManager 已启用但只管理
@@ -673,6 +675,6 @@
   `rx_macro ... Unsorted reg_defaults, sorting the copy`；
   `qcom-soundwire ... din-ports/dout-ports mismatch`（四条）以及
   `SWR read enable valid mismatch`；`MultiMedia1: ASoC: no backend DAIs enabled`
-  一条（启动早期 UCM 路由尚未生效时）。没有 CS35L45 mailbox/watchdog、
-  vamacro/IRQ/typec 以外的 error；不能称“干净无警告”。这些剩余项多数为
+  一条（启动早期 UCM 路由尚未生效时）。没有 CS35L45 mailbox/watchdog；
+  不能称“干净无警告”。这些剩余项多数为
   驱动/固件提示，显示、音频、WiFi、BT 输入均正常。
