@@ -36,7 +36,7 @@
   ADC ITERM −1200/−1700mA、auto-recharge、EXFG 维护步进；100% → TERMINATE → Full。
   45W（PPS + 2×SMB1396）未移植。
 - 性能：EAS+schedutil+EM+uclamp；8 核满载 10s 三簇满频，之后 90°C 温控到
-  2.3424/2.8416；Geekbench 6 单 1337 / 多 3658（#36），#39 复测见 docs/status.md。
+  2.3424/2.8416；Geekbench 6 单 **1333** / 多 **3620**（#39；#36 为 1337/3658，噪声内）。
 - 软件：Google Chrome 159.0.8154.112（官方 arm64 .deb）；snapd 已彻底移除
   （`/etc/apt/preferences.d/nosnap.pref` pin -1；**不要 purge gir1.2-snapd-2 /
   libsnapd-glib-2-1**，gnome-shell 依赖它们，purge 会带走 GNOME）。
