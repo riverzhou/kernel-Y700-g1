@@ -14,8 +14,8 @@ ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027）�
     0004 其余效果保留在源码树历史中。
 - `patches/y700-abl-lean-cleanup.patch`：我们的 `de113e0fb` 提交，已应用并实机验证；
   包含 ABL DTB（删除内嵌 DTB）、DTS 清理、clk/PSCI/GPU/ktz/UFS/bq27xxx/NVT 告警修复等。
-- 本目录共 56 个 patch 文件 = 48 个 Shio 编号 patch + 8 个我们的 patch
-  （`0049`–`0055`、`y700-abl-lean-cleanup`）；没有未审计文件。
+- 本目录共 57 个 patch 文件 = 48 个 Shio 编号 patch + 9 个我们的 patch
+  （`0049`–`0056`、`y700-abl-lean-cleanup`）；没有未审计文件。
 
 ## 逐项清单
 
@@ -76,6 +76,7 @@ ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027）�
 | `0053` | power: supply: pm8150b: fix SMB5 status decode (SMB2 bit wrongly reported Not charging); policy owns ICL 3.0 A with readback re-assert | 工作树（2026-12-22，#30） | 已构建（subsystems17）待刷；阶段 2b 实测 9V/3A 快充/显示正常 |
 | `0054` | power: supply: pm8150b: report battery overvoltage only when VBAT >= FV + 40 mV (vendor rule); stop the `battery over-voltage` log spam at full charge | 工作树（2026-12-22，#31） | 已构建（subsystems18）并刷入验证 |
 | `0055` | power: supply: pm8150b: stock BC1.2 SDP/CDP/DCP input current tiers (0.5/1.5/3 A) when tcpm reports 0 (Rp default); stock constants | 工作树（2026-12-23，#32） | 已构建（subsystems19）并刷入；PD 回归正常，BC1.2 非 PD 实测待做 |
+| `0056` | power: supply: pm8150b: switch to vendor HC ICL mode (ICL_OVERRIDE_AFTER_APSD=1) so the programmed ICL applies after APSD (PC USB-C Rp 3A case) | 工作树（2026-12-23，#33） | 已构建（subsystems20）并刷入；PC 口实测 3A 设置生效，AICL 稳定 1.55A |
 | `y700-abl-lean-cleanup` | arm64: y700: boot from ABL DTB and clean up warnings | `de113e0fb` | 已应用；当前源码 HEAD |
 
 ## 安全与配置边界

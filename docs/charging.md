@@ -223,3 +223,16 @@ vendor `drivers/usb/pd/policy_engine.c` 只读这一条属性（没有运行时�
 - 旧驱动常量也改成 stock 值：`SDP_CURRENT_UA 500000`、`CDP_CURRENT_UA 1500000`、
   `DCP_CURRENT_UA 3000000`。
 - 实机：PD 9V/3A 回归正常（#32）。BC1.2 SDP/CDP/DCP 三档 ICL 尚未用非 PD 源实测。
+
+
+## 9. 2026-12-23：HC ICL mode（patch 0056，#33/subsystems20）
+
+- 接 PC 的 USB-C 口（CC Rp=3A、BC1.2 SDP）：policy 写了 0x1370=3A，但 PMIC 的
+  ICL 状态寄存器 0x1106/1107/1108 读 0x12=0.9A（HW auto 按 SDP USB3 900mA 限）。
+- 补丁：policy 首次运行时置 `USBIN_LOAD_CFG.ICL_OVERRIDE_AFTER_APSD=1`
+  （0x1365 0xa5→0xb5），保持 USBIN_MODE_CHG=1、CMD_ICL_OVERRIDE=0（vendor
+  `SW_OVERRIDE_HC_MODE`）；之后 0x1370 的 ICL 在 APSD 后生效。
+- 实测：dmesg `HC ICL mode (ICL_OVERRIDE_AFTER_APSD=1)`；0x1106=0x3c（3A），
+  0x1107/0x1108=0x1f（AICL 稳定 1.55A，5V 被拉到 ~4.74V 自动降流）；0x1370=0x3c；
+  0x1310=0x10；电池 Charging +0.236A、100%、4.479V。比之前 0.9A 有提高。
+- 未验证：CDP/DCP 源实测；SDP Rp default 时是否需 SW_OVERRIDE_USB51_MODE。
