@@ -19,12 +19,13 @@
 - **Ubuntu 26.04.1 ARM64 已安装并持久运行**：`/dev/sda18` ext4 rw（初始 4G，已
   `resize2fs` 到 224G）；systemd `running`，0 failed；`/etc/os-release` = 26.04.1 LTS；
   重启后 SSH 重新连入已验证（`uptime -p` 0 minutes）。
-- **最新 boot_a（2026-12-22 21:43）= `artifacts/boot/boot-y700-7.3.10-subsystems18.img`**
-  （25,808,896 B，SHA-256 `055272b55e628186e5c14aeda32abaab048401773488cba7d8376261d22e81f1`）：
-  kernel 7.3.10 **#31**（21:42:39），在 #23 基础上加入充电修复（见下）；cmdline 带
+- **最新 boot_a（2026-12-23 05:19）= `artifacts/boot/boot-y700-7.3.10-subsystems19.img`**
+  （25,808,896 B，SHA-256 `596f2650cf633cdf45515e7287449d302a76c62f90de3d7ab2465cfed4a4e939`）：
+  kernel 7.3.10 **#32**（05:18:57），在 #23 基础上加入充电修复 + BC1.2 三档 ICL（见下）；cmdline 带
   `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1`，DTS sink PDO
   为 stock 5V/3A+9V/3A+12V/2.25A。上一版：`subsystems17`（#30，21:00）、`subsystems15`
-  （#28，5V-only 只读阶段）、`subsystems16`（#29，阶段 2b）、`subsystems13`（#24）。
+  （#28，5V-only 只读阶段）、`subsystems16`（#29，阶段 2b）、`subsystems13`（#24）；
+  `subsystems18`（#31）为 BC1.2 补丁前版本。
   kernel 7.3.10 **#31**，WiFi/QCA6390、BT/QCA、QDSP6/ADSP、WCD9385、
   双 CS35L45、USB-C DP 驱动全部 built-in；config 为当前
   `kernel/config/y700-abl-lean.config`（含 `CONFIG_PHY_QCOM_QMP_PCIE=y`、`GPIO_SHARED_PROXY=y`），
@@ -191,8 +192,8 @@ bash /mnt/d/GitHub/Y700/scripts/build_boot.sh
   **不要开 `set_float_voltage=1`**（FV 公式仍是错误的 PMI8998 尺度）。
 - 当前配置为音频启用了 PAS/ADSP；CDSP、SLPI、相机、视频（venus/iris）节点仍 disabled，
   不要在没有固件/验证时重新打开。旧 config 中的 `QCOM_Q6V5_PAS` 曾未设置，已改 =y。
-- 当前产物：`artifacts/boot/boot-y700-7.3.10-subsystems18.img`（25,808,896 B，sha256
-  `055272b5…81f1`）、`Image-7.3.10-stage2d.gz`、`y700-initramfs-next.cpio.gz`（8,387,399 B，含
+- 当前产物：`artifacts/boot/boot-y700-7.3.10-subsystems19.img`（25,808,896 B，sha256
+  `596f2650…e939`）、`Image-7.3.10-bc12.gz`、`y700-initramfs-next.cpio.gz`（8,387,399 B，含
   ADSP/BT/WiFi/regulatory.db 等）；DTB 179,803 B（4-lane DP + HBR3 link-frequencies）。Image 先过
   `scripts/wrap_image.py`（前置 0x180000 B）。
 - `scripts/pack_boot.py` 参数：`<stock_boot.img> <Image.gz> <initramfs.cpio.gz>
