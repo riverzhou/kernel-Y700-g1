@@ -16,23 +16,27 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 | Bootloader 解锁 | ✅ 已完成（`fastboot getvar unlocked` → `yes`；Android 属性 `ro.boot.verifiedbootstate=orange`） |
 | 设备系统（原始） | ZUI 15.0.418 / Android 13 / 内核 4.19.157；`boot` header v2；A/B，当前 slot a |
 | 主参考项目 | 已 clone：Nioctris、ShioUmiusi（mainline + Ubuntu）、QingTin、lwz114 等 |
-| 7.3.10 内核 | ✅ 已启动（Clang 23.1.8；`Linux y700-ubuntu 7.3.10 #13`，2026-12-22 16:28:44；提交 `de113e0fb`） |
-| 内核源码/配置 | ShioUmiusi 的 48 补丁中应用 46 个（跳过 0019 充电；0027 已上游）+ 本轮 ABL/告警清理；**当前有效配置 `kernel/config/y700-abl-lean.config`**（构建目录仍为 `build-oldcfg`；补丁 `patches/y700-abl-lean-cleanup.patch`） |
+| 7.3.10 内核 | ✅ 已启动（Clang 23.1.8；`Linux y700-ubuntu 7.3.10 #14`，2026-12-22 16:51:31；源码提交 `de113e0fb`） |
+| 内核源码/配置 | ShioUmiusi 的 48 补丁中应用 46 个（0019 充电写路径安全跳过；0027 已上游）+ 我们的 `de113e0fb`（ABL DTB/告警清理）；**最终配置 `kernel/config/y700-abl-lean.config`**（`build-oldcfg`；逐项 patch 审计见 `patches/README.md`） |
 | DTS / ABL 内存 | `sm8250-lenovo-tb9707f.dts/.dtsi` **已删除所有 `/memory` 硬编码**；主线 DTB（`DTC_FLAGS=-@`）放 boot.img 的 DTB 段，`dtbo_a` 为本机 board-id 的 434 B 占位 overlay；ABL 填 `/memory`、`/chosen/bootargs`、initrd 和 kaslr-seed。实机 `MemTotal 11813740 kB`，`Kernel code a0200000-a230ffff` |
 | 启动 | ✅ 极简静态 init（无 BusyBox/gadget）→ switch_root → Ubuntu systemd；`card0-DSI-1` connected 1600x2560，`msmdrmfb` |
-| 启动速度 / 告警 | ✅ `systemd-analyze` 1.321s kernel + 3.069s userspace = **4.391s**（graphical.target userspace 2.526s，GNOME Shell 约 7.2s）；`dmesg --level=err,warn` **0 行**，kernel journal warning 0 行（journal err 仅一条用户态 GDM GLib 非致命告警）；initramfs 392,337 B / 16 条目；`CONFIG_LOGO` 已关闭（无企鹅） |
+| 启动速度 / 告警 | ✅ #14 `systemd-analyze` 1.341s kernel + 3.144s userspace = **4.486s**（GNOME Shell 约 7.7s 注册；#13 为 4.391s/7.2s）；`dmesg --level=err,warn` **0 行**，`journalctl -b -p err` 为空；initramfs 392,337 B / 16 条目；`CONFIG_LOGO` 已关闭（无企鹅） |
 | Ubuntu 26.04.1 安装 | ✅ **已安装并持久化**：`/dev/sda18` ext4，已在线 resize 到 224G；systemd `running`、0 failed |
-| 桌面 | ✅ **GNOME + Wayland + Vulkan**：ubuntu-desktop-minimal；GDM 自动登录普通用户 `y700`（密码 `y700`，sudo/video/render/input）；`loginctl` Type=wayland；Vulkan `Turnip Adreno (TM) 650`（Mesa 26.2.4）。已关闭 GNOME 自动黑屏/锁屏/自动 suspend，电源键/挂起键由 logind ignore（长按仍关机） |
+| 桌面 | ✅ **GNOME + Wayland + Vulkan**：ubuntu-desktop-minimal；GDM 自动登录普通用户 `y700`（密码 `y700`，sudo/video/render/input）；`loginctl` Type=wayland；Vulkan `Turnip Adreno (TM) 650`（Mesa 26.2.4）。GNOME 自动黑屏/自动 suspend 关闭，改由 `y700-screen-toggle` 负责闲置熄屏；dock 的磁盘/卷图标已过滤（`show-mounts=false`、`ding show-volumes=false`） |
+| 电源键 / 息屏 | ✅ 内建 `POWER_RESET_QCOM_PON=y`、`RTC_DRV_PM8XXX=y`、`INPUT_PM8941_PWRKEY=y`；出现 `pm8941_pwrkey`（`event0`）、`rtc0` 与 wakeup 源。用户态 `y700-screen-toggle.service` 默认闲置 **180 秒**自动熄背光（`/etc/default/y700-screen` 可调）；任何触摸/键鼠/电源键亮屏；清醒时短按电源键只切换 `bl_power` 0↔1（不 suspend/不关机，500ms 去抖）。用户实测第一次熄屏、第二次亮屏正常 |
+| 软件菜单休眠/挂起 | ✅ `CanSuspend=yes`、`mem_sleep=[s2idle]`；`/usr/share/applications/y700-suspend.desktop`（名称“休眠”，`systemctl suspend`）与 GNOME 电源菜单“挂起”可用。用户实测菜单挂起后按电源键可唤醒、触摸正常。`CanHibernate=na`（无 swap，真正 S4 hibernate 未配置）；`suspend_stats success=3 fail=0`，resume 后 dmesg err/warn 为空。四个固件已同时放入 rootfs `/lib/firmware`（resume 必需） |
+| 中文 / 输入法 | ✅ 已安装 `language-pack-zh-hans`、`language-pack-gnome-zh-hans`、`fonts-noto-cjk`/`extra`、`ibus-libpinyin`、`ibus-gtk3`/`gtk4`；系统 `LANG=zh_CN.UTF-8`、`LANGUAGE=zh_CN:zh`，GNOME 环境与 Noto CJK 字体已确认；IBus 输入源 `[('xkb','us'),('ibus','libpinyin')]`，`ibus engine libpinyin` 可切换（Super+Space）。主目录与 `user-dirs.dirs` 保持英文（Desktop/Downloads/...），`user-dirs.locale=zh_CN` 防止下次登录改成中文名 |
 | 访问 | ✅ **生产启动不再创建 RNDIS/ACM gadget**；USB-C 默认 host，hub 下键鼠/有线网卡正常。systemd-networkd 管理 `enx0826ae3a0ccf`，DHCP 固定 **192.168.3.109**；SSH `root@192.168.3.109`（key `artifacts/rootfs/y700-root-ed25519`）。`artifacts/boot/boot-y700-abl-mem.img` 保留 RNDIS/ACM 调试 initramfs 作为 PC USB 救援镜像（`169.254.42.1` / COM8） |
 | GPU 固件 | ✅ initramfs 仅带 4 个必需固件：`a650_sqe.fw`、`a650_gmu.bin`、`qcom/sm8250/a650_zap.mbn`（缺失会 GPU 初始化失败）、`novatek/nt36523.bin`；GMU v2.1.8、GPU devfreq 正常 |
 | A/B slot 成功标记 | ✅ qbootctl 已装 + `tb9707f-boot-successful.service` 已启用；slot a `Successful: 1`，重启已实测不会耗尽 retry |
-| 充电驱动 | **故意禁用**（最终 `y700-abl-lean.config` 中 `CONFIG_CHARGER_QCOM_PM8150B` / `CONFIG_CHARGER_QCOM_SMB2` 均未设置；此前旧 config 实际是 `=m` 但模块未安装/未加载，本轮已修正并重建 #13），仅靠 bootloader 留下的 PMIC 安全设置 |
+| 充电驱动 | **故意禁用**（最终 `y700-abl-lean.config` 中 `CONFIG_CHARGER_QCOM_PM8150B` / `CONFIG_CHARGER_QCOM_SMB2` 均未设置；旧 config 曾实际为 `=m` 但模块未安装/未加载，已修正并重建 #13/#14），仅靠 bootloader 留下的 PMIC 安全设置 |
 
 > 实机验证：重启后 SSH 重新连入，`uptime` 0 分钟、`systemd is-system-running = running`、
 > 根文件系统 224G、`qbootctl` 显示 slot _a Successful:1。详细实验/失败记录见
-> [docs/status.md](docs/status.md)，本轮 ABL DTB / dmesg / initramfs / 启动优化见
-> [docs/boot-optimization.md](docs/boot-optimization.md)。尚未完成：音频/视频/摄像头/WiFi/
-> BT/传感器/USB-C DP（相关节点本轮暂时 disabled）；真实 suspend/resume 未验证。
+> [docs/status.md](docs/status.md)，ABL DTB / dmesg / initramfs / 启动优化见
+> [docs/boot-optimization.md](docs/boot-optimization.md)，dock/息屏/挂起/中文化见
+> [docs/power-suspend-chinese.md](docs/power-suspend-chinese.md)。尚未完成：音频/视频/摄像头/
+> WiFi/BT/传感器/USB-C DP（相关节点本轮暂时 disabled）。
 
 ## 设备事实（已从参考工程与实机核对）
 
@@ -91,11 +95,14 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 | `docs/ubuntu-install.md` | Ubuntu 26.04.1 安装、rootfs 写入、SSH/qbootctl 与恢复方法 |
 | `docs/safety.md` | **硬件安全最高原则**、禁止操作、充电限制 |
 | `docs/status.md` | 当前进度、实验记录、失败原因、下一步 |
+| `docs/boot-optimization.md` | ABL DTB、dmesg 清零、极简 initramfs、启动优化与回滚 |
+| `docs/power-suspend-chinese.md` | dock 过滤、电源键/自动息屏、s2idle 菜单挂起、中文/字体/IBus |
 | `kernel/dts/` | `sm8250-lenovo-tb9707f.dts/.dtsi`（来自 ShioUmiusi，GPL-2.0） |
-| `kernel/config/y700.config` | 基于 ShioUmiusi 的配置片段，**已关闭充电驱动** |
-| `kernel/initramfs/y700-init` | 调试/启动 initramfs 的 init（RNDIS+ACM、firmware、自动挂 rootfs） |
-| `scripts/pack_boot.py` | 用原厂 boot.img 作骨架打包 v2 boot（替换 Image/initramfs，保留 vendor DTB） |
-| `patches/` | 相对 v7.3.10 的 Y700 补丁导出（来源 ShioUmiusi，保留原作者） |
+| `kernel/config/y700-abl-lean.config` | 当前有效配置，**充电驱动 PM8150B/SMB2 未设置**；含 PON/RTC/PWRKEY、HIDRAW、OSM_L3 等 |
+| `kernel/initramfs/init.c` | 极简静态 init：只挂载/switch_root；initramfs 仅带 4 个启动期固件 |
+| `rootfs/` | 设备端持久化文件副本：screen-toggle 服务、/etc/default/y700-screen、休眠启动项 |
+| `scripts/` | `build_boot.sh`、`wrap_image.py`、`pack_boot.py`、`build_initramfs.py`、`y700-screen-toggle.py` |
+| `patches/` | Shio 0001–0048 + 我们的 `y700-abl-lean-cleanup.patch`；逐项状态见 `patches/README.md` |
 | `work/` `downloads/` `artifacts/` | 本地日志、下载、镜像（gitignore，不入库） |
 
 ## 构建（WSL1，clang 23）
@@ -182,8 +189,8 @@ fastboot reboot
 ## 当前可启动产物（WSL `/home/river/y700/`，Windows `artifacts/boot/`）
 
 - **`boot-y700-7.3.10-abl-lean.img` — 当前 boot_a 上的最终启动镜像**（16,220,160 B，
-  SHA-256 `57a88586d302fec72a57236c17b271245a4b6f4f2e9feef7497efcb355cee7d3`）：
-  7.3.10 #13 + 46 补丁 + ABL 填内存的主线 DTB + 极简 initramfs（392,337 B，仅 4 个
+  SHA-256 `f79b9ae1038aa251537f59876af1d7591c92965b34e011780bf801c6518043f8`）：
+  7.3.10 #14 + 46 补丁 + ABL 填内存的主线 DTB + 极简 initramfs（392,337 B，仅 4 个
   固件）+ `CONFIG_LOGO=n` + dmesg 清零/启动优化。需配合 `dtbo_a` 的
   `artifacts/boot/dtbo-y700-abl.img`（434 B）使用。
 - `boot-y700-abl-mem.img` — 带 RNDIS/ACM 调试 initramfs 的救援镜像（PC USB 直连时
@@ -192,7 +199,10 @@ fastboot reboot
 - `y700-ubuntu.img.gz` / `y700-ubuntu.img`（`artifacts/rootfs/`）— 4G ext4 rootfs 镜像
   （已写入 sda18，之后在线 resize 到 224G；后来安装了 GNOME 桌面，sda18 上为最新状态）。
 - `Image-7.3.10-abl-lean.gz`、`y700-initramfs-min.cpio.gz`、`mainline-y700-abl.dtb`；
-  源码在 `/home/river/y700/linux/build-oldcfg`（配置 `.config`）。
+  Image gz 15,641,427 B（SHA-256 `33b23184dc4557583a375ccd17595d98f3f91171d840ea78cfa4aeccbf8a311b`）；源码在
+  `/home/river/y700/linux/build-oldcfg`（配置 `.config`）。
 - `downloads/linuxfw/a650_{sqe.fw,gmu.bin}` — 从 kernel.org linux-firmware 取的新 GPU 固件。
 - 详细命令/实验见 [docs/status.md](docs/status.md)、
-  [docs/boot-optimization.md](docs/boot-optimization.md) 与 [docs/ubuntu-install.md](docs/ubuntu-install.md)。
+  [docs/boot-optimization.md](docs/boot-optimization.md)、
+  [docs/power-suspend-chinese.md](docs/power-suspend-chinese.md) 与
+  [docs/ubuntu-install.md](docs/ubuntu-install.md)。

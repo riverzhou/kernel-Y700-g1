@@ -1,8 +1,9 @@
 # ABL DTB、dmesg 清零与启动优化（2026-12-22 下午）
 
 本轮最终运行镜像为 `artifacts/boot/boot-y700-7.3.10-abl-lean.img`
-（SHA-256 `57a88586d302fec72a57236c17b271245a4b6f4f2e9feef7497efcb355cee7d3`，
-16,220,160 B），内核 `Linux 7.3.10 #13 SMP PREEMPT Tue Dec 22 16:28:44 CST 2026`。
+（SHA-256 `f79b9ae1038aa251537f59876af1d7591c92965b34e011780bf801c6518043f8`，
+16,220,160 B），内核 `Linux 7.3.10 #14 SMP PREEMPT Tue Dec 22 16:51:31 CST 2026`
+（#14 在 #13 基础上内建 PON/RTC/PWRKEY，详见 [power-suspend-chinese.md](power-suspend-chinese.md)）。
 内核源码分支 `y700-7.3.10` 当前提交 `de113e0fb`，相对基线导出补丁
 `patches/y700-abl-lean-cleanup.patch`。
 
@@ -61,9 +62,9 @@ systemd-networkd-wait-online[410]: Timeout occurred while waiting for network co
   `/etc/systemd/network/`），实测热插拔/重启都能 DHCP。
 
 最终无 PC 直连 USB、仅插 USB hub+有线网卡时，LAN SSH 为 `192.168.3.109`，
-`systemd-analyze` 为 **1.321s kernel + 3.069s userspace = 4.391s**，
-`graphical.target` 在 userspace **2.526s** 到达；GNOME Shell 在
-**7.213s**（`gnome-session@ubuntu.target` 7.235s）注册会话。
+`systemd-analyze` 为 **1.341s kernel + 3.144s userspace = 4.486s**，
+`graphical.target` 在 userspace **2.661s** 到达；GNOME Shell 在
+**7.689s** 注册会话（#13 曾为 4.391s / 7.213s，差异为正常启动波动）。
 
 ### 1.3 去掉 kernel 启动企鹅 logo
 
@@ -100,7 +101,7 @@ systemd-networkd-wait-online[410]: Timeout occurred while waiting for network co
 | `systemd-modules-load: Failed to find module 'i2c_dev'` | `CONFIG_I2C_CHARDEV=y` 是内建；用空 `/etc/modules-load.d/fwupd-i2c.conf` 覆盖 fwupd 的加载请求 |
 | 旧 journal 的 `gkr-pam` 自动登录 keyring 警告 | 去掉 `/etc/pam.d/gdm-autologin` 的两条可选 `pam_gnome_keyring` 行（备份 `/etc/pam.d/gdm-autologin.y700-backup`） |
 | 旧 journal 的 `networkctl: Interface "eth0" not found` | 禁用 `networkd-dispatcher.service`（它只在 cdc_ncm 从 eth0 改名 enx 的瞬时窗口报错） |
-| 安全配置：`CONFIG_CHARGER_QCOM_PM8150B` 之前实际是 `=m`（旧文档误写为未设置，模块未安装故未加载） | 最终配置显式 `# CONFIG_CHARGER_QCOM_PM8150B is not set`，`CHARGER_QCOM_SMB2` 同样未设置；已重建并运行 #13 |
+| 安全配置：`CONFIG_CHARGER_QCOM_PM8150B` 之前实际是 `=m`（旧文档误写为未设置，模块未安装故未加载） | 最终配置显式 `# CONFIG_CHARGER_QCOM_PM8150B is not set`，`CHARGER_QCOM_SMB2` 同样未设置；已重建并运行 #14 |
 
 仍保留两条 **KERN_INFO**（不是 error/warning）：
 
@@ -164,13 +165,14 @@ rootfs / systemd 侧（已实机持久化）：
 - `loginctl enable-linger y700`，让 user@1000 提前启动，GNOME Shell 注册时间从约
   9.2s 降到约 7.3s（代价：systemd 总启动时间从 4.14s 增到 4.56s，因为用户服务提前
   并行启动；实际到桌面的时间更短）；
-- 关闭自动黑屏/锁屏/自动 suspend：GNOME gsettings `idle-delay=0`、
+- 关闭 GNOME 自动黑屏/锁屏/自动 suspend：GNOME gsettings `idle-delay=0`、
   `idle-activation-enabled=false`、`lock-enabled=false`、ac/battery `sleep-inactive-timeout=0`、
   `power-button-action='nothing'`；logind drop-in
   `/etc/systemd/logind.conf.d/zz-y700-powerkey.conf` 设 `HandlePowerKey=ignore`、
   `HandleSuspendKey=ignore`、`HandleHibernateKey=ignore`、长按电源仍 poweroff。
   （旧日志证实：黑屏后按电源键触发的是 `logind: The system will power off now!`，不是
-  唤醒；Y700 的 suspend/resume 尚未验证，所以现在不进入该路径。）
+  唤醒。）随后在下一轮接入 `y700-screen-toggle` 守护实现闲置熄屏与电源键亮灭；
+  PON/RTC 内建后 s2idle 软件菜单挂起已实机验证（见 power-suspend-chinese.md）。
 - 隐藏非必要的用户 autostart：snap-userd-autostart、ubuntu-report-on-upgrade、
   ubuntu-advantage-notification、update-notifier、geoclue-demo-agent、spice-vdagent；
 - 禁用 GNOME 扩展 web-search-provider、snapd-prompting、snapd-search-provider；保留
@@ -178,10 +180,10 @@ rootfs / systemd 侧（已实机持久化）：
 
 | 阶段 | 旧基线 | 本轮最终 |
 |---|---:|---:|
-| 无 PC 网络启动 userspace | 2 min 36.023 s（wait-online 超时） | 3.069 s |
-| `systemd-analyze` 总计 | 7.929 s（有网） | 4.391 s |
-| `graphical.target` | 6.573 s userspace | 2.526 s userspace |
-| GNOME Shell 注册 | 约 9.2 s（无 linger） | 约 7.2 s |
+| 无 PC 网络启动 userspace | 2 min 36.023 s（wait-online 超时） | 3.144 s |
+| `systemd-analyze` 总计 | 7.929 s（有网） | 4.486 s |
+| `graphical.target` | 6.573 s userspace | 2.661 s userspace |
+| GNOME Shell 注册 | 约 9.2 s（无 linger） | 约 7.7 s |
 | `dmesg --level=err,warn` / kernel journal warning | 多条 | **0 行**；journal err 仅一条非内核 GDM GLib 告警 |
 | initramfs 压缩大小 | 13,659,384 B / 31 条目 | **392,337 B / 16 条目** |
 
@@ -249,5 +251,5 @@ Image，ABL 可正常解压/装载。
 - 两条 GMU `sync_state() pending` 是 KERN_INFO，不是 error/warn；不隐瞒。
 - 最终 `journalctl -b -p err` 可能有一条用户态 `gdm3: GLib g_strrstr` 非致命告警；
   内核日志错误/警告为 0。
-- 屏幕自动黑屏/电源键关机的修改已写入持久化配置，建议用户再目视确认“放置一段时间
-  不黑屏、按电源键不关机”；Y700 的真实 suspend/resume 仍未验证，不能声称已支持。
+- 屏幕自动黑屏/电源键关机的修改已写入持久化配置；下一轮已实现并验证闲置熄屏、
+  电源键亮灭、软件菜单 s2idle 挂起与唤醒；真正 S4 hibernate（无 swap）仍未配置。

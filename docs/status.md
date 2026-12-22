@@ -385,8 +385,8 @@
   `kernel/initramfs/init.c` 编译的静态 ELF（无 BusyBox/脚本/gadget/telnetd/udhcpd）；
   固件只保留 `nt36523.bin`、`a650_gmu.bin`、`a650_sqe.fw`、`a650_zap.mbn`。
   构建脚本 `scripts/build_initramfs.py`、`scripts/build_boot.sh`。
-- **启动优化**：最终 `systemd-analyze` 1.321s kernel + 3.069s userspace = 4.391s，
-  `graphical.target` userspace 2.526s；GNOME Shell 注册约 7.2s。禁用
+- **启动优化**：最终 #14 `systemd-analyze` 1.341s kernel + 3.144s userspace = 4.486s；
+  GNOME Shell 注册约 7.7s（#13 为 1.321+3.069=4.391s / 7.2s，差异为正常启动波动）。禁用
   udisks2/power-profiles-daemon/switcheroo-control 等非关键服务，enable y700 linger，
   隐藏多余 autostart，禁用 web-search/snapd 扩展。
 - **黑屏/电源键**：旧日志确认黑屏后按电源键实际触发 logind poweroff。已设
@@ -395,8 +395,8 @@
   ac/battery sleep timeout 0、power-button-action `nothing`；autologin PAM 去掉
   `pam_gnome_keyring` 可选项（备份 `.y700-backup`）。
 - **最终镜像**：`artifacts/boot/boot-y700-7.3.10-abl-lean.img`
-  SHA-256 `57a88586d302fec72a57236c17b271245a4b6f4f2e9feef7497efcb355cee7d3`，
-  16,220,160 B；内核 `7.3.10 #13 SMP PREEMPT Tue Dec 22 16:28:44 CST 2026`；
+  SHA-256 `f79b9ae1038aa251537f59876af1d7591c92965b34e011780bf801c6518043f8`，
+  16,220,160 B；内核 `7.3.10 #14 SMP PREEMPT Tue Dec 22 16:51:31 CST 2026`；
   boot_a 回读前 16,220,160 B 的 SHA-256 与产物一致；dtbo_a 回读前 434 B SHA-256 为
   `45424f67...`。内核源码 WSL 分支提交 `de113e0fb`，补丁
   `patches/y700-abl-lean-cleanup.patch`。
@@ -404,5 +404,57 @@
   `CONFIG_CHARGER_QCOM_PM8150B=m`（旧文档误写为未设置；模块未安装/未加载）。最终
   `kernel/config/y700-abl-lean.config` 已改为 `# CONFIG_CHARGER_QCOM_PM8150B is not set`，
   `CONFIG_CHARGER_QCOM_SMB2` 同样未设置；重建并运行 #13，实机 `/proc/config.gz` 确认。
-  仍待用户目视确认企鹅消失与长时间放置不黑屏；
-  Y700 真实 suspend/resume 未验证。
+  仍待用户目视确认企鹅消失与长时间放置不黑屏；s2idle suspend/resume 已在下一节实测。
+
+## 2026-12-22 17:00–17:20：dock 过滤、自动息屏/电源键、软件菜单挂起与中文化
+
+详细记录见 [docs/power-suspend-chinese.md](power-suspend-chinese.md)，patch 审计见
+[patches/README.md](../patches/README.md)。
+
+- **dock 磁盘图标**：y700 用户设置
+  `dash-to-dock show-mounts=false`、`show-mounts-only-mounted=false`、
+  `show-mounts-network=false`，以及 `ding show-volumes=false`、
+  `show-network-volumes=false`；已读回确认。dock 保留应用图标。
+- **电源键与 RTC**：旧配置 `POWER_RESET_QCOM_PON=m`、`RTC_DRV_PM8XXX=m` 但模块未装，
+  因而没有电源键输入、RTC 也不存在。最终配置改为
+  `POWER_RESET_QCOM_PON=y`、`RTC_DRV_PM8XXX=y`（`INPUT_PM8941_PWRKEY=y` 原本就是 y），
+  实机出现 `/dev/input/event0 = pm8941_pwrkey`、`rtc0/wakealarm`、
+  wakeup `pwrkey`/`rtc@6000`。内核重建为 **#14 16:51:31**。
+- **闲置自动息屏与电源键亮/熄屏**：新增 `/usr/local/sbin/y700-screen-toggle.py` +
+  `y700-screen-toggle.service`（`After=graphical.target`，enabled）。默认
+  `/etc/default/y700-screen` `IDLE_TIMEOUT=180` 秒，监听全部 `/dev/input/event*`：
+  无输入超时后写 `ktz8866-backlight/bl_power=1` 熄屏，任何触摸/键鼠/电源键输入亮屏；
+  清醒时短按电源键只在 `bl_power` 0↔1 切换（不 suspend、不关机），带 500ms 去抖。
+  logind `HandlePowerKey/HandleSuspendKey/HandleHibernateKey=ignore`，长按仍 poweroff；
+  GNOME `idle-delay=0`、screensaver idle/lock off、sleep-inactive timeouts=0、
+  power-button-action=nothing。临时把 `IDLE_TIMEOUT` 设为 15 秒实测自动 `bl_power=1`，
+  随后恢复 180；用户实测短按电源键第一次熄屏、第二次亮屏正常。
+- **软件菜单休眠/挂起与唤醒**：`CanSuspend=yes`、`mem_sleep=[s2idle]`；新增
+  `/usr/share/applications/y700-suspend.desktop`（名称“休眠”，`Exec=systemctl suspend`），
+  GNOME 右上角电源菜单的“挂起”也可用。用户已实测菜单可挂起、按电源键可唤醒回到桌面，
+  触摸正常。`CanHibernate=na`（无 swap，真正 S4 hibernate 未配置，不声称支持）。
+  首次 s2idle 唤醒后触摸失效的根因是 rootfs 缺 `novatek/nt36523.bin` 和
+  `qcom/sm8250/a650_zap.mbn`（initramfs 在 switch_root 后已释放）；已把四个运行期固件
+  全部安装到 rootfs `/lib/firmware`。修复后 `suspend_stats success=3 fail=0`，
+  resume 后 `dmesg --level=err,warn` 为空、触摸正常。守护进程用 suspend success 计数
+  检测恢复，恢复后强制 `bl_power=0` 并忽略唤醒瞬间的电源键 2 秒。
+- **中文化**：安装 `language-pack-zh-hans`、`language-pack-gnome-zh-hans`、
+  `fonts-noto-cjk`、`fonts-noto-cjk-extra`、`ibus-libpinyin`、`ibus-gtk3`、`ibus-gtk4`；
+  `/etc/default/locale` 为 `LANG=zh_CN.UTF-8`、`LANGUAGE=zh_CN:zh`，AccountsService
+  y700 语言设为 `zh_CN.UTF-8`，GNOME Shell 进程环境实机为 `LANG=zh_CN.UTF-8`；
+  `fc-match :lang=zh-cn` 为 Noto Sans/Serif CJK SC。`~/.xinputrc` = `run_im ibus`，
+  `org.gnome.desktop.input-sources sources = [('xkb','us'),('ibus','libpinyin')]`；
+  IBus list-engine 含 `libpinyin`，`ibus engine libpinyin` 实测可切换，Super+Space 切换。
+  主目录保持英文：`/home/y700/{Desktop,Documents,Downloads,Music,Pictures,Public,Templates,Videos}`
+  未改名；`~/.config/user-dirs.dirs` 仍英文路径，`~/.config/user-dirs.locale` 为 `zh_CN`，
+  `xdg-user-dir DESKTOP=/home/y700/Desktop`、`DOWNLOAD=/home/y700/Downloads`。
+- **Patch 审计**：`patches/README.md` 逐项登记 48 个 Shio patch + 我们的
+  `y700-abl-lean-cleanup.patch`：46 个应用、0019（SMB5 充电写路径）安全跳过、
+  0027 上游已有、0004 内嵌 DTB 部分被 `de113e0fb` 取代；最终 config 中
+  `CONFIG_CHARGER_QCOM_PM8150B`/`SMB2` 均未设置。当前源码 HEAD 仍为 `de113e0fb`，
+  本轮 PON/RTC/PWRKEY 是配置变更（已写入 `kernel/config/y700-abl-lean.config`）。
+- **最终镜像更新**：`artifacts/boot/boot-y700-7.3.10-abl-lean.img`
+  SHA-256 `f79b9ae1038aa251537f59876af1d7591c92965b34e011780bf801c6518043f8`，
+  16,220,160 B；Image gz 15,641,427 B；内核 `7.3.10 #14` 16:51:31。
+  `systemd-analyze` 最终为 1.341s kernel + 3.144s userspace = 4.486s，GNOME Shell
+  约 7.689s 注册；`dmesg --level=err,warn` 为空、`journalctl -b -p err` 为空。

@@ -11,7 +11,7 @@
 
 具体红线见 `docs/safety.md`。违反红线的“快一点出结果”一律不做。
 
-## 1. 当前状态（2026-12-22 16:30；每次行动前以 docs/status.md 为准）
+## 1. 当前状态（2026-12-22 17:20；每次行动前以 docs/status.md 为准）
 
 - 设备：Lenovo Legion Y700 Gen1，**TB-9707F**，SM8250-AC（Snapdragon 870），**12GB RAM**，
   256 GB UFS。本机 `MemTotal` ≈ 11.8 GB（11.53 GiB）。
@@ -20,28 +20,42 @@
   `resize2fs` 到 224G）；systemd `running`，0 failed；`/etc/os-release` = 26.04.1 LTS；
   重启后 SSH 重新连入已验证（`uptime -p` 0 minutes）。
 - **当前 boot_a = `artifacts/boot/boot-y700-7.3.10-abl-lean.img`**（16,220,160 B，
-  SHA-256 `57a88586d302fec72a57236c17b271245a4b6f4f2e9feef7497efcb355cee7d3`）：
-  mainline 7.3.10（Clang 23.1.8，`#13`，16:28:44）+ Shio 48 补丁中的 46 个 +
+  SHA-256 `f79b9ae1038aa251537f59876af1d7591c92965b34e011780bf801c6518043f8`）：
+  mainline 7.3.10（Clang 23.1.8，`#14`，16:51:31）+ Shio 48 补丁中的 46 个 +
   **ABL-DTB 模式**（boot.img DTB 段放带 symbols 的主线 DTB；`dtbo_a` 为 434 B
   占位 overlay，原厂 `dtbo_a` 整分区备份 `artifacts/boot/dtbo_a-backup-before-abl.img`）+
-  `kernel/config/y700-abl-lean.config` + 极简 initramfs（392,337 B / 16 条目，仅静态
-  init + 4 个固件）+ `CONFIG_LOGO=n` + dmesg/启动优化。
+  `kernel/config/y700-abl-lean.config`（含 `POWER_RESET_QCOM_PON=y`、`RTC_DRV_PM8XXX=y`、
+  `INPUT_PM8941_PWRKEY=y`）+ 极简 initramfs（392,337 B / 16 条目，仅静态 init + 4 个固件）+
+  `CONFIG_LOGO=n` + dmesg/启动优化。rootfs `/lib/firmware` 同时有四个 resume 所需固件。
   - 工作构建目录是 **`/home/river/y700/linux/build-oldcfg`**（不要误用 `build/`）。
   - 内核源码 WSL 分支 `y700-7.3.10` 当前提交 `de113e0fb`，补丁
-    `patches/y700-abl-lean-cleanup.patch`；构建脚本 `scripts/build_boot.sh`。
+    `patches/y700-abl-lean-cleanup.patch`；构建脚本 `scripts/build_boot.sh`；
+    逐项 patch 审计/状态见 `patches/README.md`（46 Shio + 我们的提交；0019 安全跳过、
+    0027 上游已有、0004 内嵌 DTB 部分被 de113e0fb 取代）。
   - 当前 `dtbo_a` 与 `artifacts/boot/dtbo-y700-abl.img` 相同；**不要只回刷旧 boot
     而不恢复原 dtbo_a**（旧方案用 vendor DTB + 内嵌 DTB）。
 - 显示：DRM 成功，`card0-DSI-1 connected 1600x2560`，`msmdrmfb`；
-  启动时间 `systemd-analyze` 1.321s kernel + 3.069s userspace = 4.391s，
-  GNOME Shell 约 7.2s 注册；`dmesg --level=err,warn` 0 行、kernel journal warning 0 行
-  （journal err 仅一条用户态 GDM GLib 非致命告警）。
+  启动时间 `systemd-analyze` 1.341s kernel + 3.144s userspace = 4.486s，
+  GNOME Shell 约 7.7s 注册；`dmesg --level=err,warn` 0 行、`journalctl -b -p err` 为空。
   仍余两条 KERN_INFO `sync_state pending due to 3d6a000.gmu`（不是 warning）。
 - **GNOME + Wayland + Vulkan 已工作**：`ubuntu-desktop-minimal` + `mesa-vulkan-drivers`
   + `vulkan-tools`；GDM 50.3，普通用户 **y700**（密码 y700；sudo/video/render/input/audio）
   GDM autologin；`loginctl` Type=wayland Active=yes；`gnome-shell --mode=ubuntu` 在跑；
   Vulkan = `Turnip Adreno (TM) 650`（Mesa 26.2.4，API 1.3.354）。root 不能 GDM autologin。
-  已关闭自动黑屏/锁屏/自动 suspend；logind `HandlePowerKey/HandleSuspendKey/HandleHibernateKey=ignore`
-  （长按电源仍 poweroff），GNOME power-button-action=`nothing`。真实 suspend/resume 未验证。
+  dock 磁盘/卷图标已过滤（dash-to-dock `show-mounts=false`、ding `show-volumes=false`）。
+  自动黑屏/自动 suspend 已关闭，改由 `y700-screen-toggle.service` 管理：闲置 180 秒
+  （`/etc/default/y700-screen`）熄 `bl_power`，触摸/键鼠/电源键亮屏；短按电源键只切
+  `bl_power` 0↔1，不 suspend/不关机，500ms 去抖。logind `HandlePowerKey/HandleSuspendKey/
+  HandleHibernateKey=ignore`（长按仍 poweroff），GNOME power-button-action=`nothing`。
+  **软件菜单挂起已实测**：`CanSuspend=yes`、`mem_sleep=[s2idle]`；应用菜单“休眠”启动项
+  `/usr/share/applications/y700-suspend.desktop` + GNOME 电源菜单“挂起”；用户确认
+  挂起后按电源键可唤醒、触摸正常；`suspend_stats success=3 fail=0`。`CanHibernate=na`
+  （无 swap；真正 S4 hibernate 未配置，不声称支持）。
+- **中文化**：已装 `language-pack-zh-hans`、`language-pack-gnome-zh-hans`、`fonts-noto-cjk`/
+  `extra`、`ibus-libpinyin`/`ibus-gtk3`/`ibus-gtk4`；系统 `LANG=zh_CN.UTF-8`、
+  `LANGUAGE=zh_CN:zh`，GNOME 进程环境/Noto CJK 已确认；IBus sources
+  `[('xkb','us'),('ibus','libpinyin')]`，Super+Space 切换；主目录和 `user-dirs.dirs`
+  保持英文，`user-dirs.locale=zh_CN` 防下次登录自动改成中文名。
 - 访问：
   - **生产启动不再创建 RNDIS/ACM gadget**；USB-C 默认 host（`role-switch-default-mode="host"`）。
     需 USB hub（带键盘/网卡）；有线网卡 cdc_ncm 为 enx0826ae3a0ccf。
@@ -81,6 +95,10 @@
 - 外网慢时可用代理 `http://192.168.3.251:8888`（curl `-x`）。lolinet 镜像直连有时快
   有时慢；GitHub release 下载需要代理时再加。
 - 关键本地资料：
+  - `rootfs/` — 设备端持久化文件副本（`y700-screen-toggle.service`、`/etc/default/y700-screen`、
+    `/usr/share/applications/y700-suspend.desktop`）；`scripts/y700-screen-toggle.py` 是守护脚本。
+  - `patches/README.md` — 48 个 Shio patch + 我们的 patch 的逐项应用状态/提交/安全说明。
+  - `docs/power-suspend-chinese.md` — 电源键/RTC/自动息屏/s2idle/中文输入法配置与实测。
   - `downloads/ota361/extracted/boot.img` — ZUI 15.0.361 OTA 的 stock boot（v2，4 DTB）
   - `downloads/ota361/extracted/{dtbo,vbmeta,vbmeta_system,modem,bluetooth,dsp,vendor,odm,recovery}.img`
   - `downloads/ota361/fw-mbn/{adsp,cdsp,slpi,venus}.mbn` — pil_squash 拼接好的固件
@@ -136,10 +154,10 @@ bash /mnt/d/GitHub/Y700/scripts/build_boot.sh
 - GCC 对照构建：`O=build-gcc CROSS_COMPILE=aarch64-linux-gnu-`（Shio 原配工具链是 GCC）。
 - 配置安全：`build-oldcfg/.config` / `kernel/config/y700-abl-lean.config` 里
   `CONFIG_CHARGER_QCOM_PM8150B` 和 `CONFIG_CHARGER_QCOM_SMB2` **必须保持未设置**
-  （旧 config 实际是 `=m`，模块未安装/未加载；本轮已修正为未设置并重建 #13）。
+  （旧 config 实际是 `=m`，模块未安装/未加载；已修正为未设置并重建 #13/#14）。
   `CONFIG_BATTERY_BQ27XXX=y`（只读电量计）可以保留。
 - 当前配置关闭了未用的 PAS/CDSP/相机/视频节点和驱动；不要在没有固件/验证时重新打开。
-- 当前产物：`Image-7.3.10-abl-lean.gz` 15,640,959 B；
+- 当前产物：`Image-7.3.10-abl-lean.gz` 15,641,427 B；
   `y700-initramfs-min.cpio.gz` 392,337 B（16 条目）；DTB 179,599 B；
   boot 16,220,160 B。Image 先过 `scripts/wrap_image.py`（前置 0x180000 B）。
 - `scripts/pack_boot.py` 参数：`<stock_boot.img> <Image.gz> <initramfs.cpio.gz>

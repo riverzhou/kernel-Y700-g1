@@ -1,0 +1,14 @@
+[Unit]
+Description=Y700 backlight idle and power-key screen toggle
+After=graphical.target
+Wants=graphical.target
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/default/y700-screen
+ExecStart=/usr/bin/python3 /usr/local/sbin/y700-screen-toggle.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=graphical.target
