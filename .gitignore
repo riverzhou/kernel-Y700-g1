@@ -2,6 +2,7 @@
 /artifacts/
 /downloads/
 /work/
+__pycache__/
 *.log
 *.img
 *.gz

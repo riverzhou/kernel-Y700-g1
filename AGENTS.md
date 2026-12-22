@@ -11,7 +11,7 @@
 
 具体红线见 `docs/safety.md`。违反红线的“快一点出结果”一律不做。
 
-## 1. 当前状态（2026-12-22 13:33；每次行动前以 docs/status.md 为准）
+## 1. 当前状态（2026-12-22 16:30；每次行动前以 docs/status.md 为准）
 
 - 设备：Lenovo Legion Y700 Gen1，**TB-9707F**，SM8250-AC（Snapdragon 870），**12GB RAM**，
   256 GB UFS。本机 `MemTotal` ≈ 11.8 GB（11.53 GiB）。
@@ -19,33 +19,48 @@
 - **Ubuntu 26.04.1 ARM64 已安装并持久运行**：`/dev/sda18` ext4 rw（初始 4G，已
   `resize2fs` 到 224G）；systemd `running`，0 failed；`/etc/os-release` = 26.04.1 LTS；
   重启后 SSH 重新连入已验证（`uptime -p` 0 minutes）。
-- **当前 boot_a = `artifacts/boot/boot-y700-7.3.10-usbnet-gpufw-ttyfix.img`**（30,941,184 B）：
-  mainline 7.3.10（Clang 23.1.8，`#6`，13:51:27）+ Shio 48 补丁中的 46 个 + 12GB DTS
-  （simplefb disabled、`&mdss_dp` disabled）+ 旧 config + 显示/触摸/typec/USB 网卡/VBUS =y
-  + 新 a650 GPU 固件 + ttyGS0 后台修复。
-  - 工作构建目录是 **`/home/river/y700/linux/build-oldcfg`**（不要误用 `build/`，那是会 hang 的新 config）。
-  - 上一版 `boot-y700-7.3.10-displaycfg4.img` 可回退；旧 config 备份
-    `/home/river/y700/build-oldcfg.config.saved`。
-- 显示：DRM 成功，`card0-DSI-1 connected 1600x2560`，`msmdrmfb`。
+- **当前 boot_a = `artifacts/boot/boot-y700-7.3.10-abl-lean.img`**（16,220,160 B，
+  SHA-256 `57a88586d302fec72a57236c17b271245a4b6f4f2e9feef7497efcb355cee7d3`）：
+  mainline 7.3.10（Clang 23.1.8，`#13`，16:28:44）+ Shio 48 补丁中的 46 个 +
+  **ABL-DTB 模式**（boot.img DTB 段放带 symbols 的主线 DTB；`dtbo_a` 为 434 B
+  占位 overlay，原厂 `dtbo_a` 整分区备份 `artifacts/boot/dtbo_a-backup-before-abl.img`）+
+  `kernel/config/y700-abl-lean.config` + 极简 initramfs（392,337 B / 16 条目，仅静态
+  init + 4 个固件）+ `CONFIG_LOGO=n` + dmesg/启动优化。
+  - 工作构建目录是 **`/home/river/y700/linux/build-oldcfg`**（不要误用 `build/`）。
+  - 内核源码 WSL 分支 `y700-7.3.10` 当前提交 `de113e0fb`，补丁
+    `patches/y700-abl-lean-cleanup.patch`；构建脚本 `scripts/build_boot.sh`。
+  - 当前 `dtbo_a` 与 `artifacts/boot/dtbo-y700-abl.img` 相同；**不要只回刷旧 boot
+    而不恢复原 dtbo_a**（旧方案用 vendor DTB + 内嵌 DTB）。
+- 显示：DRM 成功，`card0-DSI-1 connected 1600x2560`，`msmdrmfb`；
+  启动时间 `systemd-analyze` 1.321s kernel + 3.069s userspace = 4.391s，
+  GNOME Shell 约 7.2s 注册；`dmesg --level=err,warn` 0 行、kernel journal warning 0 行
+  （journal err 仅一条用户态 GDM GLib 非致命告警）。
+  仍余两条 KERN_INFO `sync_state pending due to 3d6a000.gmu`（不是 warning）。
 - **GNOME + Wayland + Vulkan 已工作**：`ubuntu-desktop-minimal` + `mesa-vulkan-drivers`
   + `vulkan-tools`；GDM 50.3，普通用户 **y700**（密码 y700；sudo/video/render/input/audio）
   GDM autologin；`loginctl` Type=wayland Active=yes；`gnome-shell --mode=ubuntu` 在跑；
   Vulkan = `Turnip Adreno (TM) 650`（Mesa 26.2.4，API 1.3.354）。root 不能 GDM autologin。
+  已关闭自动黑屏/锁屏/自动 suspend；logind `HandlePowerKey/HandleSuspendKey/HandleHibernateKey=ignore`
+  （长按电源仍 poweroff），GNOME power-button-action=`nothing`。真实 suspend/resume 未验证。
 - 访问：
-  - PC 直连 USB（RNDIS-first）→ `169.254.42.1`，COM8 ACM；SSH `root@169.254.42.1`，
-    key `artifacts/rootfs/y700-root-ed25519`（密码 y700）；`work/ssh_cmd.py "<cmd>"`。
-  - **USB 有线网卡（cdc_ncm，enx0826ae3a0ccf，MAC 08:26:ae:3a:0c:cf）**：DHCP=yes；
-    用户 DHCP server 固定 **192.168.3.109**，网关 192.168.3.253，DNS 202.96.209.5；
-    apt 代理 `http://192.168.3.251:8888`。可 SSH root@192.168.3.109；有外网。
-    需 USB hub（带键盘/网卡）；PC 线/以太网卡二选一（USB 角色切换）。
-  - 用户提供 USB hub + 键鼠；host 模式与 xhci 已工作。
+  - **生产启动不再创建 RNDIS/ACM gadget**；USB-C 默认 host（`role-switch-default-mode="host"`）。
+    需 USB hub（带键盘/网卡）；有线网卡 cdc_ncm 为 enx0826ae3a0ccf。
+  - 网络只由 **systemd-networkd** 管理（`/etc/systemd/network/20-ethernet.network`，
+    NetworkManager/netplan-config/networkd-dispatcher 已 disable）；DHCP 固定
+    **192.168.3.109**，网关 192.168.3.253，DNS 202.96.209.5；apt 代理
+    `http://192.168.3.251:8888`。SSH `root@192.168.3.109`，key
+    `artifacts/rootfs/y700-root-ed25519`；`work/remote.py --host 192.168.3.109 "<cmd>"`。
+  - **PC USB 救援镜像**：`artifacts/boot/boot-y700-abl-mem.img`（旧 #8 + 调试 initramfs，
+    RNDIS+ACM）直连 PC 后出现 `169.254.42.1` + COM8，SSH root@169.254.42.1；
+    用于 LAN 失联时恢复。`work/flash_boot.py` 可通过 SSH 上传/写 boot_a/重启并等待。
 - qbootctl + `tb9707f-boot-successful.service` 已装且 enabled，slot a Successful:1，
   **重启不会再消耗 retry**（`qbootctl` 查看）。
-- **ttyGS0 阻塞修复**：initramfs 在无 USB host 时前台写/打开 /dev/ttyGS0 会阻塞主 init
-  （K40S 同坑）。已把 wait/echo/shell 全放后台子 shell；裸启动尚未专门验证。
-- 尚未完成：音频/视频/WiFi/BT/传感器/USB-C DP（当前 config 里多为 =m 未加载）；
+- **无 PC USB 慢启动根因**：旧 `systemd-networkd-wait-online` 2 分钟超时挡住 GDM
+  （journal `Startup finished ... 2min 36.023s`），不是 dmesg 里 systemd reexec 的
+  314s。两个 wait-online 已 mask，`systemd-user-sessions` 去掉 network/remote-fs
+  排序，open-iscsi/iscsid 已 disable；新版 initramfs 无 gadget/ttyGS0 等待。
+- 尚未完成：音频/视频/WiFi/BT/传感器/USB-C DP（相关 DTS 节点本轮暂时 disabled，不是回归）；
   新 config 的 16 个早期 initcall 中导致 hang 的选项未定位；IDA MCP 反编尚未做。
-  ABL 填 memory 方案（Nioctris：主线 DTB + 自定义 dtbo_a + 去掉内嵌 DTB swap）未实施。
 - slot b 的原厂 boot 等仍未动，但 userdata 已被 Linux ext4 覆盖，Android 不再可直接启动。
 - 原厂 .361 OTA / .586 QPST firehose loader 已有；.418 QPST 下载可用；历史失败镜像都在
   `artifacts/boot/`，只用于对照。
@@ -99,10 +114,9 @@
   `y700-ref-nioctris-mainline/tools/edl/{sahara_up.py,firehose.py}` + 上面的 firehose
   loader（需要先让 9008 有 COM 口，装 Qualcomm QDLoader 驱动或走 libusb/WinUSB）。
   EDL 命令会写 flash，**只在目标分区/字节范围核对后使用**。
-- 串口/网络调试（计划中）：我们的 initramfs 建 `rndis.usb0` + `acm.usb0` gadget（idVendor
-  0x1d6b, idProduct 0x0106, serial `y700-7310-net-first`，MS OS descriptors）。成功时
-  Windows 会出现 RNDIS 网卡 + `ttyGS0` 的 COM 口；设备侧 IP 172.16.42.1/24 与
-  169.254.42.1/16，telnetd 23，无密码 root shell（仅可信直连 USB）。
+- **生产 initramfs 不再建 gadget**（极简 `kernel/initramfs/init.c` 只挂根/switch_root）；
+  USB-C 默认 host。只有救援镜像 `boot-y700-abl-mem.img` 仍带旧的 RNDIS+ACM initramfs：
+  直连 PC 时 Windows 出现 RNDIS + COM8，设备侧 172.16.42.1/24 与 169.254.42.1/16。
 - 若刷坏 boot：slot b（原厂 Android）仍在；重试耗尽 ABL 会自动切 b，或 fastboot
   `set_active b`。我们从未写 slot b、vbmeta、dtbo、xbl/abl/tz 等。
 - 注意：fastboot 的 `secure boot - yes` 是 SoC 的签名保险丝/引导链 secure boot，
@@ -111,41 +125,35 @@
 ## 4. 内核构建要点
 
 ```bash
-# WSL1
-export PATH=/usr/lib/llvm-23/bin:$PATH
-cd /home/river/y700/linux   # branch y700-7.3.10 (v7.3.10 + 46 patches + our DTS)
-# 当前可用构建：build-oldcfg/.config（旧 config + 显示/触摸/typec 相关 =y）。
-# 备份：/home/river/y700/build-oldcfg.config.saved；新 config 的 build/ 会 hang，勿误用。
-make ARCH=arm64 LLVM=1 O=build-oldcfg -j16 qcom/sm8250-lenovo-tb9707f.dtb
-cp build-oldcfg/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtb build-oldcfg/arch/arm64/kernel/y700-dtb.dtb
-rm -f build-oldcfg/arch/arm64/kernel/y700_dtb.o   # .incbin 无依赖，必须删
-make ARCH=arm64 LLVM=1 O=build-oldcfg LOCALVERSION= -j16 Image
-# 目前 Image 46409736 B，gzip 后打包为 boot-y700-7.3.10-displaycfg4.img
+# WSL1：自动复制 y700-abl-lean.config、构建 DTB/Image、wrap/gzip、initramfs、打包
+bash /mnt/d/GitHub/Y700/scripts/build_boot.sh
 ```
 
-- `arch/arm64/kernel/y700_dtb.S` 的 `.incbin "y700-dtb.dtb"` 是相对 `$O` 目录的；
-  改 DTB 后必须复制到 `$O/arch/arm64/kernel/y700-dtb.dtb` 并删 `y700_dtb.o`。
-- 检查：`strings Image | grep 'Linux version 7.3.10'`；`grep _y700_dtb build/System.map`；
-  Image 内应能搜到 `Lenovo Legion Y700` 和 DTB blob（136544 B）。
+- **ABL-DTB 模式**：主线 DTB 必须用 `DTC_FLAGS=-@` 构建并放进 boot.img 的 DTB 段；
+  `y700_dtb.S`/内嵌 DTB 已删除。DTB 修改后只需重编 DTB 并用 `pack_boot.py` 重新打包。
+- 检查：`strings Image | grep 'Linux version 7.3.10'`；`/proc/iomem` 的 Kernel code 应为
+  `a0200000` 开头；`/proc/device-tree/memory/reg` 应为 ABL 填的三组 bank。
 - GCC 对照构建：`O=build-gcc CROSS_COMPILE=aarch64-linux-gnu-`（Shio 原配工具链是 GCC）。
-- 配置安全：`build/.config` 里 `CONFIG_CHARGER_QCOM_PM8150B` 和
-  `CONFIG_CHARGER_QCOM_SMB2` **必须保持未设置**（我们在 `y700.config` 末尾显式关闭）。
+- 配置安全：`build-oldcfg/.config` / `kernel/config/y700-abl-lean.config` 里
+  `CONFIG_CHARGER_QCOM_PM8150B` 和 `CONFIG_CHARGER_QCOM_SMB2` **必须保持未设置**
+  （旧 config 实际是 `=m`，模块未安装/未加载；本轮已修正为未设置并重建 #13）。
   `CONFIG_BATTERY_BQ27XXX=y`（只读电量计）可以保留。
-- 不要启用 FastRPC/CDSP/相机等未完成功能；PAS 要 `=y`；VA macro 要保留。
-- 目前构建的 `Image.gz` 17,236,397 B；raw Image 50,956,800 B；
-  `y700-initramfs-debug.cpio.gz` 13,660,207 B。
-- 打包脚本 `scripts/pack_boot.py`（v2）会保留 .361 boot 的 4 个 vendor DTB（dtb_size
-  1606983，padded 1609728），丢弃原 AVB vbmeta/footer，追加 `console=ttyGS0`。
-  `pack_boot.py` 需要 `struct` 的 dtb_size 偏移 1648（header_size 在 1644）。
+- 当前配置关闭了未用的 PAS/CDSP/相机/视频节点和驱动；不要在没有固件/验证时重新打开。
+- 当前产物：`Image-7.3.10-abl-lean.gz` 15,640,959 B；
+  `y700-initramfs-min.cpio.gz` 392,337 B（16 条目）；DTB 179,599 B；
+  boot 16,220,160 B。Image 先过 `scripts/wrap_image.py`（前置 0x180000 B）。
+- `scripts/pack_boot.py` 参数：`<stock_boot.img> <Image.gz> <initramfs.cpio.gz>
+  <mainline.dtb> <out.img>`；`struct` 的 dtb_size 偏移 1648，header_size 1644。
 - 原厂 boot header v2 字段：kernel_addr 0x8000，ramdisk_addr 0x1000000，tags_addr 0x100，
   dtb_addr 0x1f00000，page 4096，header_size 1660；stock kernel 是**未压缩** ARM64 Image
   （39,641,104 B，text_offset=0x80000，image_size=0x2e72000）。
-  我们已试 Image.gz（17.2 MB）与 raw Image（50.96 MB）两种打包，均卡 logo。
+  旧配置问题定位前的 gzip/raw 卡 logo 记录已过时；当前 gzip Image 已实机启动。
 
 ## 5. 已解决的调试经验（保留备查）
 
-- **12GB memory**：DTS 的 /memory 用 3 个 bank（0x80000000 0x39900000 / 0xc0000000
-  0x140000000 / 0x200000000 0x180000000，共 11.9GiB）。QingTin 的 12GB DTS 可直接用。
+- **12GB memory（历史）**：旧 DTS 硬编码过 3 个 bank（0x80000000 0x39900000 /
+  0xc0000000 0x140000000 / 0x200000000 0x180000000，共 11.9GiB）；**当前已删除硬编码，
+  由 ABL 填 `/memory`**。不要重新加回。
   我们补的 15 个 vendor reserved-memory 节点**不是必需**（QingTin 旧 21 节点也能启动），
   但加上无害；有疑问先回退它们做单变量。
 - **关键对照**：用 Shio 仓库历史 commit `ce337c0` 的**旧 26 补丁** + v7.3.0（worktree
@@ -174,10 +182,10 @@ make ARCH=arm64 LLVM=1 O=build-oldcfg LOCALVERSION= -j16 Image
   我们试过在 setup_arch/start_kernel 向 0x9c000000 填色做进度标记，仍只看到 logo，未成功
   定位（补丁存 `kernel/debug/y700-framebuffer-progress-markers.patch`，已 revert）。
   QingTin 的 earlycon/y700fb 方案（idmap+ioremap）是另一条路，未采用。
-- **initramfs**：`y700-init` 建 RNDIS-first+ACM gadget（1d6b:0106），usb0 设
-  172.16.42.1/24 + 169.254.42.1/16，telnetd 23，ttyGS0 shell；有 rootfs 时自动
-  `switch_root /sysroot /usr/lib/systemd/systemd`。**必须 `mkdir -p /dev/pts` 再 mount
-  devpts**，否则 telnetd 起不来（已修）。
+- **initramfs（当前）**：`kernel/initramfs/init.c` 编译的静态 ELF，仅挂伪文件系统/根 ext4/
+  switch_root；仅带 4 个固件（`nt36523.bin`、`a650_gmu.bin`、`a650_sqe.fw`、
+  `qcom/sm8250/a650_zap.mbn`）。旧 `y700-init` RNDIS/ACM/telnetd 调试脚本已删除（副本在
+  `work/legacy-y700-init-debug.sh`，只在 `boot-y700-abl-mem.img` 救援镜像里使用）。
 - **COM8 消失/设备进 fastboot**：多次失败后可能 retry 耗尽回 fastboot；`set_active a`
   重置。slot a 成功标记现已由 qbootctl service 处理。
 
@@ -210,9 +218,9 @@ make ARCH=arm64 LLVM=1 O=build-oldcfg LOCALVERSION= -j16 Image
   libc6-dev-arm64-cross；脚本 CRLF 要转 LF）。已 SFTP 安装 `/usr/bin/qbootctl`、
   `/usr/libexec/tb9707f/tb9707f-boot-successful`、systemd service 并 enable。
   `systemctl start tb9707f-boot-successful` 输出 `SLOT _a: Marked boot successful`。
-- 访问：`work/ssh_cmd.py`（paramiko，key 文件 `artifacts/rootfs/y700-root-ed25519`）。
-  COM8 在 Ubuntu 下是 ttyGS0（systemd getty 不一定起来）；**SSH 是主要管理通道**。
-  RNDIS 直连无外网（当前 WiFi 未 bring-up）。
+- 访问：正常启动用 `work/remote.py --host 192.168.3.109`（paramiko，key
+  `artifacts/rootfs/y700-root-ed25519`）；有线由 networkd 管理。生产 initramfs 无 RNDIS/
+  ACM；LAN 失联时用救援镜像 `boot-y700-abl-mem.img` 直连 PC，再 SSH 169.254.42.1。
 - 重写 rootfs 后记得重新确认 SSH host keys / 密码 / 网络 / qbootctl service 仍在。
 
 ## 7. 沟通与文档约定

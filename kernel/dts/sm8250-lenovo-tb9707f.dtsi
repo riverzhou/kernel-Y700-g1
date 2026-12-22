@@ -14,7 +14,6 @@
 #include "pm8150.dtsi"
 #include "pm8150b.dtsi"
 #include "pm8150l.dtsi"
-#include "pm8009.dtsi"
 
 /*
  * Delete following upstream (sm8250.dtsi) reserved
@@ -42,7 +41,7 @@
 		#size-cells = <2>;
 		ranges;
 
-		bootargs = "console=tty0 console=ttyMSM0,115200n8 console=ttyGS0 earlycon keep_bootcon loglevel=7 panic=-1 clk_ignore_unused regulator_ignore_unused pd_ignore_unused initcall_debug";
+		/* bootargs/initrd/kaslr-seed are filled by ABL; do not duplicate. */
 
 		framebuffer: framebuffer@9c000000 {
 			/*
@@ -236,17 +235,6 @@
 		vin-supply = <&vph_pwr>;
 	};
 
-	/* Real RAM map as ABL reports it on this tablet (see ABL log "Add Base"
-	 * lines). Stated explicitly so the kernel has usable memory even if the
-	 * bootloader does not patch our node. */
-	memory {
-		device_type = "memory";
-		/* 12 GB variant (this unit); values reported by its ABL. */
-		reg = <0x0 0x80000000 0x0 0x39900000>,
-		      <0x0 0xc0000000 0x1 0x40000000>,
-		      <0x2 0x00000000 0x1 0x80000000>;
-	};
-
 	reserved-memory {
 		xbl_aop_mem: xbl-aop@80700000 {
 			/* 12 GB variant; 8 GB board uses 0x80600000/0x260000 */
@@ -280,15 +268,6 @@
 			no-map;
 		};
 
-		ramoops@b0000000 {
-			compatible = "ramoops";
-			reg = <0x0 0xb0000000 0x0 0x400000>;
-			record-size = <0x1000>;
-			console-size = <0x200000>;
-			ecc-size = <16>;
-			no-map;
-		};
-
 		/*
 		 * The remaining stock (12 GB unit) reserved-memory carveouts.
 		 * Nioctris (XDA post 90867745, same 12 GB hardware): a missing or
@@ -301,11 +280,6 @@
 			compatible = "removed-dma-pool";
 			reg = <0x0 0x80880000 0x0 0x14000>;
 			no-map;
-		};
-
-		disp_rdump_region@9c000000 {
-			reg = <0x0 0x9c000000 0x0 0x800000>;
-			label = "disp_rdump_region";
 		};
 
 		dfps_data_region@9e300000 {
@@ -411,9 +385,10 @@
 	};
 };
 
+/* Audio DSP bring-up is not complete; keep the remoteproc disabled. */
 &adsp {
 	firmware-name = "qcom/sm8250/adsp.mbn";
-	status = "okay";
+	status = "disabled";
 };
 
 &apps_rsc {
@@ -663,66 +638,11 @@
 		};
 	};
 
-	regulators-2 {
-		compatible = "qcom,pm8009-rpmh-regulators";
-		qcom,pmic-id = "f";
-
-		vdd-s1-supply = <&vph_pwr>;
-		vdd-s2-supply = <&vreg_bob>;
-		vdd-l2-supply = <&vreg_s8c_1p35>;
-		vdd-l5-l6-supply = <&vreg_bob>;
-		vdd-l7-supply = <&vreg_s4a_1p8>;
-
-		vreg_s1f_1p2: smps1 {
-			regulator-name = "vreg_s1f_1p2";
-			regulator-min-microvolt = <1200000>;
-			regulator-max-microvolt = <1200000>;
-			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-		};
-
-		vreg_s2f_0p5: smps2 {
-			regulator-name = "vreg_s2f_0p5";
-			regulator-min-microvolt = <512000>;
-			regulator-max-microvolt = <1100000>;
-			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-		};
-
-		/* L1 is unused. */
-
-		vreg_l2f_1p3: ldo2 {
-			regulator-name = "vreg_l2f_1p3";
-			regulator-min-microvolt = <1304000>;
-			regulator-max-microvolt = <1304000>;
-			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-		};
-
-		/* L3 & L4 are unused. */
-
-		vreg_l5f_2p8: ldo5 {
-			regulator-name = "vreg_l5f_2p85";
-			regulator-min-microvolt = <2800000>;
-			regulator-max-microvolt = <2800000>;
-			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-		};
-
-		vreg_l6f_2p8: ldo6 {
-			regulator-name = "vreg_l6f_2p8";
-			regulator-min-microvolt = <2800000>;
-			regulator-max-microvolt = <2800000>;
-			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-		};
-
-		vreg_l7f_1p8: ldo7 {
-			regulator-name = "vreg_l7f_1p8";
-			regulator-min-microvolt = <1800000>;
-			regulator-max-microvolt = <1800000>;
-			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-		};
-	};
 };
 
+/* Cameras have no verified sensor description on this board. */
 &camss {
-	status = "okay";
+	status = "disabled";
 
 	vdda-phy-supply = <&vreg_l5a_0p88>;
 	vdda-pll-supply = <&vreg_l9a_1p2>;
@@ -735,13 +655,27 @@
  * line and pm8008 rails. Add a camera only after confirming the sensor on this
  * board.
  */
+/* QCE crypto engine driver is not built; do not leave its clocks pending. */
+&crypto {
+	status = "disabled";
+};
+
+&cci0 {
+	status = "disabled";
+};
+
 &cci1 {
 	status = "disabled";
 };
 
+&camcc {
+	status = "disabled";
+};
+
+/* CDSP is unused until FastRPC/audio bring-up. */
 &cdsp {
 	firmware-name = "qcom/sm8250/cdsp.mbn";
-	status = "okay";
+	status = "disabled";
 };
 
 &gmu {
@@ -913,16 +847,17 @@
 	status = "okay";
 };
 
+/* QCA6390 Wi-Fi bring-up is not complete; do not leave PCIe deferred. */
 &pcie0 {
 	vdda-supply = <&vreg_l5a_0p88>;
 	vddpe-3v3-supply = <&vddpe_3v3>;
-	status = "okay";
+	status = "disabled";
 };
 
 &pcie0_phy {
 	vdda-phy-supply = <&vreg_l5a_0p88>;
 	vdda-pll-supply = <&vreg_l9a_1p2>;
-	status = "okay";
+	status = "disabled";
 };
 
 &pcieport0 {
@@ -981,16 +916,10 @@
 			     PDO_FIXED(12000, 1500, 0)>; /* vendor dtbo:458 has 5V/3A+9V/3A+12V/2.25A but that assumes the SMB1396 pump; no pump here, so conservative: 12V at 1.5A = 18W. PDO entries are cell lists: no commas between them. */
 
 		/*
-		 * DisplayPort Alt Mode declaration (matching qrb5165-rb5.dts).
-		 * Must sit directly under connector (sibling of ports) so TCPM
-		 * registers port0.0 and binds typec_displayport.
+		 * Do not advertise DisplayPort Alt Mode while mdss_dp is disabled.
+		 * Otherwise TCPM binds typec_displayport even to non-DP partners and
+		 * the probe fails with -EPROTO during every boot.
 		 */
-		altmodes {
-			displayport {
-				svid = /bits/ 16 <0xff01>;
-				vdo = <0x00001c46>;
-			};
-		};
 
 		ports {
 			#address-cells = <1>;
@@ -1060,9 +989,10 @@
 	status = "okay";
 };
 
+/* SLPI sensors are not brought up yet. */
 &slpi {
 	firmware-name = "qcom/sm8250/slpi.mbn";
-	status = "okay";
+	status = "disabled";
 };
 
 &tlmm {	bt_en_state: bt-default-state {
@@ -1112,7 +1042,12 @@
 	 * 之前从 elish 抄来的 "Remove USB3 phy" 对本机不成立（vendor 有 ssphy@88e8000 + 两颗 redriver）。
 	 * 参考板 qrb5165-rb5.dts:675/1424。 */
 	usb-role-switch;
-	role-switch-default-mode = "peripheral";
+	/*
+	 * Production initramfs has no RNDIS/ACM gadget.  The tablet is used as
+	 * a USB host (hub, keyboard/mouse, Ethernet), so start in host role;
+	 * TCPM can still switch roles when a partner negotiates it.
+	 */
+	role-switch-default-mode = "host";
 };
 
 &usb_1_qmpphy {
@@ -1168,9 +1103,10 @@
 	};
 };
 
+/* Video decode is not brought up yet. */
 &venus {
-	firmware-name = "qcom/sm8250/venus.mbn";   /* 抄自 elish 的路径已改；文件在 /lib/firmware/qcom/sm8250/venus.mbn */
-	status = "okay";
+	firmware-name = "qcom/sm8250/venus.mbn";
+	status = "disabled";
 };
 
 /* UFS: disabled for bring-up, it deadlocks in error recovery after devfreq -EBUSY
