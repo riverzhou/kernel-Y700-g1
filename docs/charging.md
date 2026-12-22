@@ -212,3 +212,14 @@ vendor `drivers/usb/pd/policy_engine.c` 只读这一条属性（没有运行时�
 
 - 原厂 45W 标称来自 PPS + 2× SMB1396，不是靠更高的固定 PDO。
 - 原厂 `default-sink-caps` 只有这 3 个固定 PDO；没有 15V/20V 固定档。
+
+## 8. 2026-12-23：BC1.2 三档 ICL 补齐（patch 0055，#32/subsystems19）
+
+- 之前 `stock_policy` 只按 tcpm CURRENT_MAX 设 ICL；非 PD 时 tcpm 对 Rp default 报 0
+  （qcom-pmic-typec 没实现 get_current_limit），policy 会退回 3 A（对 SDP 超限）。
+- 现按 vendor `smb5-lib.c` 的 stock 逻辑：typec_ua>0（PD 合约或 Rp 1.5A/3A）→
+  `min(3A, typec_ua)`；typec_ua==0（Rp default）→ APSD 结果：**SDP 0.5A、CDP 1.5A、
+  DCP 3A**（`default_icl_ua` = `qcom,usb-icl-ua` 3A），未知 → 0.5A 保守。
+- 旧驱动常量也改成 stock 值：`SDP_CURRENT_UA 500000`、`CDP_CURRENT_UA 1500000`、
+  `DCP_CURRENT_UA 3000000`。
+- 实机：PD 9V/3A 回归正常（#32）。BC1.2 SDP/CDP/DCP 三档 ICL 尚未用非 PD 源实测。

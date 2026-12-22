@@ -877,3 +877,18 @@
   VBAT 4.436 V；policy 1.48 s 设 FV=4.48 V 后不再报）。health=Good、status=Charging、
   bq27z561 100% / 4.477 V / 0.58 A taper / 33 °C、tcpm 9V/3A、ICL 0x3c（3.0 A）。
   **稳定未重启**。WSL HEAD = `74e4951a6`（patch 0054）；当前 boot_a = subsystems18。
+
+### 2026-12-23 05:15–05:20：补全 BC1.2 三档 ICL（#32 / subsystems19）
+
+- 用户要求“USB BC1.2 需要全部支持”。原 #31 的 stock_policy 只在 typec_ua>0 时按 tcpm
+  CURRENT_MAX 设 ICL；Rp default 时 tcpm 报 0（qcom-pmic-typec 没实现 get_current_limit），
+  policy 会退回 3 A（对 SDP 超限）。已按 vendor smb5-lib.c 的 stock 逻辑补（patch 0055）：
+  - typec_ua>0（PD 合约 / Rp 1.5A / Rp 3A）→ ICL=min(3A, typec_ua)；
+  - typec_ua==0（Rp default）→ 读 APSD 结果：SDP 0.5 A、CDP 1.5 A、DCP 3 A（stock
+    `default_icl_ua`=`qcom,usb-icl-ua`），未知/未完成 → 0.5 A 保守；
+  - 同时把旧驱动常量改成 stock 值：SDP 0.5A / CDP 1.5A / DCP 3.0A（原 0.9/3/3.3A）。
+- 构建 **#32**（05:18:57），`subsystems19`（25,808,896 B，SHA-256
+  `596f2650cf633cdf45515e7287449d302a76c62f90de3d7ab2465cfed4a4e939`）；05:19 刷入。
+  充电器仍插着（PD 9V/3A）：policy 日志正常（adapter_allow=0x02、fcc=5.8A、fv=4.48V、
+  icl=3.0A），0x1370=0x3c、0x1061=0x74、0x1070=0x58、0x1310=0x10（无 OV），稳定。
+  **PD 回归通过**。BC1.2 三档的实机测试待用户接 PC USB 口（SDP）或 5V USB-A 充电器（DCP）。
