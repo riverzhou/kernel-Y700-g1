@@ -16,21 +16,23 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 | Bootloader 解锁 | ✅ 已完成（`fastboot getvar unlocked` → `yes`；Android 属性 `ro.boot.verifiedbootstate=orange`） |
 | 设备系统（原始） | ZUI 15.0.418 / Android 13 / 内核 4.19.157；`boot` header v2；A/B，当前 slot a |
 | 主参考项目 | 已 clone：Nioctris、ShioUmiusi（mainline + Ubuntu）、QingTin、lwz114 等 |
-| 7.3.10 内核 | ✅ 已启动（Clang 23.1.8；`Linux y700-ubuntu 7.3.10 #5`） |
-| 内核源码/配置 | ShioUmiusi 的 48 补丁中应用 46 个（跳过 0019 充电；0027 已上游）+ 我们的 DTS 修改；**当前可用配置是 `build-oldcfg`**（旧 26 补丁 config + 显示/触摸/typec 相关 =y；详见 docs/status.md） |
-| DTS | `sm8250-lenovo-tb9707f.dts/.dtsi`：12GB memory + reserved-memory、simplefb 已关、`&mdss_dp` disabled（USB-C DP 暂不可用） |
-| 启动 | ✅ initramfs → switch_root → Ubuntu systemd；`card0-DSI-1` connected 1600x2560，`msmdrmfb` |
+| 7.3.10 内核 | ✅ 已启动（Clang 23.1.8；`Linux y700-ubuntu 7.3.10 #13`，2026-12-22 16:28:44；提交 `de113e0fb`） |
+| 内核源码/配置 | ShioUmiusi 的 48 补丁中应用 46 个（跳过 0019 充电；0027 已上游）+ 本轮 ABL/告警清理；**当前有效配置 `kernel/config/y700-abl-lean.config`**（构建目录仍为 `build-oldcfg`；补丁 `patches/y700-abl-lean-cleanup.patch`） |
+| DTS / ABL 内存 | `sm8250-lenovo-tb9707f.dts/.dtsi` **已删除所有 `/memory` 硬编码**；主线 DTB（`DTC_FLAGS=-@`）放 boot.img 的 DTB 段，`dtbo_a` 为本机 board-id 的 434 B 占位 overlay；ABL 填 `/memory`、`/chosen/bootargs`、initrd 和 kaslr-seed。实机 `MemTotal 11813740 kB`，`Kernel code a0200000-a230ffff` |
+| 启动 | ✅ 极简静态 init（无 BusyBox/gadget）→ switch_root → Ubuntu systemd；`card0-DSI-1` connected 1600x2560，`msmdrmfb` |
+| 启动速度 / 告警 | ✅ `systemd-analyze` 1.321s kernel + 3.069s userspace = **4.391s**（graphical.target userspace 2.526s，GNOME Shell 约 7.2s）；`dmesg --level=err,warn` **0 行**，kernel journal warning 0 行（journal err 仅一条用户态 GDM GLib 非致命告警）；initramfs 392,337 B / 16 条目；`CONFIG_LOGO` 已关闭（无企鹅） |
 | Ubuntu 26.04.1 安装 | ✅ **已安装并持久化**：`/dev/sda18` ext4，已在线 resize 到 224G；systemd `running`、0 failed |
-| 桌面 | ✅ **GNOME + Wayland + Vulkan**：ubuntu-desktop-minimal；GDM 自动登录普通用户 `y700`（密码 `y700`，sudo/video/render/input）；`loginctl` Type=wayland；Vulkan `Turnip Adreno (TM) 650`（Mesa 26.2.4） |
-| 访问 | ✅ 直连 USB：RNDIS (`169.254.42.1`) + ACM (COM8)；SSH `root@169.254.42.1`（key `artifacts/rootfs/y700-root-ed25519`，或密码 `y700`）；USB 有线网卡（cdc_ncm）DHCP 192.168.3.109（用户 DHCP 固定），可访问外网/apt |
-| GPU 固件 | ✅ linux-firmware 新版 `a650_sqe.fw`/`a650_gmu.bin`（stock v93 太旧；GMU v2.1.8）；已放 initramfs + `/lib/firmware/qcom/` |
+| 桌面 | ✅ **GNOME + Wayland + Vulkan**：ubuntu-desktop-minimal；GDM 自动登录普通用户 `y700`（密码 `y700`，sudo/video/render/input）；`loginctl` Type=wayland；Vulkan `Turnip Adreno (TM) 650`（Mesa 26.2.4）。已关闭 GNOME 自动黑屏/锁屏/自动 suspend，电源键/挂起键由 logind ignore（长按仍关机） |
+| 访问 | ✅ **生产启动不再创建 RNDIS/ACM gadget**；USB-C 默认 host，hub 下键鼠/有线网卡正常。systemd-networkd 管理 `enx0826ae3a0ccf`，DHCP 固定 **192.168.3.109**；SSH `root@192.168.3.109`（key `artifacts/rootfs/y700-root-ed25519`）。`artifacts/boot/boot-y700-abl-mem.img` 保留 RNDIS/ACM 调试 initramfs 作为 PC USB 救援镜像（`169.254.42.1` / COM8） |
+| GPU 固件 | ✅ initramfs 仅带 4 个必需固件：`a650_sqe.fw`、`a650_gmu.bin`、`qcom/sm8250/a650_zap.mbn`（缺失会 GPU 初始化失败）、`novatek/nt36523.bin`；GMU v2.1.8、GPU devfreq 正常 |
 | A/B slot 成功标记 | ✅ qbootctl 已装 + `tb9707f-boot-successful.service` 已启用；slot a `Successful: 1`，重启已实测不会耗尽 retry |
-| 充电驱动 | **故意禁用**（`CONFIG_CHARGER_QCOM_PM8150B` / `CONFIG_CHARGER_QCOM_SMB2` 未设置），仅靠 bootloader 留下的 PMIC 安全设置 |
+| 充电驱动 | **故意禁用**（最终 `y700-abl-lean.config` 中 `CONFIG_CHARGER_QCOM_PM8150B` / `CONFIG_CHARGER_QCOM_SMB2` 均未设置；此前旧 config 实际是 `=m` 但模块未安装/未加载，本轮已修正并重建 #13），仅靠 bootloader 留下的 PMIC 安全设置 |
 
 > 实机验证：重启后 SSH 重新连入，`uptime` 0 分钟、`systemd is-system-running = running`、
 > 根文件系统 224G、`qbootctl` 显示 slot _a Successful:1。详细实验/失败记录见
-> [docs/status.md](docs/status.md)。尚未完成：音频/视频/摄像头/WiFi/BT/传感器等新 config
-> 功能；当前“旧 config + 显示”的最小配置下这些驱动多为 =m（未加载）。
+> [docs/status.md](docs/status.md)，本轮 ABL DTB / dmesg / initramfs / 启动优化见
+> [docs/boot-optimization.md](docs/boot-optimization.md)。尚未完成：音频/视频/摄像头/WiFi/
+> BT/传感器/USB-C DP（相关节点本轮暂时 disabled）；真实 suspend/resume 未验证。
 
 ## 设备事实（已从参考工程与实机核对）
 
@@ -101,32 +103,31 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 构建在 **WSL1 Ubuntu-26.04** 的 ext4 文件系统里做（不能在 NTFS 上直接编译，大小写冲突）：
 
 ```bash
-# WSL1 内：源码 /home/river/y700/linux（v7.3.10 浅克隆 + 分支 y700-7.3.10）
-export PATH=/usr/lib/llvm-23/bin:$PATH
-cd /home/river/y700/linux
-make ARCH=arm64 LLVM=1 O=build defconfig
-KCONFIG_CONFIG=build/.config scripts/kconfig/merge_config.sh -m -O build build/.config /home/river/y700/y700.config
-make ARCH=arm64 LLVM=1 O=build olddefconfig
-make ARCH=arm64 LLVM=1 O=build -j16 qcom/sm8250-lenovo-tb9707f.dtb
-mkdir -p build/arch/arm64/kernel
-cp build/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtb build/arch/arm64/kernel/y700-dtb.dtb
-rm -f build/arch/arm64/kernel/y700_dtb.o   # .incbin 没有依赖，必须强制重编
-make ARCH=arm64 LLVM=1 O=build LOCALVERSION= -j16 Image
-gzip -9 -n -c build/arch/arm64/boot/Image > Image.gz
+# WSL1 内：源码 /home/river/y700/linux，分支 y700-7.3.10
+# 需要 /home/river/y700/initramfs-fw/{qcom,novatek} 下四个固件
+bash /mnt/d/GitHub/Y700/scripts/build_boot.sh
 ```
 
-打包（见 [scripts/pack_boot.py](scripts/pack_boot.py)）：
+等价的手动步骤（注意 DTB 必须带 `-@` symbols；Image 必须先过 `wrap_image.py`）：
 
 ```bash
-python3 scripts/pack_boot.py <stock_boot.img> Image.gz <initramfs.cpio.gz> boot-y700.img
-# 我们的 .361 OTA 骨架：downloads/ota361/extracted/boot.img
-# 骨架 tail 的 4 个 vendor DTB 保留；AVB vbmeta/尾部 padding 丢掉；cmdline 追加 console=ttyGS0
+export PATH=/usr/lib/llvm-23/bin:$PATH
+cd /home/river/y700/linux
+cp /mnt/d/GitHub/Y700/kernel/config/y700-abl-lean.config build-oldcfg/.config
+make ARCH=arm64 LLVM=1 O=build-oldcfg olddefconfig
+make ARCH=arm64 LLVM=1 O=build-oldcfg DTC_FLAGS=-@ -j16 qcom/sm8250-lenovo-tb9707f.dtb
+make ARCH=arm64 LLVM=1 O=build-oldcfg LOCALVERSION= -j16 Image
+python3 /mnt/d/GitHub/Y700/scripts/wrap_image.py build-oldcfg/arch/arm64/boot/Image Image.wrapped
+gzip -9 -n -c Image.wrapped > Image.gz
+python3 /mnt/d/GitHub/Y700/scripts/build_initramfs.py --fw-dir /home/river/y700/initramfs-fw --out y700-initramfs-min.cpio.gz
+python3 /mnt/d/GitHub/Y700/scripts/pack_boot.py <stock_boot.img> Image.gz y700-initramfs-min.cpio.gz <mainline.dtb> boot-y700.img
 ```
 
 刷写（仅在确认备份/风险后）：
 
 ```bash
 fastboot flash boot_a boot-y700.img
+fastboot flash dtbo_a artifacts/boot/dtbo-y700-abl.img   # 首次从内嵌 DTB 旧方案切到 ABL DTB 时必须
 fastboot set_active a      # 重置 retry 计数（当前 slot a）
 fastboot reboot
 ```
@@ -135,12 +136,14 @@ fastboot reboot
 
 - `boot` 分区 header **v2**，page 4096；load offset：kernel `0x8000`、ramdisk `0x1000000`、
   tags `0x100`、dtb `0x1f00000`。**没有 vendor_boot / init_boot**。
-- ABL 校验 boot.img 尾部自带的 **vendor DTB**，不直接接受主线 DTB；ShioUmiusi 的补丁 0004
-  把主线 DTB 链接进 Image（`_y700_dtb`），`setup_arch()` 在 `setup_machine_fdt()` 前
-  把 `__fdt_pointer` 换成它，并在 `paging_init()` 后从 vendor FDT 里取回
-  `linux,initrd-start/end`。所以 boot.img 必须保留 vendor DTB（我们保留 .361 的 4 个 DTB）。
-- 原厂 boot.img（.361 OTA）的 DTB 区 `dtb_size=1606983`，随后是 AVB vbmeta、零填充、
-  AVB footer；`pack_boot.py` 只保留 header + kernel pages + ramdisk pages + DTB pages。
+- **当前 ABL-DTB 方案**：boot.img 的 DTB 段放带 symbols 的主线 DTB；ABL 校验它并应用
+  `dtbo_a`（匹配本机 `qcom,board-id = <0x2010008 0>`、target `<&soc>` 的 434 B 占位
+  overlay），然后填 `/memory`、`/chosen/bootargs`、`linux,initrd-start/end` 和
+  `kaslr-seed`。`setup_arch()` 直接使用 ABL 传入的 FDT；`y700_dtb.S`/内嵌 DTB 已删除。
+  原 `dtbo_a` 整分区备份在 `artifacts/boot/dtbo_a-backup-before-abl.img`。
+- `pack_boot.py` 只用 .361 stock boot 的 header 做骨架，DTB 段换成主线 DTB；AVB
+  vbmeta/footer 丢掉（解锁设备）。Image 由 `wrap_image.py` 前置 0x180000 B，使真实
+  `_text` 落在 `0xa0200000`（2 MiB 对齐）。
 - 不能 `fastboot boot`（ABL 不支持）；只能刷 `boot_a`。写 `boot_a` 会把
   `slot-successful:a` 清成 no；每次启动失败会消耗 `slot-retry-count:a`，耗尽后 ABL
   自动切到 slot b（原厂 Android）。`fastboot set_active a` 可把 retry 重置为 7。
@@ -178,12 +181,18 @@ fastboot reboot
 
 ## 当前可启动产物（WSL `/home/river/y700/`，Windows `artifacts/boot/`）
 
-- `boot-y700-7.3.10-usbnet-gpufw-ttyfix.img` — **当前 boot_a 上的最终启动镜像**：
-  7.3.10 + 46 补丁 + 12GB DTS（simplefb disabled、mdss_dp disabled）+ 旧 config +
-  显示/触摸/typec/USB 网卡/VBUS =y + initramfs（新 a650 固件、/dev/pts、ttyGS0 后台修复）。
-  （上一版 `boot-y700-7.3.10-displaycfg4.img` 仍保留作回退。）
+- **`boot-y700-7.3.10-abl-lean.img` — 当前 boot_a 上的最终启动镜像**（16,220,160 B，
+  SHA-256 `57a88586d302fec72a57236c17b271245a4b6f4f2e9feef7497efcb355cee7d3`）：
+  7.3.10 #13 + 46 补丁 + ABL 填内存的主线 DTB + 极简 initramfs（392,337 B，仅 4 个
+  固件）+ `CONFIG_LOGO=n` + dmesg 清零/启动优化。需配合 `dtbo_a` 的
+  `artifacts/boot/dtbo-y700-abl.img`（434 B）使用。
+- `boot-y700-abl-mem.img` — 带 RNDIS/ACM 调试 initramfs 的救援镜像（PC USB 直连时
+  提供 `169.254.42.1` + COM8）；`dtbo_a-backup-before-abl.img` 是切 ABL 方案前的原厂
+  `dtbo_a` 整分区备份。
 - `y700-ubuntu.img.gz` / `y700-ubuntu.img`（`artifacts/rootfs/`）— 4G ext4 rootfs 镜像
   （已写入 sda18，之后在线 resize 到 224G；后来安装了 GNOME 桌面，sda18 上为最新状态）。
-- `Image-7.3.10-usbnet.gz`；源码在 `/home/river/y700/linux/build-oldcfg`（配置 `.config`）。
+- `Image-7.3.10-abl-lean.gz`、`y700-initramfs-min.cpio.gz`、`mainline-y700-abl.dtb`；
+  源码在 `/home/river/y700/linux/build-oldcfg`（配置 `.config`）。
 - `downloads/linuxfw/a650_{sqe.fw,gmu.bin}` — 从 kernel.org linux-firmware 取的新 GPU 固件。
-- 详细命令/实验见 [docs/status.md](docs/status.md) 与 [docs/ubuntu-install.md](docs/ubuntu-install.md)。
+- 详细命令/实验见 [docs/status.md](docs/status.md)、
+  [docs/boot-optimization.md](docs/boot-optimization.md) 与 [docs/ubuntu-install.md](docs/ubuntu-install.md)。

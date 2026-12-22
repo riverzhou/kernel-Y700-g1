@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Build the Y700 ABL-DTB lean boot image inside WSL.
+#
+# Required environment/paths:
+#   KERNEL_DIR  Linux tree (default /home/river/y700/linux)
+#   BUILD_DIR   O= build dir (default $KERNEL_DIR/build-oldcfg)
+#   FW_DIR      directory with the four firmware blobs (default /home/river/y700/initramfs-fw)
+#   STOCK_BOOT  stock v2 boot skeleton (default /mnt/d/GitHub/Y700/downloads/ota361/extracted/boot.img)
+#   OUT_DIR     output directory (default /home/river/y700)
+#   REPO        this repository as seen from WSL (default /mnt/d/GitHub/Y700)
+set -euo pipefail
+
+KERNEL_DIR=${KERNEL_DIR:-/home/river/y700/linux}
+BUILD_DIR=${BUILD_DIR:-$KERNEL_DIR/build-oldcfg}
+FW_DIR=${FW_DIR:-/home/river/y700/initramfs-fw}
+STOCK_BOOT=${STOCK_BOOT:-/mnt/d/GitHub/Y700/downloads/ota361/extracted/boot.img}
+OUT_DIR=${OUT_DIR:-/home/river/y700}
+REPO=${REPO:-/mnt/d/GitHub/Y700}
+export PATH=/usr/lib/llvm-23/bin:/usr/bin:/bin:/usr/sbin:/sbin
+
+mkdir -p "$OUT_DIR" "$BUILD_DIR"
+cp "$REPO/kernel/config/y700-abl-lean.config" "$BUILD_DIR/.config"
+make -C "$KERNEL_DIR" ARCH=arm64 LLVM=1 O="$BUILD_DIR" olddefconfig
+make -C "$KERNEL_DIR" ARCH=arm64 LLVM=1 O="$BUILD_DIR" DTC_FLAGS=-@ \
+    -j"$(nproc)" qcom/sm8250-lenovo-tb9707f.dtb
+make -C "$KERNEL_DIR" ARCH=arm64 LLVM=1 O="$BUILD_DIR" LOCALVERSION= \
+    -j"$(nproc)" Image
+
+DTB="$BUILD_DIR/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtb"
+IMAGE="$BUILD_DIR/arch/arm64/boot/Image"
+python3 "$REPO/scripts/wrap_image.py" "$IMAGE" "$OUT_DIR/Image-7.3.10-abl-lean.wrapped"
+gzip -9 -n -c "$OUT_DIR/Image-7.3.10-abl-lean.wrapped" > "$OUT_DIR/Image-7.3.10-abl-lean.gz"
+python3 "$REPO/scripts/build_initramfs.py" --fw-dir "$FW_DIR" \
+    --out "$OUT_DIR/y700-initramfs-min.cpio.gz"
+python3 "$REPO/scripts/pack_boot.py" "$STOCK_BOOT" \
+    "$OUT_DIR/Image-7.3.10-abl-lean.gz" "$OUT_DIR/y700-initramfs-min.cpio.gz" \
+    "$DTB" "$OUT_DIR/boot-y700-7.3.10-abl-lean.img"
+sha256sum "$OUT_DIR/boot-y700-7.3.10-abl-lean.img" \
+    "$OUT_DIR/Image-7.3.10-abl-lean.gz" "$OUT_DIR/y700-initramfs-min.cpio.gz" "$DTB"

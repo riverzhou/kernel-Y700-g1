@@ -349,3 +349,60 @@
   4.19.157 kernel，恢复 123313 kallsyms；非我们的 7.3.10）核对设置；已定位符号
   `dsi_phy_hw_v4_0_enable/lane_settings`、`dsi_pll_7nm_lock_status`、`smb5_*`，尚未反编译。
 - 更新 README/AGENTS 顶部状态（GNOME/Wayland/Vulkan/USB 网卡），git commit。
+
+## 2026-12-22 15:32–16:30：ABL DTB、dmesg 清零、initramfs 精简与启动优化
+
+详细记录、复现命令和回滚方法见 [docs/boot-optimization.md](boot-optimization.md)。
+
+- **ABL 填内存已实机验证**：删除 DTS 中所有 `/memory` 硬编码；boot.img 的 DTB 段
+  改放带 symbols 的主线 DTB（`DTC_FLAGS=-@`），`dtbo_a` 改为匹配本机 board-id 的
+  434 B 占位 overlay；原 `dtbo_a` 整分区备份在
+  `artifacts/boot/dtbo_a-backup-before-abl.img`。`setup.c` 不再切到内嵌 DTB，
+  `y700_dtb.S`/`.y700_dtb` 段/相关 Makefile 条目已删除。实机
+  `/proc/device-tree/memory/reg` 为 ABL 的三组 bank，`MemTotal 11813740 kB`，
+  `/proc/iomem` Kernel code `a0200000-a230ffff`（2 MiB 对齐）。
+- **无 PC USB 慢启动根因定位**：旧 journal `work/journal-boot-2.txt` 的
+  `Startup finished ... 2min 36.023s (userspace)` 是
+  `systemd-networkd-wait-online.service` 2 分钟超时挡住 GDM；`work/dmesg-current.txt`
+  的 314 s `systemd 259.9` 是 apt 升级后的 daemon-reexec，不是启动耗时。已 mask 两个
+  wait-online 服务，覆盖 `systemd-user-sessions.service` 去掉 network/remote-fs 排序，
+  禁用 open-iscsi/iscsid 与冗余 NetworkManager/netplan-config/networkd-dispatcher；
+  有线由 systemd-networkd 管理。新版 initramfs 不再有 RNDIS/ACM gadget 或 ttyGS0
+  等待。最终无 PC 直连、仅 hub+有线网卡时 SSH `192.168.3.109` 正常。
+- **企鹅 logo**：`CONFIG_LOGO` 关闭（`# CONFIG_LOGO is not set`），cmdline 去掉
+  `logo.nologo`。
+- **dmesg 清零**：最终实机 `dmesg --level=err,warn` 为 0 行，kernel warning 0 行；
+  `journalctl -b -p err` 最终 boot 仅一条用户态 GDM 的 `GLib: g_strrstr` 非致命断言
+  （不是内核错误；前一次 boot 该命令无条目，未清 journal 冒充修复）。
+  修复包括：Image 前置 0x180000 B 包装对齐；clk orphan reparent 不再提前开关未 prepare
+  的 DSI PLL；PSCI `DENIED` 不再报 firmware bug；GPU/ktz/UFS 可选 regulator；
+  bq27xxx/UFS/NVT 日志降级；`HIDRAW=y`；`OSM_L3=y`；`HW_RANDOM_QCOM=y`；
+  `QCOM_ICC_BWMON=y`；关闭未用节点；去掉 `clk_ignore_unused` 等三个 ignore 参数；
+  `irqchip.gicv3_nolpi=1`。仍余两条 KERN_INFO 的 `sync_state pending due to gmu`
+  （GMU 无独立 platform driver，不是 error/warn）。
+- **initramfs 精简**：旧 13,659,384 B / 31 条目 → 新
+  `artifacts/boot/y700-initramfs-min.cpio.gz` 392,337 B / 16 条目。新 init 为
+  `kernel/initramfs/init.c` 编译的静态 ELF（无 BusyBox/脚本/gadget/telnetd/udhcpd）；
+  固件只保留 `nt36523.bin`、`a650_gmu.bin`、`a650_sqe.fw`、`a650_zap.mbn`。
+  构建脚本 `scripts/build_initramfs.py`、`scripts/build_boot.sh`。
+- **启动优化**：最终 `systemd-analyze` 1.321s kernel + 3.069s userspace = 4.391s，
+  `graphical.target` userspace 2.526s；GNOME Shell 注册约 7.2s。禁用
+  udisks2/power-profiles-daemon/switcheroo-control 等非关键服务，enable y700 linger，
+  隐藏多余 autostart，禁用 web-search/snapd 扩展。
+- **黑屏/电源键**：旧日志确认黑屏后按电源键实际触发 logind poweroff。已设
+  `/etc/systemd/logind.conf.d/zz-y700-powerkey.conf` 的 power/suspend/hibernate 键
+  `ignore`（长按仍 poweroff），GNOME `idle-delay=0`、screensaver idle/lock off、
+  ac/battery sleep timeout 0、power-button-action `nothing`；autologin PAM 去掉
+  `pam_gnome_keyring` 可选项（备份 `.y700-backup`）。
+- **最终镜像**：`artifacts/boot/boot-y700-7.3.10-abl-lean.img`
+  SHA-256 `57a88586d302fec72a57236c17b271245a4b6f4f2e9feef7497efcb355cee7d3`，
+  16,220,160 B；内核 `7.3.10 #13 SMP PREEMPT Tue Dec 22 16:28:44 CST 2026`；
+  boot_a 回读前 16,220,160 B 的 SHA-256 与产物一致；dtbo_a 回读前 434 B SHA-256 为
+  `45424f67...`。内核源码 WSL 分支提交 `de113e0fb`，补丁
+  `patches/y700-abl-lean-cleanup.patch`。
+- **充电配置安全修正**：发现旧 `y700-display.config` / `build-oldcfg/.config` 实际是
+  `CONFIG_CHARGER_QCOM_PM8150B=m`（旧文档误写为未设置；模块未安装/未加载）。最终
+  `kernel/config/y700-abl-lean.config` 已改为 `# CONFIG_CHARGER_QCOM_PM8150B is not set`，
+  `CONFIG_CHARGER_QCOM_SMB2` 同样未设置；重建并运行 #13，实机 `/proc/config.gz` 确认。
+  仍待用户目视确认企鹅消失与长时间放置不黑屏；
+  Y700 真实 suspend/resume 未验证。

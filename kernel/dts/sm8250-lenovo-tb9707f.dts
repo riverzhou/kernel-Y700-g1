@@ -12,18 +12,6 @@
 	compatible = "lenovo,tb9707f", "qcom,sm8250";
 };
 
-/* RAM layout reported by this unit's ABL: 12 GB variant (three banks,
- * ~11.9 GiB).  The upstream/8 GB layout is wrong for this board: its first
- * bank runs 34 MiB past the 12 GB bank end and the other banks lose 4 GiB.
- * Source: ShioUmiusi/TB-9707F_Mainline issue #2 (ABL reg values) and
- * QingTin-YL's 12 GB unit.  If this tree is ever used on an 8 GB unit the
- * reg must be replaced (or copied from the vendor FDT at boot).
- */
-&{/memory} {
-	reg = <0x0 0x80000000 0x0 0x39900000>,
-	      <0x2 0x00000000 0x1 0x80000000>,
-	      <0x0 0xc0000000 0x1 0x40000000>;
-};
 
 &display_panel {
 	compatible = "lenovo,tb9707f-nt36523", "novatek,nt36523";
