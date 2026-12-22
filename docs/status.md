@@ -952,3 +952,17 @@
   → step0）；0x1067/68=ea 3e（−1700）、0x107E/F=57 e7（4380）。仍 Full / Not charging
   （100%，4.474 V，37.3 °C）。注：GAUGE_VOLTAGE 没有 sysfs 属性（未加 power_supply_attrs），
   只通过 power_supply_get_property 读。
+
+### 2026-12-23 06:17–06:23：CPU 调度/极限性能复核（无代码改动）
+
+- 8 核 `yes` 满载（#36，schedutil+EAS+uclamp）：
+  - t=10 s：little 1804800 / mid 2419200 / prime 3187200 —— 全部最高频；
+  - t=20–60 s：little 1804800（不变）、mid 2342400（96.9%）、prime 2841600（89.2%），
+    60 s 内稳定不再下降；thermal cooling `cpufreq-cpu4` 1/17、`cpufreq-cpu7` 0–1/20；
+    cpu 热区 passive trip 90000/95000 µC（mainline sm8250.dtsi，hysteresis 2000）触发；
+  - 停止负载后回到 idle 频率（~1.4 G/0.71 G/0.84 G）。
+- 单线程 `yes`：有时先在 mid 2419200 跑几秒，随后迁到 prime 3187200 并保持（t=10/20/30 s
+  均 prime 3187200）；也有直接落 prime 的情况。EAS 能耗优先的 placement，可自愈。
+- 结论：调度链路完整（EAS on、schedutil、EM、capacity 253/777/1024、uclamp 开），
+  短时满载可打满三簇最高频；持续满载的降频来自 90 °C 热保护，不是调度器限制。
+  未做 benchmark；未与 stock 的 trip 温度对比。
