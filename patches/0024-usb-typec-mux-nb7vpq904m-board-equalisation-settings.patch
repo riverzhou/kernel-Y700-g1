@@ -1,0 +1,154 @@
+From: ShioUmiusi <i@seaslug.moe>
+Subject: [PATCH 5/5] usb: typec: mux: nb7vpq904m: allow board specific equalisation settings
+
+
+The driver defaults suit a short trace, but leave no margin when the
+SuperSpeed pair runs through a hub. Vendors calibrate equalisation, flat
+gain, output compression and loss match per channel and per plug
+orientation.
+
+Add optional properties for those four settings, four 8-bit values in
+port order A, B, C, D, with an optional -reverse variant for the reverse
+plug orientation. Values are checked against the register field width
+and a property of the wrong length is refused instead of ignored.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+---
+diff --git a/drivers/usb/typec/mux/nb7vpq904m.c b/drivers/usb/typec/mux/nb7vpq904m.c
+index 13f8fe0..6cfd6ca 100644
+--- a/drivers/usb/typec/mux/nb7vpq904m.c
++++ b/drivers/usb/typec/mux/nb7vpq904m.c
+@@ -24,6 +24,9 @@
+ #define NB7_CHND		3
+ #define NB7_IS_CHAN_AD(channel) (channel == NB7_CHNA || channel == NB7_CHND)
+ 
++/* a per port value of 0xff keeps the driver default */
++#define NB7_UNDEFINED			0xff
++
+ #define GEN_DEV_SET_REG			0x00
+ 
+ #define GEN_DEV_SET_CHIP_EN		BIT(0)
+@@ -67,6 +70,12 @@ struct nb7vpq904m {
+ 	struct typec_switch_dev *sw;
+ 
+ 	bool removing;
++
++	/* board supplied equalisation, [0] = normal, [1] = reverse plug */
++	u8 eq[2][4];
++	u8 flat_gain[2][4];
++	u8 out_comp[2][4];
++	u8 loss_match[2][4];
+ 	struct typec_retimer *retimer;
+ 
+ 	bool swap_data_lanes;
+@@ -96,6 +105,19 @@ static void nb7vpq904m_set_channel(struct nb7vpq904m *nb7, unsigned int channel,
+ 		loss_match = NB7_IS_CHAN_AD(channel) ? 0x1 : 0x3;
+ 	}
+ 
++	if (!dp) {
++		unsigned int o = (nb7->orientation == TYPEC_ORIENTATION_REVERSE);
++
++		if (nb7->eq[o][channel] != 0xff)
++			eq = nb7->eq[o][channel];
++		if (nb7->flat_gain[o][channel] != 0xff)
++			flat_gain = nb7->flat_gain[o][channel];
++		if (nb7->out_comp[o][channel] != 0xff)
++			out_comp = nb7->out_comp[o][channel];
++		if (nb7->loss_match[o][channel] != 0xff)
++			loss_match = nb7->loss_match[o][channel];
++	}
++
+ 	regmap_update_bits(nb7->regmap, EQ_SETTING_REG(channel),
+ 			   EQ_SETTING_MASK, FIELD_PREP(EQ_SETTING_MASK, eq));
+ 	regmap_update_bits(nb7->regmap, OUTPUT_COMPRESSION_AND_POL_REG(channel),
+@@ -388,6 +410,60 @@ out_error:
+ 	return ret;
+ }
+ 
++/*
++ * Read four per port values of "prop", plus an optional "prop-reverse"
++ * variant for the reverse plug orientation. NB7_UNDEFINED keeps the
++ * driver default for one port; anything wider than the register field
++ * is a device tree bug, so refuse it instead of masking it silently.
++ */
++static int nb7vpq904m_parse_equaliser_prop(struct device *dev, const char *prop,
++					   u8 value[2][4], u8 max)
++{
++	char name[32];
++	int count, ret, i;
++
++	count = device_property_count_u8(dev, prop);
++	if (count < 0)
++		return 0;
++	if (count != 4) {
++		dev_err(dev, "%s must have 4 elements, found %d\n", prop, count);
++		return -EINVAL;
++	}
++
++	ret = device_property_read_u8_array(dev, prop, value[0], 4);
++	if (ret)
++		return ret;
++
++	snprintf(name, sizeof(name), "%s-reverse", prop);
++	count = device_property_count_u8(dev, name);
++	if (count < 0) {
++		memcpy(value[1], value[0], 4);
++	} else {
++		if (count != 4) {
++			dev_err(dev, "%s must have 4 elements, found %d\n", name, count);
++			return -EINVAL;
++		}
++		ret = device_property_read_u8_array(dev, name, value[1], 4);
++		if (ret)
++			return ret;
++	}
++
++	for (i = 0; i < 4; i++) {
++		if (value[0][i] != NB7_UNDEFINED && value[0][i] > max) {
++			dev_err(dev, "%s[%d] = %u, out of range (max %u)\n",
++				prop, i, (unsigned int)value[0][i], (unsigned int)max);
++			return -EINVAL;
++		}
++		if (value[1][i] != NB7_UNDEFINED && value[1][i] > max) {
++			dev_err(dev, "%s[%d] = %u, out of range (max %u)\n",
++				name, i, (unsigned int)value[1][i], (unsigned int)max);
++			return -EINVAL;
++		}
++	}
++
++	return 0;
++}
++
+ static int nb7vpq904m_probe(struct i2c_client *client)
+ {
+ 	struct device *dev = &client->dev;
+@@ -448,6 +524,29 @@ static int nb7vpq904m_probe(struct i2c_client *client)
+ 	if (ret)
+ 		goto err_mux_put;
+ 
++	/*
++	 * Board supplied equalisation: the driver defaults suit a short trace
++	 * but leave no margin when the SuperSpeed pair runs through a hub, so
++	 * let the board describe its own settings.
++	 */
++	memset(nb7->eq, NB7_UNDEFINED, sizeof(nb7->eq));
++	memset(nb7->flat_gain, NB7_UNDEFINED, sizeof(nb7->flat_gain));
++	memset(nb7->out_comp, NB7_UNDEFINED, sizeof(nb7->out_comp));
++	memset(nb7->loss_match, NB7_UNDEFINED, sizeof(nb7->loss_match));
++
++	ret = nb7vpq904m_parse_equaliser_prop(dev, "onnn,eq", nb7->eq, 7);
++	if (ret)
++		goto err_switch_unregister;
++	ret = nb7vpq904m_parse_equaliser_prop(dev, "onnn,flat-gain", nb7->flat_gain, 3);
++	if (ret)
++		goto err_switch_unregister;
++	ret = nb7vpq904m_parse_equaliser_prop(dev, "onnn,output-comp", nb7->out_comp, 3);
++	if (ret)
++		goto err_switch_unregister;
++	ret = nb7vpq904m_parse_equaliser_prop(dev, "onnn,loss-match", nb7->loss_match, 3);
++	if (ret)
++		goto err_switch_unregister;
++
+ 	if (nb7->vcc_supply) {
+ 		ret = regulator_enable(nb7->vcc_supply);
+ 		if (ret) {

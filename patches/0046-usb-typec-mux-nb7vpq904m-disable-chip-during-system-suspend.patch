@@ -1,0 +1,84 @@
+From 146115a02908928469b67133493fd872d4ce3fc3 Mon Sep 17 00:00:00 2001
+From: Jiekai He <i@seaslug.moe>
+Date: Mon, 14 Dec 2026 06:05:04 +0800
+Subject: [PATCH] usb: typec: nb7vpq904m: disable chip during system suspend
+
+During system suspend (s2idle), the SoC DWC3 controller and QMP Combo
+PHY power down via dwc3_core_exit(), while the NB7VPQ904M linear
+redriver lacks dev_pm_ops and keeps GEN_DEV_SET_CHIP_EN asserted. Its
+integrated 50 ohm Rx terminations remain visible to an upstream
+SuperSpeed hub, causing host Rx.Detect to leave the port stuck in
+DeviceEnumerating (Unknown Device) throughout suspend.
+
+Add DEFINE_SIMPLE_DEV_PM_OPS to clear GEN_DEV_SET_CHIP_EN on suspend
+and restore the active configuration via nb7vpq904m_set() on resume.
+Using regular suspend/resume (rather than late/early) ensures I2C
+controllers such as i2c-qcom-geni remain runtime-PM accessible.
+
+Verified on Lenovo Legion Y700 (TB-9707F, SM8250): SuperSpeed hub port
+cleanly reports NoDevice across s2idle and automatically re-enumerates
+at SuperSpeed on resume with 0x00..0x09 registers intact.
+
+Signed-off-by: Jiekai He <i@seaslug.moe>
+---
+ drivers/usb/typec/mux/nb7vpq904m.c | 30 ++++++++++++++++++++++++++++++
+ 1 file changed, 30 insertions(+)
+
+diff --git a/drivers/usb/typec/mux/nb7vpq904m.c b/drivers/usb/typec/mux/nb7vpq904m.c
+index 494133031..dcd15c3aa 100644
+--- a/drivers/usb/typec/mux/nb7vpq904m.c
++++ b/drivers/usb/typec/mux/nb7vpq904m.c
+@@ -8,6 +8,7 @@
+ #include <linux/mutex.h>
+ #include <linux/kernel.h>
+ #include <linux/module.h>
++#include <linux/pm.h>
+ #include <linux/regmap.h>
+ #include <linux/bitfield.h>
+ #include <linux/of_graph.h>
+@@ -659,6 +660,34 @@ static void nb7vpq904m_remove(struct i2c_client *client)
+ 	typec_switch_put(nb7->typec_switch);
+ }
+ 
++static int nb7vpq904m_suspend(struct device *dev)
++{
++	struct nb7vpq904m *nb7 = dev_get_drvdata(dev);
++	int ret;
++
++	mutex_lock(&nb7->lock);
++	ret = regmap_update_bits(nb7->regmap, GEN_DEV_SET_REG,
++				 GEN_DEV_SET_CHIP_EN, 0);
++	mutex_unlock(&nb7->lock);
++
++	return ret;
++}
++
++static int nb7vpq904m_resume(struct device *dev)
++{
++	struct nb7vpq904m *nb7 = dev_get_drvdata(dev);
++	int ret;
++
++	mutex_lock(&nb7->lock);
++	ret = nb7vpq904m_set(nb7);
++	mutex_unlock(&nb7->lock);
++
++	return ret;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(nb7vpq904m_pm_ops,
++				nb7vpq904m_suspend, nb7vpq904m_resume);
++
+ static const struct i2c_device_id nb7vpq904m_table[] = {
+ 	{ .name = "nb7vpq904m" },
+ 	{ }
+@@ -675,6 +704,7 @@ static struct i2c_driver nb7vpq904m_driver = {
+ 	.driver = {
+ 		.name = "nb7vpq904m",
+ 		.of_match_table = nb7vpq904m_of_table,
++		.pm = pm_sleep_ptr(&nb7vpq904m_pm_ops),
+ 	},
+ 	.probe		= nb7vpq904m_probe,
+ 	.remove		= nb7vpq904m_remove,
+-- 
+2.43.0
+

@@ -1,0 +1,27 @@
+From bc1090f0bb407b5f3b6d689a487d99a70fbb8965 Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Sat, 7 Nov 2026 05:29:32 +0800
+Subject: [PATCH 2/18] arm64: dts: qcom: pm8150l: add a label to the PMIC node
+
+Board DTs need to reference the PM8150L to describe the LAB/IBB regulators
+that supply panel bias. Without a label the only way in is the full path,
+which breaks as soon as the node is renamed.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+---
+ arch/arm64/boot/dts/qcom/pm8150l.dtsi | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/pm8150l.dtsi b/arch/arm64/boot/dts/qcom/pm8150l.dtsi
+index 3911d6d..c97130b 100644
+--- a/arch/arm64/boot/dts/qcom/pm8150l.dtsi
++++ b/arch/arm64/boot/dts/qcom/pm8150l.dtsi
+@@ -109,7 +109,7 @@
+ 		};
+ 	};
+ 
+-	pmic@5 {
++	pm8150l: pmic@5 {
+ 		compatible = "qcom,pm8150l", "qcom,spmi-pmic";
+ 		reg = <0x5 SPMI_USID>;
+ 		#address-cells = <1>;

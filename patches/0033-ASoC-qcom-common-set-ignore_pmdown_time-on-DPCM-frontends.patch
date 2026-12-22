@@ -1,0 +1,50 @@
+From 686446af4e1d068e7c94f77cc21aa412ecc1a6d8 Mon Sep 17 00:00:00 2001
+From: Jiekai He <i@seaslug.moe>
+Date: Sun, 13 Dec 2026 09:13:15 +0800
+Subject: [PATCH] ASoC: qcom: common: set ignore_pmdown_time on DPCM frontends
+
+qcom_snd_parse_of() sets link->ignore_pmdown_time = 1 only for DPCM
+backends, leaving DPCM frontends (which bind snd-soc-dummy with
+.use_pmdown_time = 1) on the default 5000 ms delayed DAPM powerdown.
+
+During stream teardown (hw_free -> close), the frontend DAPM widget
+stays active through hw_free, keeping downstream WCD9385 headphone PAs
+powered while qcom_snd_sdw_hw_free() disables and deprepares the
+SoundWire stream, and only powering down the PA in close() after
+q6afe_port_stop() and sdw_release_stream(). This defeats WCD9385
+hardware CNP ramping and causes an audible teardown pop on suspend and
+rate switches.
+
+Move link->ignore_pmdown_time = 1 into the shared DPCM block
+(if (platform || !codec)) so frontends power down synchronously before
+SoundWire/AFE teardown.
+
+Fixes: c149982c0176 ("ASoC: qcom: common: Parse common bindings for QCOM sound cards")
+Signed-off-by: Jiekai He <i@seaslug.moe>
+---
+ sound/soc/qcom/common.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/sound/soc/qcom/common.c b/sound/soc/qcom/common.c
+index d9f256d51..587cd7034 100644
+--- a/sound/soc/qcom/common.c
++++ b/sound/soc/qcom/common.c
+@@ -299,7 +299,6 @@ int qcom_snd_parse_of(struct snd_soc_card *card)
+ 			if (platform) {
+ 				/* DPCM backend */
+ 				link->no_pcm = 1;
+-				link->ignore_pmdown_time = 1;
+ 			}
+ 		} else {
+ 			/* DPCM frontend */
+@@ -312,6 +311,7 @@ int qcom_snd_parse_of(struct snd_soc_card *card)
+ 			/* DPCM */
+ 			link->ignore_suspend = 1;
+ 			link->nonatomic = 1;
++			link->ignore_pmdown_time = 1;
+ 		}
+ 
+ 		link->stream_name = link->name;
+-- 
+2.43.0
+

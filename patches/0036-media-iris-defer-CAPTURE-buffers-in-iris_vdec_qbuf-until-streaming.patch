@@ -1,0 +1,48 @@
+From f7970738f07293487d6e16f96d3f351cefa8536e Mon Sep 17 00:00:00 2001
+From: Jiekai He <i@seaslug.moe>
+Date: Sun, 13 Dec 2026 10:47:29 +0800
+Subject: [PATCH] media: iris: defer CAPTURE buffers in iris_vdec_qbuf() until
+ streaming
+
+iris_vb2_start_streaming() and iris_queue_internal_buffers() intentionally
+defer submitting BUF_DPB and BUF_OUTPUT (CAPTURE) buffers to the firmware
+until both queues are streaming (inst->state == IRIS_INST_STREAMING).
+
+However, iris_vdec_qbuf() only checks !vb2_is_streaming(q). When a client
+restarts CAPTURE before OUTPUT (for example during a seek in GStreamer
+v4l2h264dec with gtk4paintablesink), CAPTURE enters
+IRIS_INST_OUTPUT_STREAMING with vb2_is_streaming(cap_q) == true while
+OUTPUT is still stopped and BUF_DPB buffers remain deferred. Any CAPTURE
+buffer queued in that window bypasses deferral and sends
+HFI_CMD_SESSION_FILL_BUFFER prematurely to the firmware. On SM8250
+(HFI Gen1), the firmware immediately bounces FTB_DONE back, triggering
+"error in ftb done", transitioning the instance to IRIS_INST_ERROR, and
+failing the subsequent OUTPUT STREAMON with -EBUSY.
+
+Match iris_vb2_start_streaming() by deferring BUF_OUTPUT buffers in
+iris_vdec_qbuf() whenever inst->state != IRIS_INST_STREAMING so they are
+submitted together with BUF_DPB once OUTPUT starts streaming.
+
+Fixes: 17f2a485ca67 ("media: iris: implement vb2 ops for buf_queue and firmware response")
+Signed-off-by: Jiekai He <i@seaslug.moe>
+---
+ drivers/media/platform/qcom/iris/iris_vdec.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/media/platform/qcom/iris/iris_vdec.c b/drivers/media/platform/qcom/iris/iris_vdec.c
+index 9e228b704..0f6b560ae 100644
+--- a/drivers/media/platform/qcom/iris/iris_vdec.c
++++ b/drivers/media/platform/qcom/iris/iris_vdec.c
+@@ -440,7 +440,8 @@ int iris_vdec_qbuf(struct iris_inst *inst, struct vb2_v4l2_buffer *vbuf)
+ 		iris_set_ts_metadata(inst, vbuf);
+ 
+ 	q = v4l2_m2m_get_vq(inst->m2m_ctx, vb2->type);
+-	if (!vb2_is_streaming(q)) {
++	if (!vb2_is_streaming(q) ||
++	    (buf->type == BUF_OUTPUT && inst->state != IRIS_INST_STREAMING)) {
+ 		buf->attr |= BUF_ATTR_DEFERRED;
+ 		return 0;
+ 	}
+-- 
+2.43.0
+

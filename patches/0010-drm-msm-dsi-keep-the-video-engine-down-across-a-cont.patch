@@ -1,0 +1,84 @@
+From c04edf4587d16ee4cf02b22fdebeb31aa37450c3 Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Sat, 7 Nov 2026 05:29:32 +0800
+Subject: [PATCH 10/18] drm/msm/dsi: keep the video engine down across a
+ controller reset
+
+dsi_sw_reset() reads DSI_CTRL, toggles the reset, then writes the value it
+read straight back. When Linux takes over a display the bootloader already
+started, that value has VID_MODE_EN set, so the write immediately restarts
+the video stream the reset was meant to stop, and the command engine stays
+blocked behind it.
+
+Re-enable the controller with VID_MODE_EN cleared, but only for the callers
+that are about to reconfigure the pipe (msm_dsi_host_power_on() and
+msm_dsi_host_disable()). The error recovery path (dsi_err_worker() on a FIFO
+underflow) must restore the engine it found: clearing VID_MODE_EN there
+would leave the panel showing its last frame permanently, because nothing
+re-enables the video path until the next mode set.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+---
+
+diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
+index 23aecf4..e5995f0 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi_host.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
+@@ -1135,7 +1135,13 @@ static void dsi_timing_setup(struct msm_dsi_host *msm_host, bool is_bonded_dsi)
+ 	}
+ }
+ 
+-static void dsi_sw_reset(struct msm_dsi_host *msm_host)
++/*
++ * stop_video: leave the video engine off after the reset. Set it when the
++ * caller is about to reconfigure the pipe (power on, or disabling the host);
++ * the error recovery path must restore the engine it found, or a FIFO
++ * underflow would leave the panel showing its last frame for good.
++ */
++static void dsi_sw_reset(struct msm_dsi_host *msm_host, bool stop_video)
+ {
+ 	u32 ctrl;
+ 
+@@ -1160,6 +1166,15 @@ static void dsi_sw_reset(struct msm_dsi_host *msm_host)
+ 	wmb(); /* controller out of reset */
+ 
+ 	if (ctrl & DSI_CTRL_ENABLE) {
++		/*
++		 * The value read above can come from the bootloader, which
++		 * leaves ENABLE|VID_MODE_EN|CMD_MODE_EN|LANE0/1/2 set; writing
++		 * it back restarts the video stream the reset was supposed to
++		 * stop, and the command engine stays blocked. The video path is
++		 * started later by dsi_op_mode_config().
++		 */
++		if (stop_video)
++			ctrl &= ~DSI_CTRL_VID_MODE_EN;
+ 		dsi_write(msm_host, REG_DSI_CTRL, ctrl);
+ 		wmb();	/* make sure dsi controller enabled again */
+ 	}
+@@ -1582,7 +1597,7 @@ static void dsi_err_worker(struct work_struct *work)
+ 
+ 	pr_err_ratelimited("%s: status=%x\n", __func__, status);
+ 	if (status & DSI_ERR_STATE_MDP_FIFO_UNDERFLOW)
+-		dsi_sw_reset(msm_host);
++		dsi_sw_reset(msm_host, false);
+ 
+ 	/* It is safe to clear here because error irq is disabled. */
+ 	msm_host->err_work_state = 0;
+@@ -2474,7 +2489,7 @@ int msm_dsi_host_disable(struct mipi_dsi_host *host)
+ 	 * the cmd engine will be blocked.
+ 	 * Reset to disable video engine so that we can send off cmd.
+ 	 */
+-	dsi_sw_reset(msm_host);
++	dsi_sw_reset(msm_host, true);
+ 
+ 	return 0;
+ }
+@@ -2537,7 +2552,7 @@ int msm_dsi_host_power_on(struct mipi_dsi_host *host,
+ 	}
+ 
+ 	dsi_timing_setup(msm_host, is_bonded_dsi);
+-	dsi_sw_reset(msm_host);
++	dsi_sw_reset(msm_host, true);
+ 	dsi_ctrl_enable(msm_host, phy_shared_timings, phy);
+ 
+ 	msm_host->power_on = true;

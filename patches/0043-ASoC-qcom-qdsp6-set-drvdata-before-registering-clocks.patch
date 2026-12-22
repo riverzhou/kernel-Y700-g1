@@ -1,0 +1,50 @@
+From e52867c8f0e26df6366117c60d26f96f6761adfd Mon Sep 17 00:00:00 2001
+From: Jiekai He <i@seaslug.moe>
+Date: Sun, 13 Dec 2026 15:43:13 +0800
+Subject: [PATCH] ASoC: qcom: qdsp6: set drvdata before registering clocks in
+ q6dsp_clock_dev_probe()
+
+During ADSP subsystem restart (SSR), devm_clk_hw_register() reparents
+orphaned child clocks and synchronously invokes clk_q6dsp_prepare().
+Because dev_set_drvdata(dev, cc) was called only after registration,
+dev_get_drvdata(clk->dev) returned NULL and triggered a kernel Oops at
+cc->desc (+0x350) inside pdr_indack_work.
+
+Set drvdata before registering clocks.
+
+Verified on Lenovo Legion Y700 (TB-9707F, SM8250) in #22/#23.
+
+Signed-off-by: Jiekai He <i@seaslug.moe>
+---
+ sound/soc/qcom/qdsp6/q6dsp-lpass-clocks.c | 9 ++-------
+ 1 file changed, 2 insertions(+), 7 deletions(-)
+
+diff --git a/sound/soc/qcom/qdsp6/q6dsp-lpass-clocks.c b/sound/soc/qcom/qdsp6/q6dsp-lpass-clocks.c
+index ab7d205..2d6cd7f 100644
+--- a/sound/soc/qcom/qdsp6/q6dsp-lpass-clocks.c
++++ b/sound/soc/qcom/qdsp6/q6dsp-lpass-clocks.c
+@@ -144,6 +144,7 @@ int q6dsp_clock_dev_probe(struct platform_device *pdev)
+ 
+ 	cc->desc = desc;
+ 	cc->dev = dev;
++	dev_set_drvdata(dev, cc);
+ 	q6dsp_clks = desc->clks;
+ 
+ 	for (i = 0; i < desc->num_clks; i++) {
+@@ -174,12 +175,6 @@ int q6dsp_clock_dev_probe(struct platform_device *pdev)
+ 			return ret;
+ 	}
+ 
+-	ret = devm_of_clk_add_hw_provider(dev, q6dsp_of_clk_hw_get, cc);
+-	if (ret)
+-		return ret;
+-
+-	dev_set_drvdata(dev, cc);
+-
+-	return 0;
++	return devm_of_clk_add_hw_provider(dev, q6dsp_of_clk_hw_get, cc);
+ }
+ EXPORT_SYMBOL_GPL(q6dsp_clock_dev_probe);
+-- 
+2.43.0
+

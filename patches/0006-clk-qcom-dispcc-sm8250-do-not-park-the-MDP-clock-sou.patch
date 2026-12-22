@@ -1,0 +1,40 @@
+From f889eb6dbe32ce8635ad5c1b943c033c5dc2e127 Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Sat, 7 Nov 2026 05:29:32 +0800
+Subject: [PATCH 6/18] clk: qcom: dispcc-sm8250: do not park the MDP clock
+ source at init
+
+clk_rcg2_shared_ops parks a clock in its init callback by switching the
+parent to XO. That is the right thing for a clock nobody has claimed yet, but
+it also reprograms the PLL the bootloader set up for the display that is
+already scanning out.
+
+On the Lenovo Y700 the MDP clock source is running when Linux starts; parking
+it during dispcc probe leaves the panel dark. Use
+clk_rcg2_shared_no_init_park_ops, which keeps the shared-update behaviour but
+skips the init-time park.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+---
+ drivers/clk/qcom/dispcc-sm8250.c | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/clk/qcom/dispcc-sm8250.c b/drivers/clk/qcom/dispcc-sm8250.c
+index fdc0732..4fe615b 100644
+--- a/drivers/clk/qcom/dispcc-sm8250.c
++++ b/drivers/clk/qcom/dispcc-sm8250.c
+@@ -564,7 +564,13 @@ static struct clk_rcg2 disp_cc_mdss_mdp_clk_src = {
+ 		.parent_data = disp_cc_parent_data_5,
+ 		.num_parents = ARRAY_SIZE(disp_cc_parent_data_5),
+ 		.flags = CLK_SET_RATE_PARENT,
+-		.ops = &clk_rcg2_shared_ops,
++		/*
++		 * clk_rcg2_shared_ops parks the clock during init, which turns
++		 * off a PLL the bootloader left running. On this platform the
++		 * display is already up when Linux starts, and parking the MDP
++		 * clock source there takes the panel down with it.
++		 */
++		.ops = &clk_rcg2_shared_no_init_park_ops,
+ 	},
+ };
+ 

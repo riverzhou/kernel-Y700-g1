@@ -1,0 +1,98 @@
+From: ShioUmiusi <i@seaslug.moe>
+Subject: [PATCH] usb: typec: mux: nb7vpq904m: register a typec mux so mode changes reach the redriver
+
+The nb7vpq904m sits between the USB-C connector and the qmpphy on this
+board.  For the mode the port negotiates to reach the redriver, the driver
+has to expose a typec mux in the connector graph: the tcpm/mux core then
+forwards mode changes to nb7vpq904m_mux_set(), which re-arms the redriver
+whenever the mode actually changes.  Without it only the orientation
+switch is fed and SuperSpeed mode changes are never applied.
+
+Prior art: Neil Armstrong posted "[PATCH v2 0/4] usb: typec-mux: broadcast
+typec state to next mux for ptn36502 & nb7vpq904m retimers" (2024-06)
+with the same goal through a different, unmerged mechanism.  This is an
+independent implementation kept for this board.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+---
+
+diff --git a/drivers/usb/typec/mux/nb7vpq904m.c b/drivers/usb/typec/mux/nb7vpq904m.c
+index 6cfd6ca33..494133031 100644
+--- a/drivers/usb/typec/mux/nb7vpq904m.c
++++ b/drivers/usb/typec/mux/nb7vpq904m.c
+@@ -77,6 +77,7 @@ struct nb7vpq904m {
+ 	u8 out_comp[2][4];
+ 	u8 loss_match[2][4];
+ 	struct typec_retimer *retimer;
++	struct typec_mux_dev *mux;
+ 
+ 	bool swap_data_lanes;
+ 	struct typec_switch *typec_switch;
+@@ -331,6 +332,28 @@ static int nb7vpq904m_retimer_set(struct typec_retimer *retimer, struct typec_re
+ 	return typec_mux_set(nb7->typec_mux, &mux_state);
+ }
+ 
++static int nb7vpq904m_mux_set(struct typec_mux_dev *mux, struct typec_mux_state *state)
++{
++	struct nb7vpq904m *nb7 = typec_mux_get_drvdata(mux);
++	int ret = 0;
++
++	mutex_lock(&nb7->lock);
++
++	if (nb7->mode != state->mode) {
++		nb7->mode = state->mode;
++		nb7->svid = state->alt ? state->alt->svid : 0;
++
++		ret = nb7vpq904m_set(nb7);
++	}
++
++	mutex_unlock(&nb7->lock);
++
++	if (ret)
++		return ret;
++
++	return typec_mux_set(nb7->typec_mux, state);
++}
++
+ static const struct regmap_config nb7_regmap = {
+ 	.max_register = 0x1f,
+ 	.reg_bits = 8,
+@@ -469,6 +492,7 @@ static int nb7vpq904m_probe(struct i2c_client *client)
+ 	struct device *dev = &client->dev;
+ 	struct typec_switch_desc sw_desc = { };
+ 	struct typec_retimer_desc retimer_desc = { };
++	struct typec_mux_desc mux_desc = { };
+ 	struct nb7vpq904m *nb7;
+ 	int ret;
+ 
+@@ -583,8 +607,22 @@ static int nb7vpq904m_probe(struct i2c_client *client)
+ 		goto err_switch_unregister;
+ 	}
+ 
++	mux_desc.drvdata = nb7;
++	mux_desc.fwnode = dev->fwnode;
++	mux_desc.set = nb7vpq904m_mux_set;
++
++	nb7->mux = typec_mux_register(dev, &mux_desc);
++	if (IS_ERR(nb7->mux)) {
++		ret = dev_err_probe(dev, PTR_ERR(nb7->mux),
++				    "Error registering typec mux\n");
++		goto err_retimer_unregister;
++	}
++
+ 	return 0;
+ 
++err_retimer_unregister:
++	typec_retimer_unregister(nb7->retimer);
++
+ err_switch_unregister:
+ 	typec_switch_unregister(nb7->sw);
+ 
+@@ -608,6 +646,7 @@ static void nb7vpq904m_remove(struct i2c_client *client)
+ 
+ 	nb7->removing = true;
+ 
++	typec_mux_unregister(nb7->mux);
+ 	typec_retimer_unregister(nb7->retimer);
+ 	typec_switch_unregister(nb7->sw);
+ 

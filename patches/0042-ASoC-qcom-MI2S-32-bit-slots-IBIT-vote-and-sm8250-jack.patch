@@ -1,0 +1,271 @@
+From 07abc60413e4764dbe8efd7ae56c22c803f8287b Mon Sep 17 00:00:00 2001
+From: Jiekai He <i@seaslug.moe>
+Date: Sun, 13 Dec 2026 14:36:25 +0800
+Subject: [PATCH] ASoC: qcom: SM8250 MI2S 32-bit slots, IBIT clock vote, jack
+ DAIs, and CS35L45 slot width
+
+- Request MI2S IBIT = fs * ch * 32 in q6i2s_hw_params() and release the
+  AFE clock vote on shutdown so rate transitions (48/96 kHz) succeed.
+- Stop forcing S16_LE / 48 kHz in sm8250_be_hw_params_fixup() and set
+  32-bit TDM slots on MI2S codec DAIs.
+- Align cs35l45 asp_wl with cs35l45->slot_width when set_tdm_slot() is used.
+- Attach headset jack on RX_CODEC_DMA_RX_0..7 in qcom_snd_parse_of().
+
+Verified on Lenovo Legion Y700 (TB-9707F, SM8250) in #19/#20/#21
+(records/audio/226-240).
+
+Signed-off-by: Jiekai He <i@seaslug.moe>
+---
+ sound/soc/codecs/cs35l45.c       |  3 +-
+ sound/soc/qcom/common.c          |  8 ++++
+ sound/soc/qcom/qdsp6/q6afe-dai.c | 77 ++++++++++++++++++++++++++++++--
+ sound/soc/qcom/sm8250.c          | 65 +++++++++++----------------
+ 4 files changed, 110 insertions(+), 43 deletions(-)
+
+diff --git a/sound/soc/codecs/cs35l45.c b/sound/soc/codecs/cs35l45.c
+index a032bb2..167fabf 100644
+--- a/sound/soc/codecs/cs35l45.c
++++ b/sound/soc/codecs/cs35l45.c
+@@ -725,7 +725,8 @@ static int cs35l45_asp_hw_params(struct snd_pcm_substream *substream,
+ 			   CS35L45_GLOBAL_FS_MASK,
+ 			   global_fs << CS35L45_GLOBAL_FS_SHIFT);
+ 
+-	asp_wl = params_width(params);
++	/* 槽宽由机器驱动经 set_tdm_slot 给出时，字长跟随线上槽宽 */
++	asp_wl = cs35l45->slot_width ? cs35l45->slot_width : params_width(params);
+ 
+ 	if (cs35l45->slot_width)
+ 		asp_width = cs35l45->slot_width;
+diff --git a/sound/soc/qcom/common.c b/sound/soc/qcom/common.c
+index 587cd70..2fe40a8 100644
+--- a/sound/soc/qcom/common.c
++++ b/sound/soc/qcom/common.c
+@@ -371,6 +371,14 @@ int qcom_snd_wcd_jack_setup(struct snd_soc_pcm_runtime *rtd,
+ 
+ 	switch (cpu_dai->id) {
+ 	case LPI_MI2S_RX_0:
++	case RX_CODEC_DMA_RX_0:
++	case RX_CODEC_DMA_RX_1:
++	case RX_CODEC_DMA_RX_2:
++	case RX_CODEC_DMA_RX_3:
++	case RX_CODEC_DMA_RX_4:
++	case RX_CODEC_DMA_RX_5:
++	case RX_CODEC_DMA_RX_6:
++	case RX_CODEC_DMA_RX_7:
+ 	case TX_CODEC_DMA_TX_0:
+ 	case TX_CODEC_DMA_TX_1:
+ 	case TX_CODEC_DMA_TX_2:
+diff --git a/sound/soc/qcom/qdsp6/q6afe-dai.c b/sound/soc/qcom/qdsp6/q6afe-dai.c
+index 9203456..13b0346 100644
+--- a/sound/soc/qcom/qdsp6/q6afe-dai.c
++++ b/sound/soc/qcom/qdsp6/q6afe-dai.c
+@@ -125,18 +125,79 @@ static int q6afe_usb_hw_params(struct snd_pcm_substream *substream,
+ 	return 0;
+ }
+ 
++/*
++ * IBIT clock id for a given MI2S DAI.  The clock is requested from hw_params
++ * (where the rate and channel count are known) and released in shutdown:
++ * the AFE clock vote is per clk_id and stays enabled until it is told
++ * otherwise, so a second rate request would be rejected.
++ */
++static int q6afe_i2s_ibit_clk_id(int dai_id)
++{
++	switch (dai_id) {
++	case PRIMARY_MI2S_RX:
++		return Q6AFE_LPASS_CLK_ID_PRI_MI2S_IBIT;
++	case SECONDARY_MI2S_RX:
++		return Q6AFE_LPASS_CLK_ID_SEC_MI2S_IBIT;
++	case TERTIARY_MI2S_RX:
++		return Q6AFE_LPASS_CLK_ID_TER_MI2S_IBIT;
++	case QUATERNARY_MI2S_RX:
++		return Q6AFE_LPASS_CLK_ID_QUAD_MI2S_IBIT;
++	case QUINARY_MI2S_RX:
++		return Q6AFE_LPASS_CLK_ID_QUI_MI2S_IBIT;
++	case LPI_MI2S_RX_0 ... LPI_MI2S_RX_6:
++		/* SENARY_MI2S_RX = 147 sits inside this range in the DT binding */
++		if (dai_id == SENARY_MI2S_RX)
++			return Q6AFE_LPASS_CLK_ID_SEN_MI2S_IBIT;
++		return Q6AFE_LPASS_CLK_ID_INT0_MI2S_IBIT + (dai_id - LPI_MI2S_RX_0);
++	default:
++		return 0;
++	}
++}
++
+ static int q6i2s_hw_params(struct snd_pcm_substream *substream,
+ 			   struct snd_pcm_hw_params *params,
+ 			   struct snd_soc_dai *dai)
+ {
+ 	struct q6afe_dai_data *dai_data = dev_get_drvdata(dai->dev);
+ 	struct q6afe_i2s_cfg *i2s = &dai_data->port_config[dai->id].i2s_cfg;
++	unsigned int fs = params_rate(params);
++	unsigned int ch = params_channels(params);
++	/* 32-bit slots on the wire for every stream: the machine driver tells
++	 * the codec the same width in startup, and it cannot know the stream
++	 * format.  A 16-bit stream then travels in 32-bit slots (fs*2*32).
++	 */
++	unsigned int bw = 32;	/* 时钟按 32 槽算 */
++	/* 32 slots on the wire at every rate: the slot width is a link
++	 * property, not a function of the sample rate. 192k therefore
++	 * requests fs*ch*32 = 12.288 MHz -- the one value the old
++	 * ">96k uses 24-bit" rule (records/audio/89, measured silent)
++	 * never tried. That rule has been reverted.
++	 */
++	unsigned int port_bw = 32;
++	int clk_id = q6afe_i2s_ibit_clk_id(dai->id);
++	int ret;
+ 
+-	i2s->sample_rate = params_rate(params);
+-	i2s->bit_width = params_width(params);
+-	i2s->num_channels = params_channels(params);
++	/* Bit width here is the slot width on the wire, not the container of
++	 * the stream: a 24/32-bit stream travels in 32-bit slots at
++	 * fs * ch * 32, a 16-bit stream in 16-bit slots.  The two must agree
++	 * with the codec's ASP slot width or the link stays silent.
++	 */
++	i2s->bit_width = port_bw;
++	i2s->sample_rate = fs;
++	i2s->num_channels = ch;
+ 	i2s->sd_line_mask = dai_data->priv[dai->id].sd_line_mask;
+ 
++	if (clk_id) {
++		ret = q6afe_port_set_sysclk(dai_data->port[dai->id], clk_id,
++					    Q6AFE_LPASS_CLK_ATTRIBUTE_COUPLE_NO,
++					    Q6AFE_LPASS_CLK_ROOT_DEFAULT,
++					    fs * ch * bw, substream->stream);
++		if (ret)
++			dev_err(dai->dev, "fail to set IBIT %u Hz (%d)\n",
++				fs * ch * bw, ret);
++		return ret;
++	}
++
+ 	return 0;
+ }
+ 
+@@ -371,11 +432,21 @@ static void q6afe_dai_shutdown(struct snd_pcm_substream *substream,
+ 				struct snd_soc_dai *dai)
+ {
+ 	struct q6afe_dai_data *dai_data = dev_get_drvdata(dai->dev);
++	int clk_id = q6afe_i2s_ibit_clk_id(dai->id);
+ 	int rc;
+ 
+ 	if (!dai_data->is_port_started[dai->id])
+ 		return;
+ 
++	/* Release the AFE clock vote; without this the next stream cannot ask
++	 * for a different rate (the DSP keeps the first one enabled).
++	 */
++	if (clk_id)
++		q6afe_port_set_sysclk(dai_data->port[dai->id], clk_id,
++				      Q6AFE_LPASS_CLK_ATTRIBUTE_COUPLE_NO,
++				      Q6AFE_LPASS_CLK_ROOT_DEFAULT, 0,
++				      substream->stream);
++
+ 	rc = q6afe_port_stop(dai_data->port[dai->id]);
+ 	if (rc < 0)
+ 		dev_err(dai->dev, "fail to close AFE port (%d)\n", rc);
+diff --git a/sound/soc/qcom/sm8250.c b/sound/soc/qcom/sm8250.c
+index 76dc3a3..ba93032 100644
+--- a/sound/soc/qcom/sm8250.c
++++ b/sound/soc/qcom/sm8250.c
+@@ -16,8 +16,6 @@
+ #include "usb_offload_utils.h"
+ #include "sdw.h"
+ 
+-#define MI2S_BCLK_RATE		1536000
+-
+ struct sm8250_snd_data {
+ 	bool stream_prepared[AFE_PORT_MAX];
+ 	struct snd_soc_card *card;
+@@ -62,11 +60,16 @@ static int sm8250_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
+ 					SNDRV_PCM_HW_PARAM_RATE);
+ 	struct snd_interval *channels = hw_param_interval(params,
+ 					SNDRV_PCM_HW_PARAM_CHANNELS);
+-	struct snd_mask *fmt = hw_param_mask(params, SNDRV_PCM_HW_PARAM_FORMAT);
++	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+ 
+-	rate->min = rate->max = 48000;
++	/* 诊断：全部链路放开采样率，只保留声道固定 */
++	(void)rate;
+ 	channels->min = channels->max = 2;
+-	snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S16_LE);
++	/*
++	 * Do not force a sample format here: the SoundWire port width follows
++	 * the negotiated stream format, so hardcoding S16_LE would truncate
++	 * 24-bit playback.  MTP used this because its ports were PDM-only.
++	 */
+ 
+ 	return 0;
+ }
+@@ -81,50 +84,34 @@ static int sm8250_snd_startup(struct snd_pcm_substream *substream)
+ 
+ 	switch (cpu_dai->id) {
+ 	case PRIMARY_MI2S_RX:
+-		codec_dai_fmt |= SND_SOC_DAIFMT_NB_NF | SND_SOC_DAIFMT_I2S;
+-		snd_soc_dai_set_sysclk(cpu_dai,
+-			Q6AFE_LPASS_CLK_ID_PRI_MI2S_IBIT,
+-			MI2S_BCLK_RATE, SNDRV_PCM_STREAM_PLAYBACK);
+-		snd_soc_dai_set_fmt(cpu_dai, fmt);
+-		snd_soc_dai_set_fmt(codec_dai, codec_dai_fmt);
+-		break;
+ 	case SECONDARY_MI2S_RX:
+-		codec_dai_fmt |= SND_SOC_DAIFMT_NB_NF | SND_SOC_DAIFMT_I2S;
+-		snd_soc_dai_set_sysclk(cpu_dai,
+-			Q6AFE_LPASS_CLK_ID_SEC_MI2S_IBIT,
+-			MI2S_BCLK_RATE, SNDRV_PCM_STREAM_PLAYBACK);
+-		snd_soc_dai_set_fmt(cpu_dai, fmt);
+-		snd_soc_dai_set_fmt(codec_dai, codec_dai_fmt);
+-		break;
+ 	case TERTIARY_MI2S_RX:
+-		codec_dai_fmt |= SND_SOC_DAIFMT_NB_NF | SND_SOC_DAIFMT_I2S;
+-		snd_soc_dai_set_sysclk(cpu_dai,
+-			Q6AFE_LPASS_CLK_ID_TER_MI2S_IBIT,
+-			MI2S_BCLK_RATE, SNDRV_PCM_STREAM_PLAYBACK);
+-		snd_soc_dai_set_fmt(cpu_dai, fmt);
+-		snd_soc_dai_set_fmt(codec_dai, codec_dai_fmt);
+-		break;
++	case QUATERNARY_MI2S_RX:
+ 	case QUINARY_MI2S_RX:
+-		codec_dai_fmt |= SND_SOC_DAIFMT_NB_NF | SND_SOC_DAIFMT_I2S;
+-		snd_soc_dai_set_sysclk(cpu_dai,
+-			Q6AFE_LPASS_CLK_ID_QUI_MI2S_IBIT,
+-			MI2S_BCLK_RATE, SNDRV_PCM_STREAM_PLAYBACK);
+-		snd_soc_dai_set_fmt(cpu_dai, fmt);
+-		snd_soc_dai_set_fmt(codec_dai, codec_dai_fmt);
+-		break;
+ 	case LPI_MI2S_RX_0:
++	case LPI_MI2S_RX_1:
++	case LPI_MI2S_RX_2:
++	case LPI_MI2S_RX_3:
++	case LPI_MI2S_RX_4:
++	case LPI_MI2S_RX_5:
++	case LPI_MI2S_RX_6:
++		/* 32-bit slots on the wire.  q6afe-dai requests IBIT =
++		 * rate * channels * 32 in hw_params and releases the vote in
++		 * shutdown, so the codec must be told the same slot width.
++		 */
++		{
++			struct snd_soc_dai *cd;
++			int ci;
++
++			for_each_rtd_codec_dais(rtd, ci, cd)
++				snd_soc_dai_set_tdm_slot(cd, 0, 0, 2, 32);
++		}
+ 		codec_dai_fmt |= SND_SOC_DAIFMT_NB_NF | SND_SOC_DAIFMT_I2S;
+-		snd_soc_dai_set_sysclk(cpu_dai,
+-			Q6AFE_LPASS_CLK_ID_INT0_MI2S_IBIT,
+-			MI2S_BCLK_RATE, SNDRV_PCM_STREAM_PLAYBACK);
+ 		snd_soc_dai_set_fmt(cpu_dai, fmt);
+ 		snd_soc_dai_set_fmt(codec_dai, codec_dai_fmt);
+ 		break;
+ 	case LPI_MI2S_TX_3:
+ 		codec_dai_fmt |= SND_SOC_DAIFMT_NB_NF | SND_SOC_DAIFMT_I2S;
+-		snd_soc_dai_set_sysclk(cpu_dai,
+-			Q6AFE_LPASS_CLK_ID_INT3_MI2S_IBIT,
+-			MI2S_BCLK_RATE, SNDRV_PCM_STREAM_CAPTURE);
+ 		snd_soc_dai_set_fmt(cpu_dai, fmt);
+ 		snd_soc_dai_set_fmt(codec_dai, codec_dai_fmt);
+ 		break;
+-- 
+2.43.0
+

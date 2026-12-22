@@ -1,0 +1,56 @@
+From e13ca0daff1bedc2d43db353817b1501081732a4 Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Sat, 7 Nov 2026 05:29:32 +0800
+Subject: [PATCH 11/18] drm/panel: novatek-nt36523: match the documented reset
+ sequence
+
+nt36523_reset() drives two reset pulses (assert, release, assert, release) and
+settles for 12 ms. The vendor DT for the panels this driver binds to specifies
+a five-pulse sequence,
+
+    <1 10><0 10><1 10><0 10><1 20>
+
+that is, five level changes at 10/10/10/10/20 ms, ending released. Program
+that sequence instead, with the timings taken from the vendor value rather
+than from the existing 12 ms constant.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+---
+ drivers/gpu/drm/panel/panel-novatek-nt36523.c | 24 ++++++++++++-------
+ 1 file changed, 16 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36523.c b/drivers/gpu/drm/panel/panel-novatek-nt36523.c
+index 34b9123..23a2ae0 100644
+--- a/drivers/gpu/drm/panel/panel-novatek-nt36523.c
++++ b/drivers/gpu/drm/panel/panel-novatek-nt36523.c
+@@ -983,14 +983,22 @@ static const struct panel_desc j606f_boe_desc = {
+ 
+ static void nt36523_reset(struct panel_info *pinfo)
+ {
+-	gpiod_set_value_cansleep(pinfo->reset_gpio, 1);
+-	usleep_range(12000, 13000);
+-	gpiod_set_value_cansleep(pinfo->reset_gpio, 0);
+-	usleep_range(12000, 13000);
+-	gpiod_set_value_cansleep(pinfo->reset_gpio, 1);
+-	usleep_range(12000, 13000);
+-	gpiod_set_value_cansleep(pinfo->reset_gpio, 0);
+-	usleep_range(12000, 13000);
++	/*
++	 * Matches the vendor reset sequence <1 10><0 10><1 10><0 10><1 20>.
++	 * The level there is the physical line state; reset-gpios is
++	 * GPIO_ACTIVE_LOW, so logical 0 drives the line high (out of reset)
++	 * and 1 drives it low.
++	 */
++	gpiod_set_value_cansleep(pinfo->reset_gpio, 0);	/* high, out of reset */
++	usleep_range(10000, 11000);
++	gpiod_set_value_cansleep(pinfo->reset_gpio, 1);	/* low, assert */
++	usleep_range(10000, 11000);
++	gpiod_set_value_cansleep(pinfo->reset_gpio, 0);	/* high */
++	usleep_range(10000, 11000);
++	gpiod_set_value_cansleep(pinfo->reset_gpio, 1);	/* low, assert */
++	usleep_range(10000, 11000);
++	gpiod_set_value_cansleep(pinfo->reset_gpio, 0);	/* high, settled */
++	usleep_range(20000, 21000);
+ }
+ 
+ static int nt36523_prepare(struct drm_panel *panel)

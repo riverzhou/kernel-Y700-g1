@@ -1,0 +1,61 @@
+From 059c9ba5646dfbc27c4eca9bef9fc30acae91cbb Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Tue, 10 Nov 2026 09:38:27 +0800
+Subject: [PATCH 14/18] drm/msm: restore the MDSS core reset on the Lenovo Y700
+
+Upstream deliberately drops the reset_control_assert() call before the
+20 ms hold, on the theory that the bootloader's display state should be
+preserved. On this board the opposite holds: a single-variable comparison
+(rootfs20 vs rootfs21, which differ only here) shows that with the reset
+the panel reaches the 800x18 window, and without it the screen stays black
+and the DSI FIFOs go asymmetric.
+
+Leaving the subsystem un-reset strands its state machines where Linux
+cannot take them over.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+---
+
+ arch/arm64/kernel/y700_dtb.S   |  2 +-
+ drivers/gpu/drm/msm/msm_mdss.c | 12 +++++++++---
+ 2 files changed, 10 insertions(+), 4 deletions(-)
+
+diff --git a/arch/arm64/kernel/y700_dtb.S b/arch/arm64/kernel/y700_dtb.S
+index fa0b200c3..1e95651f4 100644
+--- a/arch/arm64/kernel/y700_dtb.S
++++ b/arch/arm64/kernel/y700_dtb.S
+@@ -12,5 +12,5 @@
+  */
+ 	.section .y700dtb, "a"
+ 	.balign 8
+-	.incbin "y700-dtb.dtb"
++	.incbin "arch/arm64/kernel/y700-dtb.dtb"
+ 	.balign 8
+diff --git a/drivers/gpu/drm/msm/msm_mdss.c b/drivers/gpu/drm/msm/msm_mdss.c
+index 9087c4b29..280cf653c 100644
+--- a/drivers/gpu/drm/msm/msm_mdss.c
++++ b/drivers/gpu/drm/msm/msm_mdss.c
+@@ -319,11 +319,17 @@ static int msm_mdss_reset(struct device *dev)
+ 				     "failed to acquire mdss reset\n");
+ 	}
+ 
+-	reset_control_assert(reset);
+ 	/*
+-	 * Tests indicate that reset has to be held for some period of time,
+-	 * make it one frame in a typical system
++	 * Y700: MDSS core reset restored.
++	 *
++	 * Skipping it was supposed to preserve the display state ABL set up, but
++	 * a single-variable comparison (rootfs20 vs rootfs21, which differ only
++	 * here) shows the opposite: with the reset the screen reaches the 800x18
++	 * window, without it the screen is black and the DSI FIFOs go asymmetric.
++	 * Leaving the subsystem un-reset strands its state machines where Linux
++	 * cannot take them over.
+ 	 */
++	reset_control_assert(reset);
+ 	msleep(20);
+ 	reset_control_deassert(reset);
+ 
+-- 
+2.43.0
+

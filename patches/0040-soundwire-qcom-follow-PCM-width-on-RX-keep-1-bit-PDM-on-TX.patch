@@ -1,0 +1,138 @@
+From f0d1ffd349a29c3badaefa4b00fc0548a04ed896 Mon Sep 17 00:00:00 2001
+From: Jiekai He <i@seaslug.moe>
+Date: Sun, 13 Dec 2026 14:36:24 +0800
+Subject: [PATCH] soundwire: qcom: follow PCM sample width on RX and keep 1-bit
+ PDM on TX
+
+Allow Qualcomm SoundWire RX playback streams to program their negotiated
+PCM sample width (16/24/32-bit, 8-192 kHz) instead of clamping to 1-bit
+PDM, while preserving 1-bit PDM (bps = 1) and the word_length !=
+SWR_INVALID_PARAM guard on capture/TX streams (swr2 WCD9385 AMIC PDM).
+
+Verified on Lenovo Legion Y700 (TB-9707F, SM8250) across 48/96 kHz
+24-bit headphone playback and dual-mic 8/48 kHz capture
+(records/audio/226, 227, 229, 237, 238).
+
+Signed-off-by: Jiekai He <i@seaslug.moe>
+---
+ drivers/soundwire/Kconfig      |  1 +
+ drivers/soundwire/qcom.c       | 36 +++++++++++++++++++++++++++-------
+ sound/soc/codecs/wcd938x-sdw.c |  5 ++++-
+ 3 files changed, 34 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/soundwire/Kconfig b/drivers/soundwire/Kconfig
+index 196a7da..6de8b2b 100644
+--- a/drivers/soundwire/Kconfig
++++ b/drivers/soundwire/Kconfig
+@@ -50,6 +50,7 @@ config SOUNDWIRE_INTEL
+ config SOUNDWIRE_QCOM
+ 	tristate "Qualcomm SoundWire Master driver"
+ 	imply SLIMBUS
++	select SOUNDWIRE_GENERIC_ALLOCATION
+ 	depends on SND_SOC
+ 	help
+ 	  SoundWire Qualcomm Master driver.
+diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
+index 55678a3..2bcbab3 100644
+--- a/drivers/soundwire/qcom.c
++++ b/drivers/soundwire/qcom.c
+@@ -1149,6 +1149,19 @@ static const struct sdw_master_ops qcom_swrm_ops = {
+ 	.pre_bank_switch = qcom_swrm_pre_bank_switch,
+ };
+ 
++static unsigned int qcom_swrm_port_bps(struct sdw_stream_runtime *stream,
++					 const struct qcom_swrm_port_config *pcfg)
++{
++	/*
++	 * PCM streams must use the negotiated sample width. The DT
++	 * qcom,ports-word-length values are placeholders inherited from
++	 * the PDM use case and would otherwise clamp PCM to that width.
++	 */
++	if (stream->type == SDW_STREAM_PCM && stream->params.bps)
++		return stream->params.bps;
++	return pcfg->word_length + 1;
++}
++
+ static int qcom_swrm_compute_params(struct sdw_bus *bus, struct sdw_stream_runtime *stream)
+ {
+ 	struct qcom_swrm_ctrl *ctrl = to_qcom_sdw(bus);
+@@ -1166,7 +1179,8 @@ static int qcom_swrm_compute_params(struct sdw_bus *bus, struct sdw_stream_runti
+ 			p_rt->transport_params.port_num = p_rt->num;
+ 			if (pcfg->word_length != SWR_INVALID_PARAM) {
+ 				sdw_fill_port_params(&p_rt->port_params,
+-					     p_rt->num,  pcfg->word_length + 1,
++					     p_rt->num,
++					     qcom_swrm_port_bps(stream, pcfg),
+ 					     SDW_PORT_FLOW_MODE_ISOCH,
+ 					     SDW_PORT_DATA_MODE_NORMAL);
+ 			}
+@@ -1196,7 +1210,7 @@ static int qcom_swrm_compute_params(struct sdw_bus *bus, struct sdw_stream_runti
+ 				if (pcfg->word_length != SWR_INVALID_PARAM) {
+ 					sdw_fill_port_params(&p_rt->port_params,
+ 						     p_rt->num,
+-						     pcfg->word_length + 1,
++						     qcom_swrm_port_bps(stream, pcfg),
+ 						     SDW_PORT_FLOW_MODE_ISOCH,
+ 						     SDW_PORT_DATA_MODE_NORMAL);
+ 				}
+@@ -1253,11 +1267,16 @@ static int qcom_swrm_stream_alloc_ports(struct qcom_swrm_ctrl *ctrl,
+ 	else
+ 		sconfig.direction = SDW_DATA_DIR_RX;
+ 
+-	/* hw parameters will be ignored as we only support PDM */
++	/*
++	 * ch_count is still taken from the PDM assumption, but the sample
++	 * width must follow the negotiated PCM format: the SoundWire DP
++	 * block length is programmed from stream->params.bps and a fixed
++	 * value truncates 24-bit playback.
++	 */
+ 	sconfig.ch_count = 1;
+ 	sconfig.frame_rate = params_rate(params);
+ 	sconfig.type = stream->type;
+-	sconfig.bps = 1;
++	sconfig.bps = (direction == SNDRV_PCM_STREAM_CAPTURE) ? 1 : params_width(params);
+ 
+ 	guard(mutex)(&ctrl->port_lock);
+ 
+@@ -1417,9 +1436,12 @@ static int qcom_swrm_register_dais(struct qcom_swrm_ctrl *ctrl)
+ 			stream = &dais[i].capture;
+ 
+ 		stream->channels_min = 1;
+-		stream->channels_max = 1;
+-		stream->rates = SNDRV_PCM_RATE_48000;
+-		stream->formats = SNDRV_PCM_FMTBIT_S16_LE;
++		stream->channels_max = 8;
++		stream->rates = SNDRV_PCM_RATE_8000_192000;
++		stream->formats = SNDRV_PCM_FMTBIT_S16_LE |
++				  SNDRV_PCM_FMTBIT_S24_LE |
++				  SNDRV_PCM_FMTBIT_S24_3LE |
++				  SNDRV_PCM_FMTBIT_S32_LE;
+ 
+ 		dais[i].ops = &qcom_swrm_pdm_dai_ops;
+ 		dais[i].id = i;
+diff --git a/sound/soc/codecs/wcd938x-sdw.c b/sound/soc/codecs/wcd938x-sdw.c
+index e5ad368..4901244 100644
+--- a/sound/soc/codecs/wcd938x-sdw.c
++++ b/sound/soc/codecs/wcd938x-sdw.c
+@@ -17,6 +17,7 @@
+ #include <linux/regmap.h>
+ #include <sound/soc.h>
+ #include <sound/soc-dapm.h>
++#include <sound/pcm_params.h>
+ #include "wcd938x.h"
+ #include "wcd-common.h"
+ 
+@@ -105,7 +106,9 @@ int wcd938x_sdw_hw_params(struct wcd938x_sdw_priv *wcd,
+ 		wcd->active_ports++;
+ 	}
+ 
+-	wcd->sconfig.bps = 1;
++	/* PCM: follow the negotiated sample width so the SoundWire
++	 * stream config matches the master side. */
++	wcd->sconfig.bps = wcd->is_tx ? 1 : params_width(params);
+ 	wcd->sconfig.frame_rate =  params_rate(params);
+ 	if (wcd->is_tx)
+ 		wcd->sconfig.direction = SDW_DATA_DIR_TX;
+-- 
+2.43.0
+

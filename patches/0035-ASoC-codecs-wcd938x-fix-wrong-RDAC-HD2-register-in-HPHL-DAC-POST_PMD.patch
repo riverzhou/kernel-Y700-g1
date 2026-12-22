@@ -1,0 +1,38 @@
+From da395ced3fdb3ca6e5fdc316b584ca49633acb2e Mon Sep 17 00:00:00 2001
+From: Jiekai He <i@seaslug.moe>
+Date: Fri, 11 Dec 2026 07:06:58 +0800
+Subject: [PATCH] ASoC: codecs: wcd938x: fix wrong RDAC HD2 register in HPHL
+ DAC POST_PMD
+
+wcd938x_codec_hphl_dac_event() programs
+WCD938X_HPH_NEW_INT_RDAC_HD2_CTL_L (0x3133) on POST_PMU, but erroneously
+writes WCD938X_HPH_NEW_INT_RDAC_HD2_CTL_R (0x3136) on POST_PMD. This
+leaves the left channel HD2 resistor divider stuck at 0x82 after
+teardown and corrupts the right channel divider if HPHL powers down
+while HPHR is active.
+
+Write WCD938X_HPH_NEW_INT_RDAC_HD2_CTL_L in HPHL POST_PMD to match
+POST_PMU and wcd937x/wcd939x.
+
+Fixes: 8da9db0cd669 ("ASoC: codecs: wcd938x: add playback dapm widgets")
+Signed-off-by: Jiekai He <i@seaslug.moe>
+---
+ sound/soc/codecs/wcd938x.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/sound/soc/codecs/wcd938x.c b/sound/soc/codecs/wcd938x.c
+index 1c48335..511d700 100644
+--- a/sound/soc/codecs/wcd938x.c
++++ b/sound/soc/codecs/wcd938x.c
+@@ -506,7 +506,7 @@ static int wcd938x_codec_hphl_dac_event(struct snd_soc_dapm_widget *w,
+ 		break;
+ 	case SND_SOC_DAPM_POST_PMD:
+ 		snd_soc_component_write_field(component,
+-			WCD938X_HPH_NEW_INT_RDAC_HD2_CTL_R,
++			WCD938X_HPH_NEW_INT_RDAC_HD2_CTL_L,
+ 			WCD938X_HPH_RES_DIV_MASK, 0x1);
+ 		break;
+ 	}
+-- 
+2.43.0
+

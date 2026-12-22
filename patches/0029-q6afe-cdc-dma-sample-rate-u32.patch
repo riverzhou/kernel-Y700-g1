@@ -1,0 +1,38 @@
+From: Jiekai He <i@seaslug.moe>
+Date: Mon, 7 Dec 2026 22:20:00 +0800
+Subject: [PATCH 1/2] ASoC: qcom: q6afe: widen cdc_dma_cfg.sample_rate to u32
+
+struct q6afe_cdc_dma_cfg.sample_rate is u16, but the value written into
+it comes from params_rate() (unsigned int) and is then copied into the
+u32 sample_rate field of struct afe_param_id_cdc_dma_cfg before being
+sent to the DSP.
+
+For codec-DMA ports at 96 kHz or 192 kHz the rate does not fit in 16
+bits: 96000 is truncated to 30464. The DSP rejects the port
+configuration and q6afe_port_start() fails with -22, which surfaces as
+snd_soc_dai_prepare() returning -22 for ports such as
+RX_CODEC_DMA_RX_0. Rates up to 48 kHz fit and have hidden this.
+
+The field is only accessed by name in q6afe-dai.c and q6afe.c, and the
+packet sent to the DSP is built in the separate union afe_port_config,
+so widening the field does not change the wire format.
+
+Signed-off-by: Jiekai He <i@seaslug.moe>
+---
+ sound/soc/qcom/qdsp6/q6afe.h | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/sound/soc/qcom/qdsp6/q6afe.h b/sound/soc/qcom/qdsp6/q6afe.h
+--- a/sound/soc/qcom/qdsp6/q6afe.h
++++ b/sound/soc/qcom/qdsp6/q6afe.h
+@@ -197,7 +197,7 @@
+ };
+ 
+ struct q6afe_cdc_dma_cfg {
+-	u16	sample_rate;
++	u32	sample_rate;
+ 	u16	bit_width;
+ 	u16	data_format;
+ 	u16	num_channels;
+-- 
+2.43.0

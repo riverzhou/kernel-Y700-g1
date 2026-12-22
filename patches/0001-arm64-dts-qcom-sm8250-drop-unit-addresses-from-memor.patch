@@ -1,0 +1,54 @@
+From 4d89ad110eff2c63d61d566217d52a17ca2d63a5 Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Sat, 7 Nov 2026 05:29:31 +0800
+Subject: [PATCH 1/18] arm64: dts: qcom: sm8250: drop unit addresses from
+ memory and soc
+
+The Lenovo Legion Y700 (TB-9707F) bootloader rewrites the /memory node in
+place, and it finds that node by the exact path /memory. With the upstream
+name memory@80000000 the lookup misses and the kernel is handed a memory
+node with a zero-sized region.
+
+Rename the node to plain "memory" and zero the placeholder reg, so the
+bootloader fills it in. Drop the unit address from the soc node for the same
+reason: the bootloader matches /soc.
+
+Both changes are no-ops for boards whose bootloader leaves the DT alone,
+because the kernel reads the node by label and by device_type, not by name.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+---
+ arch/arm64/boot/dts/qcom/sm8250.dtsi | 12 ++++++++----
+ 1 file changed, 8 insertions(+), 4 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250.dtsi b/arch/arm64/boot/dts/qcom/sm8250.dtsi
+index 90f8b09..165a3ca 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8250.dtsi
+@@ -681,10 +681,14 @@
+ 		};
+ 	};
+ 
+-	memory@80000000 {
++	memory {
+ 		device_type = "memory";
+-		/* We expect the bootloader to fill in the size */
+-		reg = <0x0 0x80000000 0x0 0x0>;
++		/*
++		 * No unit address: this device's bootloader locates the node by
++		 * the path /memory and fills in address and size, so a fixed
++		 * address in the node name makes it look for a different node.
++		 */
++		reg = <0x0 0x0 0x0 0x0>;
+ 	};
+ 
+ 	pmu {
+@@ -952,7 +956,7 @@
+ 		};
+ 	};
+ 
+-	soc: soc@0 {
++	soc: soc {
+ 		#address-cells = <2>;
+ 		#size-cells = <2>;
+ 		ranges = <0 0 0 0 0x10 0>;

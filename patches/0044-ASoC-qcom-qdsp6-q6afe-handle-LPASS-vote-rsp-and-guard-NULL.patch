@@ -1,0 +1,74 @@
+From daeb6019149ac4687b8a87cbd34e581da5d3848a Mon Sep 17 00:00:00 2001
+From: Jiekai He <i@seaslug.moe>
+Date: Sun, 13 Dec 2026 15:43:13 +0800
+Subject: [PATCH] ASoC: qcom: qdsp6: q6afe: handle LPASS vote/devote basic rsp
+ and guard NULL drvdata
+
+- Handle AFE_CMD_REMOTE_LPASS_CORE_HW_VOTE_REQUEST (0x100f4) error
+  responses in APR_BASIC_RSP_RESULT so vote callers wake immediately
+  instead of stalling 3s until TIMEOUT_MS.
+- Handle AFE_CMD_REMOTE_LPASS_CORE_HW_DEVOTE_REQUEST (0x100f6) in
+  APR_BASIC_RSP_RESULT to avoid spurious 'Unknown cmd 0x100f6' logs.
+- Guard NULL drvdata in q6afe_vote_lpass_core_hw() and
+  q6afe_unvote_lpass_core_hw() during ADSP SSR unbind.
+- Check q6core_is_adsp_ready() in q6afe_probe() before populating child
+  devices.
+
+Verified on Lenovo Legion Y700 (TB-9707F, SM8250) in #22/#23.
+
+Signed-off-by: Jiekai He <i@seaslug.moe>
+---
+ sound/soc/qcom/qdsp6/q6afe.c | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/sound/soc/qcom/qdsp6/q6afe.c b/sound/soc/qcom/qdsp6/q6afe.c
+index 9ac51c3..aaf60be 100644
+--- a/sound/soc/qcom/qdsp6/q6afe.c
++++ b/sound/soc/qcom/qdsp6/q6afe.c
+@@ -1038,6 +1038,13 @@ static int q6afe_callback(struct apr_device *adev, const struct apr_resp_pkt *da
+ 				wake_up(&afe->wait);
+ 			}
+ 			break;
++		case AFE_CMD_REMOTE_LPASS_CORE_HW_VOTE_REQUEST:
++			afe->result.opcode = AFE_CMD_RSP_REMOTE_LPASS_CORE_HW_VOTE_REQUEST;
++			afe->result.status = res->status;
++			wake_up(&afe->wait);
++			break;
++		case AFE_CMD_REMOTE_LPASS_CORE_HW_DEVOTE_REQUEST:
++			break;
+ 		default:
+ 			dev_err(afe->dev, "Unknown cmd 0x%x\n",	res->opcode);
+ 			break;
+@@ -1901,6 +1908,9 @@ int q6afe_unvote_lpass_core_hw(struct device *dev, uint32_t hw_block_id,
+ 	int ret = 0;
+ 	int pkt_size = APR_HDR_SIZE + sizeof(*vote_cfg);
+ 
++	if (!afe)
++		return -ENODEV;
++
+ 	void *p __free(kfree) = kzalloc(pkt_size, GFP_KERNEL);
+ 	if (!p)
+ 		return -ENOMEM;
+@@ -1936,6 +1946,9 @@ int q6afe_vote_lpass_core_hw(struct device *dev, uint32_t hw_block_id,
+ 	int ret = 0;
+ 	int pkt_size = APR_HDR_SIZE + sizeof(*vote_cfg);
+ 
++	if (!afe)
++		return -ENODEV;
++
+ 	void *p __free(kfree) = kzalloc(pkt_size, GFP_KERNEL);
+ 	if (!p)
+ 		return -ENOMEM;
+@@ -1985,6 +1998,9 @@ static int q6afe_probe(struct apr_device *adev)
+ 
+ 	dev_set_drvdata(dev, afe);
+ 
++	if (!q6core_is_adsp_ready())
++		return -EPROBE_DEFER;
++
+ 	return devm_of_platform_populate(dev);
+ }
+ 
+-- 
+2.43.0
+

@@ -1,0 +1,111 @@
+From: ShioUmiusi <i@seaslug.moe>
+Subject: [PATCH 4/5] dt-bindings: usb: onnn,nb7vpq904m: document equalisation properties
+
+
+Document the optional per port settings of the redriver equaliser:
+onnn,eq, onnn,flat-gain, onnn,output-comp and onnn,loss-match, plus a
+-reverse variant for each of them. A value of 0xff keeps the driver
+default for that port.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+---
+diff --git a/Documentation/devicetree/bindings/usb/onnn,nb7vpq904m.yaml b/Documentation/devicetree/bindings/usb/onnn,nb7vpq904m.yaml
+index 25fab5f..0e89290
+--- a/Documentation/devicetree/bindings/usb/onnn,nb7vpq904m.yaml
++++ b/Documentation/devicetree/bindings/usb/onnn,nb7vpq904m.yaml
+@@ -20,6 +20,86 @@ properties:
+   vcc-supply:
+     description: power supply (1.8V)
+ 
++  onnn,eq:
++    $ref: /schemas/types.yaml#/definitions/uint8-array
++    minItems: 4
++    maxItems: 4
++    items:
++      enum: [0, 1, 2, 3, 4, 5, 6, 7, 255]
++    description: |
++      Per port equalisation setting as four values in port order A, B, C, D. A value of 0xff
++      keeps the driver default for that port. Only used for the USB SuperSpeed lanes.
++
++  onnn,eq-reverse:
++    $ref: /schemas/types.yaml#/definitions/uint8-array
++    minItems: 4
++    maxItems: 4
++    items:
++      enum: [0, 1, 2, 3, 4, 5, 6, 7, 255]
++    description: |
++      Same as onnn,eq for the reverse plug orientation as four values in port order A, B, C, D. A value of 0xff
++      keeps the driver default for that port. If omitted, onnn,eq is used for both orientations.
++
++  onnn,flat-gain:
++    $ref: /schemas/types.yaml#/definitions/uint8-array
++    minItems: 4
++    maxItems: 4
++    items:
++      enum: [0, 1, 2, 3, 255]
++    description: |
++      Per port flat gain setting as four values in port order A, B, C, D. A value of 0xff
++      keeps the driver default for that port. Only used for the USB SuperSpeed lanes.
++
++  onnn,flat-gain-reverse:
++    $ref: /schemas/types.yaml#/definitions/uint8-array
++    minItems: 4
++    maxItems: 4
++    items:
++      enum: [0, 1, 2, 3, 255]
++    description: |
++      Same as onnn,flat-gain for the reverse plug orientation as four values in port order A, B, C, D. A value of 0xff
++      keeps the driver default for that port. If omitted, onnn,flat-gain is used for both orientations.
++
++  onnn,output-comp:
++    $ref: /schemas/types.yaml#/definitions/uint8-array
++    minItems: 4
++    maxItems: 4
++    items:
++      enum: [0, 1, 2, 3, 255]
++    description: |
++      Per port output compression setting as four values in port order A, B, C, D. A value of 0xff
++      keeps the driver default for that port. Only used for the USB SuperSpeed lanes.
++
++  onnn,output-comp-reverse:
++    $ref: /schemas/types.yaml#/definitions/uint8-array
++    minItems: 4
++    maxItems: 4
++    items:
++      enum: [0, 1, 2, 3, 255]
++    description: |
++      Same as onnn,output-comp for the reverse plug orientation as four values in port order A, B, C, D. A value of 0xff
++      keeps the driver default for that port. If omitted, onnn,output-comp is used for both orientations.
++
++  onnn,loss-match:
++    $ref: /schemas/types.yaml#/definitions/uint8-array
++    minItems: 4
++    maxItems: 4
++    items:
++      enum: [0, 1, 2, 3, 255]
++    description: |
++      Per port loss match setting as four values in port order A, B, C, D. A value of 0xff
++      keeps the driver default for that port. Only used for the USB SuperSpeed lanes.
++
++  onnn,loss-match-reverse:
++    $ref: /schemas/types.yaml#/definitions/uint8-array
++    minItems: 4
++    maxItems: 4
++    items:
++      enum: [0, 1, 2, 3, 255]
++    description: |
++      Same as onnn,loss-match for the reverse plug orientation as four values in port order A, B, C, D. A value of 0xff
++      keeps the driver default for that port. If omitted, onnn,loss-match is used for both orientations.
++
+   enable-gpios: true
+   orientation-switch: true
+   retimer-switch: true
+@@ -110,6 +190,8 @@ examples:
+             retimer-switch;
+             orientation-switch;
+ 
++            onnn,eq = /bits/ 8 <4 6 6 4>;
++
+             ports {
+                 #address-cells = <1>;
+                 #size-cells = <0>;
