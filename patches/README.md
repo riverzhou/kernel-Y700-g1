@@ -14,7 +14,8 @@ ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027）�
     0004 其余效果保留在源码树历史中。
 - `patches/y700-abl-lean-cleanup.patch`：我们的 `de113e0fb` 提交，已应用并实机验证；
   包含 ABL DTB（删除内嵌 DTB）、DTS 清理、clk/PSCI/GPU/ktz/UFS/bq27xxx/NVT 告警修复等。
-- 本目录共 49 个 patch 文件 = 48 个编号 patch + 1 个我们的 patch；没有未审计文件。
+- 本目录共 51 个 patch 文件 = 48 个 Shio 编号 patch + 3 个我们的 patch
+  （`0049`、`0050`、`y700-abl-lean-cleanup`）；没有未审计文件。
 
 ## 逐项清单
 
@@ -68,6 +69,8 @@ ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027）�
 | `0046` | usb: typec: nb7vpq904m: disable chip during system suspend | `d493fd575` | 已应用 |
 | `0047` | usb: typec: qcom-pmic-typec: write TYPEC_MODE_CFG and hold CCOUT on set_cc | `a65bd019a` | 已应用 |
 | `0048` | usb: typec: qcom-pmic-typec: fix Hard Reset frame type, SIG_TX completion, and RX restart | `87a48caa3` | 已应用 |
+| `0049` | ASoC: cs35l45: Y700 firmware UID, no runtime hibernate, vendor-style DSP boot remap and SYNC | 工作树（2026-12-22） | 已应用并实机验证立体声/保护固件；详见 status |
+| `0050` | arm64: dts: qcom: tb9707f: enable WiFi, audio and USB-C DP | 工作树（2026-12-22） | 已应用并实机验证（DP 外接显示器待物理插线确认） |
 | `y700-abl-lean-cleanup` | arm64: y700: boot from ABL DTB and clean up warnings | `de113e0fb` | 已应用；当前源码 HEAD |
 
 ## 安全与配置边界

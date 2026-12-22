@@ -1,0 +1,144 @@
+diff --git a/sound/soc/codecs/cs35l45-tables.c b/sound/soc/codecs/cs35l45-tables.c
+index 764dbaa35..9215bb862 100644
+--- a/sound/soc/codecs/cs35l45-tables.c
++++ b/sound/soc/codecs/cs35l45-tables.c
+@@ -196,6 +196,7 @@ static bool cs35l45_readable_reg(struct device *dev, unsigned int reg)
+ 	case CS35L45_DSP1_SCRATCH2:
+ 	case CS35L45_DSP1_SCRATCH3:
+ 	case CS35L45_DSP1_SCRATCH4:
++	case CS35L45_DSP1_CORE_SOFT_RESET:
+ 	case CS35L45_DSP1_CCM_CORE_CONTROL:
+ 	case CS35L45_DSP1_XMEM_PACK_0 ... CS35L45_DSP1_XMEM_PACK_4607:
+ 	case CS35L45_DSP1_XMEM_UNPACK32_0 ... CS35L45_DSP1_XMEM_UNPACK32_3071:
+@@ -233,6 +234,7 @@ static bool cs35l45_volatile_reg(struct device *dev, unsigned int reg)
+ 	case CS35L45_DSP1_SCRATCH2:
+ 	case CS35L45_DSP1_SCRATCH3:
+ 	case CS35L45_DSP1_SCRATCH4:
++	case CS35L45_DSP1_CORE_SOFT_RESET:
+ 	case CS35L45_DSP1_CCM_CORE_CONTROL:
+ 	case CS35L45_DSP1_XMEM_PACK_0 ... CS35L45_DSP1_XMEM_PACK_4607:
+ 	case CS35L45_DSP1_XMEM_UNPACK32_0 ... CS35L45_DSP1_XMEM_UNPACK32_3071:
+diff --git a/sound/soc/codecs/cs35l45.c b/sound/soc/codecs/cs35l45.c
+index 167fabf05..f0e560f41 100644
+--- a/sound/soc/codecs/cs35l45.c
++++ b/sound/soc/codecs/cs35l45.c
+@@ -129,9 +129,25 @@ static int cs35l45_dsp_preload_ev(struct snd_soc_dapm_widget *w,
+ 		if (cs35l45->dsp.cs_dsp.running)
+ 			return 0;
+ 
++		/*
++		 * PRE_PMU only queued the download (wm_adsp boot_work); the core
++		 * reset below needs the firmware in place.
++		 */
++		flush_work(&cs35l45->dsp.boot_work);
++
+ 		regmap_set_bits(cs35l45->regmap, CS35L45_PWRMGT_CTL,
+ 				   CS35L45_MEM_RDY_MASK);
+ 
++		/*
++		 * As the vendor driver: core soft reset (also clears CCM), then
++		 * the core stopped with PM_REMAP set before cs_dsp starts it.
++		 * Without PM_REMAP the core can run the ROM and never initialise
++		 * the firmware (mailbox commands then fail).
++		 */
++		regmap_write(cs35l45->regmap, CS35L45_DSP1_CORE_SOFT_RESET, 1);
++		regmap_write(cs35l45->regmap, CS35L45_DSP1_CCM_CORE_CONTROL,
++			     CS35L45_CCM_PM_REMAP_MASK);
++
+ 		return wm_adsp_event(w, kcontrol, event);
+ 	case SND_SOC_DAPM_PRE_PMD:
+ 		if (cs35l45->dsp.preloaded)
+@@ -605,6 +621,9 @@ static const struct snd_kcontrol_new cs35l45_controls[] = {
+ 			 -409, 48,
+ 			 (CS35L45_AMP_VOL_PCM_WIDTH - 1) - 1,
+ 			 0, cs35l45_dig_pcm_vol_tlv),
++	/* stock HAL turns this on: amp-to-amp SYNC data used by CSPL */
++	SOC_SINGLE("SYNC Enable Switch", CS35L45_BLOCK_ENABLES2,
++		   CS35L45_SYNC_EN_SHIFT, 1, 0),
+ 	WM_ADSP2_PRELOAD_SWITCH("DSP1", 1),
+ 	WM_ADSP_FW_CONTROL("DSP1", 0),
+ };
+@@ -982,7 +1001,8 @@ static int cs35l45_runtime_suspend(struct device *dev)
+ {
+ 	struct cs35l45_private *cs35l45 = dev_get_drvdata(dev);
+ 
+-	if (!cs35l45->dsp.preloaded || !cs35l45->dsp.cs_dsp.running)
++	if (!cs35l45->allow_hibernate ||
++	    !cs35l45->dsp.preloaded || !cs35l45->dsp.cs_dsp.running)
+ 		return 0;
+ 
+ 	wm_adsp_hibernate(&cs35l45->dsp, true);
+@@ -1001,7 +1021,8 @@ static int cs35l45_runtime_resume(struct device *dev)
+ 	struct cs35l45_private *cs35l45 = dev_get_drvdata(dev);
+ 	int ret;
+ 
+-	if (!cs35l45->dsp.preloaded || !cs35l45->dsp.cs_dsp.running)
++	if (!cs35l45->allow_hibernate ||
++	    !cs35l45->dsp.preloaded || !cs35l45->dsp.cs_dsp.running)
+ 		return 0;
+ 
+ 	dev_dbg(cs35l45->dev, "Runtime resume\n");
+@@ -1350,8 +1371,19 @@ static const struct cs_dsp_region cs35l45_dsp1_regions[] = {
+ static int cs35l45_dsp_init(struct cs35l45_private *cs35l45)
+ {
+ 	struct wm_adsp *dsp = &cs35l45->dsp;
++	const char *firmware_uid;
+ 	int ret;
+ 
++	/*
++	 * Optional per-board firmware identity.  The Y700 has two CS35L45
++	 * amplifiers with separate speaker tuning: spk1 and spk2.  wm_adsp
++	 * only uses system_name (and its per-component suffix) when it is set;
++	 * without it both amplifiers request the same un-suffixed firmware.
++	 */
++	if (!device_property_read_string(cs35l45->dev, "cirrus,firmware-uid",
++					 &firmware_uid))
++		dsp->system_name = firmware_uid;
++
+ 	dsp->part = "cs35l45";
+ 	dsp->fw = 9; /* 9 is WM_ADSP_FW_SPK_PROT in wm_adsp.c */
+ 	dsp->toggle_preload = true;
+@@ -1380,6 +1412,15 @@ int cs35l45_probe(struct cs35l45_private *cs35l45)
+ 	unsigned long irq_pol = IRQF_ONESHOT | IRQF_SHARED;
+ 	int ret, i, irq;
+ 
++	/*
++	 * Do not let runtime autosuspend hibernate the protection DSP on the
++	 * Y700.  Stock does not use this optional property; resuming the
++	 * hibernated DSP makes the CS35L45 mailbox reject RESUME (cmd 2), so
++	 * the first playback after boot is silent.  Keep this opt-in so other
++	 * boards keep the upstream behaviour.
++	 */
++	cs35l45->allow_hibernate = device_property_read_bool(dev, "cirrus,allow-hibernate");
++
+ 	cs35l45->vdd_batt = devm_regulator_get(dev, "vdd-batt");
+ 	if (IS_ERR(cs35l45->vdd_batt))
+ 		return dev_err_probe(dev, PTR_ERR(cs35l45->vdd_batt),
+diff --git a/sound/soc/codecs/cs35l45.h b/sound/soc/codecs/cs35l45.h
+index 7a790d2ac..8944e43ec 100644
+--- a/sound/soc/codecs/cs35l45.h
++++ b/sound/soc/codecs/cs35l45.h
+@@ -144,6 +144,7 @@
+ #define CS35L45_DSP1_SCRATCH2			0x02B805C8
+ #define CS35L45_DSP1_SCRATCH3			0x02B805D0
+ #define CS35L45_DSP1_SCRATCH4			0x02B805D8
++#define CS35L45_DSP1_CORE_SOFT_RESET		0x02B80010
+ #define CS35L45_DSP1_CCM_CORE_CONTROL		0x02BC1000
+ #define CS35L45_DSP1_YMEM_PACK_0		0x02C00000
+ #define CS35L45_DSP1_YMEM_PACK_1532		0x02C017F0
+@@ -181,6 +182,7 @@
+ 
+ /* BLOCK_ENABLES2 */
+ #define CS35L45_ASP_EN_SHIFT			27
++#define CS35L45_SYNC_EN_SHIFT			8
+ #define CS35L45_AMP_DRE_EN_SHIFT		20
+ #define CS35L45_AMP_DRE_EN_MASK		BIT(20)
+ #define CS35L45_MEM_RDY_SHIFT			1
+@@ -501,6 +503,7 @@ struct cs35l45_private {
+ 	unsigned int i2c_addr;
+ 	enum control_bus_type bus_type;
+ 	struct regmap_irq_chip_data *irq_data;
++	bool allow_hibernate;
+ };
+ 
+ extern const struct dev_pm_ops cs35l45_pm_ops;

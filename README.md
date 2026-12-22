@@ -29,6 +29,9 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 | 访问 | ✅ **生产启动不再创建 RNDIS/ACM gadget**；USB-C 默认 host，hub 下键鼠/有线网卡正常。systemd-networkd 管理 `enx0826ae3a0ccf`，DHCP 固定 **192.168.3.109**；SSH `root@192.168.3.109`（key `artifacts/rootfs/y700-root-ed25519`）。`artifacts/boot/boot-y700-abl-mem.img` 保留 RNDIS/ACM 调试 initramfs 作为 PC USB 救援镜像（`169.254.42.1` / COM8） |
 | GPU 固件 | ✅ initramfs 仅带 4 个必需固件：`a650_sqe.fw`、`a650_gmu.bin`、`qcom/sm8250/a650_zap.mbn`（缺失会 GPU 初始化失败）、`novatek/nt36523.bin`；GMU v2.1.8、GPU devfreq 正常 |
 | A/B slot 成功标记 | ✅ qbootctl 已装 + `tb9707f-boot-successful.service` 已启用；slot a `Successful: 1`，重启已实测不会耗尽 retry |
+| WiFi / 蓝牙 | ✅ QCA6390：`ath11k_pci`（PCIe Gen2 x1，fw 0x10121492）+ `hci_qca`（hci0 UP RUNNING，HCI 5.2）；WiFi `nmcli device wifi list` 扫描正常，蓝牙 `btmgmt find` 扫到多个 LE 设备；工厂 MAC 已从 persist 固定。**AP 连接/配对/A2DP 尚未实测** |
+| 音频（扬声器/麦克风） | ✅ QDSP6 ADSP、WCD9385 SoundWire、双 CS35L45 保护 DSP 已工作；`tb9707f-jack` 用 stock 路由（DSP_RX1=ASP_RX1、DSP_RX2=ASP_RX2）和默认 ASPRX 槽位；PipeWire 允许 44.1/48/88.2/96k，播放 S24LE、采集固定 48k S16LE（实测 48k）。440Hz 左/660Hz 右测试音经扬声器→麦克风回环两通道均检出；PipeWire `pw-play`/`pw-record` 48k 桌面路径正常。**用户听感/说话录音待确认** |
+| USB3 / USB-C DP | ✅ USB 根 hub 10000M（USB 3.1 Gen2 控制器），外接 USB3.1 Hub 与 AX88179A 网卡均 5000M / version 3.20（SuperSpeed，未退 480M）。🟡 DP：`card0-DP-1` 已注册、`mdss_dp` 绑定 MDSS；当前 `status=disconnected`（未插显示器），**物理外接显示器测试待用户完成**；无 DP partner 时启动有 `typec_displayport -71` |
 | 充电驱动 | **故意禁用**（最终 `y700-abl-lean.config` 中 `CONFIG_CHARGER_QCOM_PM8150B` / `CONFIG_CHARGER_QCOM_SMB2` 均未设置；旧 config 曾实际为 `=m` 但模块未安装/未加载，已修正并重建 #13/#14），仅靠 bootloader 留下的 PMIC 安全设置 |
 
 > 实机验证：重启后 SSH 重新连入，`uptime` 0 分钟、`systemd is-system-running = running`、
@@ -36,7 +39,7 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 > [docs/status.md](docs/status.md)，ABL DTB / dmesg / initramfs / 启动优化见
 > [docs/boot-optimization.md](docs/boot-optimization.md)，dock/息屏/挂起/中文化见
 > [docs/power-suspend-chinese.md](docs/power-suspend-chinese.md)。尚未完成：音频/视频/摄像头/
-> WiFi/BT/传感器/USB-C DP（相关节点本轮暂时 disabled）。
+> 视频/摄像头/传感器；USB-C DP 外接显示器待物理验证，WiFi AP 连接、蓝牙配对待实测。
 
 ## 设备事实（已从参考工程与实机核对）
 

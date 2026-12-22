@@ -456,5 +456,133 @@
 - **最终镜像更新**：`artifacts/boot/boot-y700-7.3.10-abl-lean.img`
   SHA-256 `f79b9ae1038aa251537f59876af1d7591c92965b34e011780bf801c6518043f8`，
   16,220,160 B；Image gz 15,641,427 B；内核 `7.3.10 #14` 16:51:31。
-  `systemd-analyze` 最终为 1.341s kernel + 3.144s userspace = 4.486s，GNOME Shell
+   `systemd-analyze` 最终为 1.341s kernel + 3.144s userspace = 4.486s，GNOME Shell
   约 7.689s 注册；`dmesg --level=err,warn` 为空、`journalctl -b -p err` 为空。
+
+## 2026-12-22 17:44 起：WiFi/BT、音频、USB-C DP/USB3.1 新目标与原厂内核研究
+
+- 用户设定三个修复目标：WiFi+蓝牙；扬声器+麦克风；USB-C 外接显示器与 USB3.1
+  正常速率。同时询问是否要彻底研究原厂内核：反编译，或 root Android 看运行时内存。
+- **原厂 vmlinux 反编译并不覆盖所有目标驱动**：`work/stock-4.19.elf`（.361 OTA
+  的 4.19.157 vmlinux，IDA 中约 204,695 个名字）里能查到 `cnss`、DP、`dwc3_qcom`、
+  `msm_ssphy_qmp`、`redriver_i2c` 等，但 `ath11k`、`cs35l45`、`wcd938x`、
+  `q6afe/q6asm/q6adm` 等目标驱动**不在 vmlinux 中**。它们是 vendor 分区
+  `/lib/modules/*.ko`。已只读从 `downloads/ota361/extracted/vendor.img` 抽出
+  `work/stock-vendor-modules/`（21 个目标 `.ko`，含 `qca_cld3_qca6390.ko`、
+  `audio_machine_kona.ko`、`audio_cirrus_cs35l45.ko`、`audio_wcd938x.ko` 等），
+  后续静态分析需对 `.ko` 另建 IDA 数据库；只分析 vmlinux 会漏掉 WiFi 与整个音频栈。
+- 已离线从 `downloads/TB-9707F_ZUI15.0.418_QPST.7z` 提取
+  `downloads/ota418/extracted/{boot,dtbo,vbmeta,vbmeta_system}.img`。`.418`
+  boot 内 kernel 为 39,641,104 B（sha256 `c745271d…`）；已抽出
+  `work/stock-418-4.19-Image` 并用 `vmlinux-to-elf` 恢复符号为
+  `work/stock-418-4.19.elf`（约 123,308 个符号），尚未在 IDA 中打开。
+- **root Android 的“看内存”受原厂配置硬限制**：从 `.418` boot 内嵌 IKCONFIG 只读
+  核对，原厂 4.19 内核未启用 `CONFIG_PROC_KCORE`、`CONFIG_DEVMEM`、`DEBUG_FS`、
+  `KPROBES`、函数级 `FTRACE`，且 `MODULE_SIG_FORCE=y`。因此 root 后没有
+  `/proc/kcore`、`/dev/mem`、debugfs/regmap 寄存器转储、kprobe 或未签名内核模块
+  可用；不能通用读取 DMA/ADSP/安全世界内存。root 仍可读 dmesg、sysfs、固件文件、
+  ALSA mixer 等运行时状态，但获取寄存器写序列/DMA 内容应靠静态反编译。
+- 当前 Android 不可直接运行：`userdata`（`/dev/sda18`）已被 Ubuntu 26.04.1 的 224G
+  ext4 覆盖；若将来必须运行 rooted Android，只能先完整备份并验证 Ubuntu，再走
+  slot a（原厂 `.418` dtbo_a + Magisk 修补的 `.418` boot_a），保持 slot b 不动；
+  不写 boot_b/vbmeta，不重新上锁。当前判断：先静态分析 + 移植，暂不做 Android 切换。
+- 进行中：以 ShioUmiusi `TB-9707F_Mainline`（commit `b9fd90b`）和本机 DTBO 为依据，
+  分阶段把旧配置升级为 `QCOM_Q6V5_PAS=y`、Q6/WCD9385/CS35L45 音频、hci_qca/BT、
+  built-in ath11k 与 DP Alt Mode。`work/y700-subsystems.config` 为完整候选片段，
+  `work/y700-connectivity.config` 为只启用 WiFi+DP 的第一阶段片段；
+  `CONFIG_GPIO_SHARED_PROXY=y`（Nioctris 指出的双 CS35L45 共享复位代理）和
+  充电驱动保持未启用。ADSP/BT/WiFi 固件已加入 `scripts/build_initramfs.py`；
+  新候选镜像尚待实机验证，勿把本文当作已修复结论。
+
+### 2026-12-22 17:56–18:02：第一阶段实机结果（WiFi/DP/USB3）
+
+- 先刷入只启用 WiFi+DP 的 `boot-y700-7.3.10-conn1.img`（#16）。可启动、DRM
+  `card0` 和 `card0-DP-1` 都出现；但 `lspci` 无设备，`1c00000.pcie` 在
+  `/sys/kernel/debug/devices_deferred` 中，`1c06000.phy` 没有驱动。**根因**：
+  `CONFIG_PHY_QCOM_QMP_PCIE` 旧配置为 `=m`，没有构建/安装模块；而 7.3.10
+  的 PCI pwrctrl 路径使 `pcie0` 等 PHY supplier。
+- 把 `CONFIG_PHY_QCOM_QMP_PCIE=y` 加入候选并重建/刷入
+  `boot-y700-7.3.10-conn2.img`（SHA-256
+  `16334314eebe75d6a310263c818fa6ffe60944af117a8a16c73a3194480a1917`，#17
+  18:00:01）。启动后：
+  - `qcom-pcie 1c00000.pcie: PCIe Gen.2 x1 link up`；
+  - `lspci -nn`：`0000:01:00.0` = `17cb:1101` QCA6390，`ath11k_pci` 加载
+    `qca6390 hw2.0`，`fw_version 0x10121492`；接口 `wlp1s0` 出现，rfkill 未阻止。
+  - `iw dev wlp1s0 scan` 成功扫到多个 2.4G/5G AP（`ttslow`、`ttslowV`、`ttslow5G`
+    等）。**WiFi 驱动与射频已实机工作；尚未用凭据连接/传输测试**。
+  - 当前 MAC 是固件占位 `00:03:7f:12:59:59`：`tb9707f-ids.service` 此时因没有
+    hci0 设备而未启动，未写 `.link`；完整 BT 内核启动后应会运行，待复核。
+  - `card0-DP-1` 存在且 `status=disconnected`（当前没接 DP 显示器）；DP 控制器
+    已绑定 MDSS。启动日志有 `typec_displayport port0-partner.0: probe ... -71`，
+    但当前 USB hub 不是 DP partner；**外接显示器仍需用户插 DP 线实测**。
+  - USB：根 hub `usb2` 10000M（USB 3.1 Enhanced SuperSpeed），外接 `USB3.1 Hub`
+    和 `AX88179A` 网卡均为 **5000M / version 3.20 / SuperSpeed**，没有退到 480M；
+    USB 2 分支 480M 正常。实际大文件吞吐尚未测。
+- `dmesg --level=err,warn` 尚有 3 条：slave DSI phy 尚未 ready（显示仍工作）、
+  `regulatory.db` 缺失（仅 WiFi 监管数据库；需从 wireless-regdb 安装）、
+  `typec_displayport -71`。完整音频+BT 候选 `boot-y700-7.3.10-subsystems1.img`
+  在 17:52 构建，需补上 PHY_QCOM_QMP_PCIE=y 后重建；音频/蓝牙尚未实机验证。
+
+### 2026-12-22 18:20–18:45：音频/蓝牙/桌面路径与最终镜像
+
+- **音频驱动链已完整工作**：`QCOM_Q6V5_PAS=y` 启动 ADSP（`qcom/sm8250/adsp.mbn`
+  来自 initramfs）；`wcd9385` 在 SoundWire 上绑定；两个 `cs35l45`（4-0030/4-0031）
+  probe；`snd-sm8250` 注册 card0 `TB9707F`，有 MultiMedia1/2/3 播放/采集节点。
+- **CS35L45 DSP 修复（patch 0049）**：
+  - `cirrus,firmware-uid` 被 cs35l45 驱动作为 wm_adsp `system_name`，分别加载
+    `cirrus/cs35l45-dsp1-spk-prot-spk1.wmfw/.bin` 与 `-spk2...`；dmesg 确认
+    `v0.40.1`、`5 algorithms` 均加载。
+  - 主线上电的 DSP 启动缺少 vendor 的 `CORE_SOFT_RESET` + `CCM_PM_REMAP`，且
+    runtime autosuspend 会 hibernate DSP；会导致首播 `Failed to set mailbox cmd 2
+    (status 1)`、POST_PMU -42 或 watchdog。已移植 Nioctris 的 boot-remap/SYNC
+    思路，并改为只有 DT 有 `cirrus,allow-hibernate` 才休眠（本机不设）。
+    `tb9707f-jack` 增加 `SYNC Enable Switch=on`，先开 AMP Enable，再设置 DSP
+    路由，最后开 `DSP1 Preload Switch`。
+  - **路由结论**：mainline 默认 `ASP_FRAME_CONTROL5=0x100`（两 amp 的 ASPRX1=slot0
+    / ASPRX2=slot1）配合 stock 路由 `DSP_RX1=ASP_RX1`、`DSP_RX2=ASP_RX2` 可得
+    立体声。此前 Shio `tb9707f-jack` 对 SPK1 交换 DSP_RX1/2，实测两只扬声器都只
+    出左声道；把 ASPRX slot 改成 1/0 又使保护 DSP 输出静音。**不要改槽位，也
+    不要交换 DSP_RX1/2**；本仓库 `rootfs/tb9707f-jack` 已改用 stock 路由并保留
+    SYNC/顺序修复。曾用 raw I2C 改 0x4820 造成 I2C/IRQ 线程卡住，重启后恢复；
+    该路径不要再作为常规调试手段。
+  - **实测（#22/#23 clean boot）**：`aplay -D hw:0,0` 播放 S24_3LE 立体声测试
+    WAV（左 440Hz、右 660Hz），同时 PipeWire/ALSA 麦克风采集；两通道均检出
+    440/660 能量（例：`ch0 440=121.8,660=75.0`、`ch1 440=165.9,660=26.6`）。
+    直接 `arecord -D hw:0,1` 在 PipeWire 持有设备时可能 busy；用
+    `pw-record --target 43 --rate 48000 ...` 录得 190560 帧、RMS 262/185。
+  - **桌面/麦克风采样率**：GNOME Settings 的 PipeWire 采集默认尝试 44.1k，WCD
+    TX macro 报 `Invalid TX sample rate: 44100`。已在本地
+    `rootfs/51-y700-format.conf` 的 `alsa_input.*` 规则增加 `audio.rate = 48000`；
+    重载 WirePlumber 后 `wpctl inspect 43` 显示 48k，`pw-record` 48k 成功，
+    dmesg 不再新增 44.1k 错误。`pw-play` 以 S24LE 走 PipeWire 播放 48k 测试音
+    也能在麦克风端检出 440/660（低音量下 17/23 的谱峰），桌面播放路径正常。
+- **蓝牙**：`hci0` 为 UART/QCA6390，`hciconfig` = `UP RUNNING`，BD_ADDR 由
+  `tb9707f-ids` 从 persist 写入为工厂值 `84:B8:B8:4B:6A:92`，HCI 5.2；
+  `btmgmt find` 扫到多个 LE 设备（RSSI -36 至 -99）。尚未配对/A2DP。
+- **WiFi**：`CONFIG_PHY_QCOM_QMP_PCIE=y` 后 PCIe Gen2 x1 up，`17cb:1101` QCA6390
+  `fw 0x10121492`；`wlp1s0` MAC 现由 persist 固定为 `84:B8:B8:50:6A:94`。
+  已启用 NetworkManager（仅管理 WiFi；`/etc/NetworkManager/conf.d/99-y700-ignore-ethernet.conf`
+  将 ethernet 留给 systemd-networkd，SSH 未受影响）；`nmcli -t -f SSID,... device
+  wifi list` 能列出 `ttslow`、`ttslowV`、`ttslow5G` 等 AP。**尚未用密码连接
+  任一 AP/测试传输**。`regulatory.db`/`.p7s` 已加入 initramfs，启动不再报缺失。
+- **USB3**：根 hub `usb2` 10000M / version 3.10；外接 USB3.1 Hub 与 AX88179A
+  均 5000M / version 3.20（SuperSpeed）；USB2 分支 480M 正常。未做大文件吞吐。
+- **DP**：`card0-DP-1` 已注册，`mdss_dp` 绑定到 MDSS component；当前无显示器，
+  `status=disconnected`。启动仍可能对非 DP hub 报 `typec_displayport -71`；
+  **外接显示器需用户插 USB-C DP 适配器/线后实测**，尚未声称修复。
+- 最终当前 boot_a（2026-12-22 18:43）：
+  `artifacts/boot/boot-y700-7.3.10-subsystems8.img`，SHA-256
+  `c201426a5563218edb63cdfa98577f9c49cb5ec520191e3ddc5d1ad52a04ed5b`；
+  Image-7.3.10-subsystems7.gz SHA-256
+  `8ad1219ad0b8ef77c128b6d61d9171c9371a80ede024fa4bedc51d6055532745`；
+  initramfs 8,387,399 B，SHA-256 `ba108fe0…`；内核
+  `7.3.10 #22 SMP PREEMPT Tue Dec 22 18:39:07 CST 2026`。仓库 config 已更新为
+  build-next/.config（`CONFIG_PHY_QCOM_QMP_PCIE=y`、CS35L45/WCD938X/QDSP6/BT/WiFi
+  全部 built-in；charger 两个仍显式未设置）。新增 patch 0049/0050 已登记。
+- 已知未清零的启动警告（不都属本轮目标）：`msm_dsi ae96000` slave PHY 未 ready、
+  pinctrl hwirq-68 type mismatch、Bluetooth frame reassembly、SoundWire port
+  mismatch、`typec_displayport -71` 等；`dmesg --level=err,warn` 不再有
+  regulatory 或 CS35L45 mailbox/watchdog 项。
+- 研究文档见 [docs/stock-kernel-research.md](stock-kernel-research.md)；原厂
+  `.ko` 静态分析（vendor modules）与 `.418` ELF 已备好，但尚未做目标驱动逐函数
+  反编译。Android root 动态内存路线仍按“仅在剩余问题必须依赖运行时状态时才做”。
