@@ -1,8 +1,14 @@
-From de113e0fbd5da2999434daac4f2a521f649b0271 Mon Sep 17 00:00:00 2001
+From b8f9d98c21d70749dabd41dc215e6496b134346e Mon Sep 17 00:00:00 2001
 From: River Zhou <riverzhou2000@163.com>
-Date: Tue, 22 Dec 2026 16:26:04 +0800
-Subject: [PATCH] arm64: y700: boot from ABL DTB and clean up warnings
+Date: Wed, 23 Dec 2026 07:08:38 +0800
+Subject: [PATCH] arm64: y700: boot from the ABL-provided DTB and clean up boot
+ warnings
 
+ABL already passes the mainline DTB in the boot image DTB area, so drop
+the in-image DTB handoff (y700_dtb.S and the linker hooks).
+
+Also silence the remaining bring-up warnings: clk, PSCI, GPU, ktz8866
+backlight, UFS, bq27xxx and the NT36523 touchscreen.
 ---
  .../boot/dts/qcom/sm8250-lenovo-tb9707f.dts   |   19 +
  .../boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi  | 2380 +++++++++++++++++

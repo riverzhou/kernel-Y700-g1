@@ -1,3 +1,21 @@
+From aaef679bfb171558c59bded39aaa9685b86d3b60 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Wed, 23 Dec 2026 07:08:39 +0800
+Subject: [PATCH] ASoC: cs35l45: fix boot remap, SYNC and hibernate handling
+
+- flush the wm_adsp download work before the core reset and follow the
+  vendor sequence (core soft reset, then CCM with PM_REMAP set) so the
+  core starts the firmware instead of the ROM
+- add the SYNC Enable switch used by the stock HAL (amp-to-amp SYNC)
+- add the optional "cirrus,firmware-uid" property so the two Y700
+  amplifiers (spk1/spk2) pick their own firmware
+- skip the wm_adsp hibernate path unless the board allows it
+---
+ sound/soc/codecs/cs35l45-tables.c |  2 ++
+ sound/soc/codecs/cs35l45.c        | 45 +++++++++++++++++++++++++++++--
+ sound/soc/codecs/cs35l45.h        |  3 +++
+ 3 files changed, 48 insertions(+), 2 deletions(-)
+
 diff --git a/sound/soc/codecs/cs35l45-tables.c b/sound/soc/codecs/cs35l45-tables.c
 index 764dbaa35..9215bb862 100644
 --- a/sound/soc/codecs/cs35l45-tables.c
@@ -142,3 +160,6 @@ index 7a790d2ac..8944e43ec 100644
  };
  
  extern const struct dev_pm_ops cs35l45_pm_ops;
+-- 
+2.43.0
+

@@ -1,8 +1,12 @@
-# Kernel patch 清单与审计（2026-12-22）
+# Kernel patch 清单与审计（最终版，2026-12-23）
 
 基线：上游 Linux v7.3.10（`ea5adf2e9e93`），WSL 源码树 `/home/river/y700/linux`，分支 `y700-7.3.10`。
-当前 HEAD：`de113e0fb`（我们的 ABL-DTB / dmesg 清理提交），在 v7.3.10 之上共 48 个提交：
-ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027），再叠加我们的 1 个提交。
+在 v7.3.10 之上共 53 个提交：ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027），
+再叠加我们整理后的 **6 个**提交（`0049`–`0054`，线性、每提交一个逻辑主题）。
+
+最终源码 HEAD：`da6fa913f`（`arm64: dts: qcom: y700: advertise the stock PD sink PDOs`）。
+打 tag `y700-7.3.10-r1`。内核 `uname -r` = **7.3.10-y700**（`CONFIG_LOCALVERSION="-y700"`），
+build **#38**，镜像 `artifacts/boot/boot-y700-7.3.10-y700.img`。
 
 ## 状态汇总
 
@@ -10,17 +14,39 @@ ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027）�
   - 已应用：0001–0018、0020–0026、0028–0048（46 个）；
   - **0019 未应用**：`qcom_smbx` SMB5 充电写路径，出于硬件安全（充电/电压参数未逐项核对）跳过；
   - **0027 不应用**：v7.3.10 上游已包含等价修复；
-  - **0004 部分被取代**：其“内嵌 DTB 交换”方案已由 `de113e0fb` 删除，改为 ABL-DTB；
+  - **0004 部分被取代**：其“内嵌 DTB 交换”方案已由我们的 0049 删除，改为 ABL-DTB；
     0004 其余效果保留在源码树历史中。
-- `patches/y700-abl-lean-cleanup.patch`：我们的 `de113e0fb` 提交，已应用并实机验证；
-  包含 ABL DTB（删除内嵌 DTB）、DTS 清理、clk/PSCI/GPU/ktz/UFS/bq27xxx/NVT 告警修复等。
-- 本目录共 59 个 patch 文件 = 48 个 Shio 编号 patch + 11 个我们的 patch
-  （`0049`–`0058`、`y700-abl-lean-cleanup`）；没有未审计文件。
+- `patches/0049`–`0054`：我们自己的 6 个 patch（`git format-patch` 生成，含 commit message），
+  对应当前 WSL 分支顶部 6 个提交，已应用并实机验证。
+- 本目录共 55 个文件 = 48 个 Shio 编号 patch + 6 个我们的 patch + README；没有未审计文件。
 
-## 逐项清单
+## 我们的 patch（0049–0054）
 
-| Patch | Subject | 应用提交 | 状态/说明 |
+| Patch | Subject | 提交 | 状态/说明 |
 |---|---|---|---|
+| `0049` | arm64: y700: boot from the ABL-provided DTB and clean up boot warnings | `b8f9d98c2` | 删除内嵌 DTB（ABL 在 boot.img DTB 段传主线 DTB）；清理 clk/PSCI/GPU/ktz8866/UFS/bq27xxx/NT36523 告警 |
+| `0050` | ASoC: cs35l45: fix boot remap, SYNC and hibernate handling | `aaef679bf` | flush 下载 work、core soft reset + PM_REMAP、SYNC 开关、`cirrus,firmware-uid`（spk1/spk2）、hibernate gating |
+| `0051` | arm64: dts: qcom: y700: enable WiFi, Bluetooth, audio and DisplayPort | `2a179db99` | QCA6390 WiFi/BT、ADSP/Q6 音频（WCD9385 + 双 CS35L45）、USB-C DP 4-lane/HBR3；实机 4K60 |
+| `0052` | power: supply: bq27xxx: expose the gauge charge voltage | `15c11e576` | 新增 `BQ27XXX_REG_CHGVOLT`(0x30)、`cache.charge_voltage`、`POWER_SUPPLY_PROP_GAUGE_VOLTAGE`；给 EXFG 维护步进用 |
+| `0053` | power: supply: pm8150b: add the Y700 charger driver with the stock charging policy | `592e85b2e` | 合并了原先 0051–0058 的充电驱动改动（见下） |
+| `0054` | arm64: dts: qcom: y700: advertise the stock PD sink PDOs | `da6fa913f` | DTS sink-pdos 用 stock 5V/3A + 9V/3A + 12V/2.25A |
+
+### 0053 覆盖的充电策略（原 0051–0058 已合并，旧文件删除）
+
+- 默认只读（`init_hw=0`、`set_float_voltage=0`）；cmdline `qcom_pm8150b_charger.init_hw=1
+  qcom_pm8150b_charger.stock_policy=1` 才启用写路径与策略。
+- SMB5 状态枚举/解码修正；policy 独占 ICL（3.0 A，读回不一致就重写）。
+- 电池过压只在 VBAT ≥ FV + 40 mV 时报（vendor 规则）。
+- stock DTBO JEITA：FCC 1.92 / 5.8 / 1.92 A（30 W profile）、FV 4.48 V（>45 °C 4.20 V）、
+  step-charging ≥4.25 V 限 6.4 A、`<0/>50 °C` 停充；HVDCP/APSD 位清掉只留 BC1.2。
+- PD：`USBIN_ADAPTER_ALLOW` 按协商电压（9 V 0x02 / 12 V 0x04）；HC ICL 模式
+  （`ICL_OVERRIDE_AFTER_APSD=1`）；BC1.2 SDP/CDP/DCP ICL 0.5/1.5/3.0 A。
+- ADC ITERM（−1200/−1700 mA，冷带/其它）、VBAT auto-recharge、EXFG 维护步进
+  （由 0052 的 gauge Charge Voltage 选 FV/recharge）、热态 recharge 跟 FV 走（FV−150）。
+- 实测：PD 9V/3A、12V/2.25A（27 W）、5V 源、100% 终止（Full）、IEL 3.0 A、峰值 4.5 A / 37 °C。
+
+## ShioUmiusi patch（0001–0048）
+
 | `0001` | arm64: dts: qcom: sm8250: drop unit addresses from memory and soc | `7987f758d` | 已应用 |
 | `0002` | arm64: dts: qcom: pm8150l: add a label to the PMIC node | `9962f46a4` | 已应用 |
 | `0003` | arm64: dts: qcom: build the Lenovo Y700 device tree | `97d6c0686` | 已应用 |
@@ -69,40 +95,21 @@ ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027）�
 | `0046` | usb: typec: nb7vpq904m: disable chip during system suspend | `d493fd575` | 已应用 |
 | `0047` | usb: typec: qcom-pmic-typec: write TYPEC_MODE_CFG and hold CCOUT on set_cc | `a65bd019a` | 已应用 |
 | `0048` | usb: typec: qcom-pmic-typec: fix Hard Reset frame type, SIG_TX completion, and RX restart | `87a48caa3` | 已应用 |
-| `0049` | ASoC: cs35l45: Y700 firmware UID, no runtime hibernate, vendor-style DSP boot remap and SYNC | 工作树（2026-12-22） | 已应用并实机验证立体声/保护固件；详见 status |
-| `0050` | arm64: dts: qcom: tb9707f: enable WiFi, audio, 4-lane USB-C DP, vendor VA-macro/IRQ settings | 工作树（2026-12-22） | 已应用并实机验证：4K60、无 hub 冷启动、DMIC/IRQ 告警清理 |
-| `0051` | power: supply: pm8150b: true read-only mode (no ICL write on plug, no wdog pet, no user ICL write), SMB5 status enum fix; DTS sink PDO 5 V only (stage 1) | 工作树（2026-12-22，#24） | **已构建（subsystems13）未刷**；待上一次 boot 取证后再实机验证 |
-| `0052` | power: supply: pm8150b: stock DTBO JEITA/step-charge policy (30 W profile), adapter-allow, HVDCP/APSD hardening; DTS stock sink PDOs (stage 2) | 工作树（2026-12-22，#26） | **已构建（subsystems14）未刷**；待实机验证 |
-| `0053` | power: supply: pm8150b: fix SMB5 status decode (SMB2 bit wrongly reported Not charging); policy owns ICL 3.0 A with readback re-assert | 工作树（2026-12-22，#30） | 已构建（subsystems17）待刷；阶段 2b 实测 9V/3A 快充/显示正常 |
-| `0054` | power: supply: pm8150b: report battery overvoltage only when VBAT >= FV + 40 mV (vendor rule); stop the `battery over-voltage` log spam at full charge | 工作树（2026-12-22，#31） | 已构建（subsystems18）并刷入验证 |
-| `0055` | power: supply: pm8150b: stock BC1.2 SDP/CDP/DCP input current tiers (0.5/1.5/3 A) when tcpm reports 0 (Rp default); stock constants | 工作树（2026-12-23，#32） | 已构建（subsystems19）并刷入；PD 回归正常，BC1.2 非 PD 实测待做 |
-| `0056` | power: supply: pm8150b: switch to vendor HC ICL mode (ICL_OVERRIDE_AFTER_APSD=1) so the programmed ICL applies after APSD (PC USB-C Rp 3A case) | 工作树（2026-12-23，#33） | 已构建（subsystems20）并刷入；PC 口实测 3A 设置生效，AICL 稳定 1.55A |
-| `0057` | power: supply: pm8150b: stock ADC ITERM (-1100 mA) and VBAT auto-recharge 4330 mV; plus CONFIG_UCLAMP_TASK(_GROUP)=y (config) | 工作树（2026-12-23，#34） | 已构建（subsystems21）并刷入：100% 时已见 TERMINATE/FULL |
-| `0058` | power: supply: pm8150b: dynamic ITERM (-1200/-1700), EXFG maintenance FV/recharge; bq27xxx: expose gauge Charge Voltage (0x30) | 工作树（2026-12-23，#36） | 已构建（subsystems22）并刷入：iterm=-1700、recharge=4380 实测 |
-| `y700-abl-lean-cleanup` | arm64: y700: boot from ABL DTB and clean up warnings | `de113e0fb` | 已应用；当前源码 HEAD |
 
 ## 安全与配置边界
 
-- `kernel/config/y700-abl-lean.config`（2026-12-22 20:49 起）：`CONFIG_CHARGER_QCOM_PM8150B=y`
-  （默认 `init_hw=0`、`set_float_voltage=0` 的**只读**模式；阶段 2 通过 cmdline
-  `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1` 启用写路径）、
-  `CONFIG_CHARGER_QCOM_SMB2` 仍未设置、`CONFIG_QCOM_SPMI_ADC5=y`（20:49 起，之前 =m 导致
-  PM8150B 驱动拿不到 IIO 通道而 deferred probe）。0051 补上了 gating、把 SMB5 充电状态
-  枚举改成 vendor 顺序；0053 删掉了 SMB2 风格的 VBATT_GTET_INHIBIT_BIT 误判（之前把
-  Charging 报成 Not charging），并让 policy 独占 ICL（3.0 A，读回不一致就重写）。
-- 0051 同时把 DTS `sink-pdos` 暂时改回 **5 V only**（阶段 1 安全止血；stock 默认 caps 是
-  5V/3A + 9V/3A + 12V/2.25A，但需要 charger 驱动在协商后设置 USBIN_ADAPTER_ALLOW，
-  当前未实现）。在 SMB5 写路径审计完成前，不恢复 9V/12V sink PDO。
 - 0019 仍未应用；禁止在未完成本机原厂电压/电流/PDO 审计前启用充电写路径。
-  全部 stock 充电数值与分阶段计划见 [docs/charging.md](../docs/charging.md)。
-- 当前最终配置额外内建（仅配置变更，不属于源码 patch）：
-  `POWER_RESET_QCOM_PON=y`、`RTC_DRV_PM8XXX=y`、`INPUT_PM8941_PWRKEY=y`，
-  用于电源键输入、RTC 唤醒和软件菜单挂起；`HIDRAW=y`、`HW_RANDOM_QCOM=y`、
-  `QCOM_ICC_BWMON=y`、`INTERCONNECT_QCOM_OSM_L3=y`、`CONFIG_LOGO=n` 等。
+- 当前配置（`kernel/config/y700-abl-lean.config`）中：`CONFIG_CHARGER_QCOM_PM8150B=y`、
+  `CONFIG_CHARGER_QCOM_SMB2` 未设、`CONFIG_QCOM_SPMI_ADC5=y`、`CONFIG_UCLAMP_TASK=y` +
+  `CONFIG_UCLAMP_TASK_GROUP=y`、`CONFIG_LTO_CLANG_THIN=y`、`CONFIG_INIT_STACK_NONE=y`、
+  `CONFIG_LOCALVERSION="-y700"`、SQUASHFS XZ/LZ4/LZO/ZSTD + 多线程解压、
+  `CONFIG_LOGO=n`，以及电源键/RTC（`POWER_RESET_QCOM_PON=y`、`RTC_DRV_PM8XXX=y`、
+  `INPUT_PM8941_PWRKEY=y`）等。详见 `docs/status.md`。
+- 全部 stock 充电数值见 [docs/charging.md](../docs/charging.md)。
 
 ## 复现
 
-1. WSL 源码树 `git log --oneline` 应看到 `de113e0fb` 在顶部、其下为 46 个 Shio 提交；
-2. 复制 `kernel/config/y700-abl-lean.config` 为 `build-oldcfg/.config`，`olddefconfig`；
-3. 在 WSL 运行 `bash /mnt/d/GitHub/Y700/scripts/build_boot.sh`；
-4. 新的源码改动应导出为新的 `patches/*.patch`，并在本清单登记；不要修改编号 patch 原文件。
+1. WSL 源码树 `git log --oneline` 顶部应为 `da6fa913f`，其下 0054..0049（6 个）→ Shio 的 46 个提交 → v7.3.10；
+2. 复制 `kernel/config/y700-abl-lean.config` 为 `build-next/.config`，`make olddefconfig`；
+3. 构建：`bash work/build_final.sh`（ARCH=arm64 LLVM=1，O=build-next，`LOCALVERSION` 由 config 给）；
+4. 新的源码改动应导出为 `patches/NNNN-*.patch`（`git format-patch -1 --stdout`）并在本清单登记。
