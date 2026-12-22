@@ -14,8 +14,8 @@ ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027）�
     0004 其余效果保留在源码树历史中。
 - `patches/y700-abl-lean-cleanup.patch`：我们的 `de113e0fb` 提交，已应用并实机验证；
   包含 ABL DTB（删除内嵌 DTB）、DTS 清理、clk/PSCI/GPU/ktz/UFS/bq27xxx/NVT 告警修复等。
-- 本目录共 54 个 patch 文件 = 48 个 Shio 编号 patch + 6 个我们的 patch
-  （`0049`、`0050`、`0051`、`0052`、`0053`、`y700-abl-lean-cleanup`）；没有未审计文件。
+- 本目录共 55 个 patch 文件 = 48 个 Shio 编号 patch + 7 个我们的 patch
+  （`0049`、`0050`、`0051`、`0052`、`0053`、`0054`、`y700-abl-lean-cleanup`）；没有未审计文件。
 
 ## 逐项清单
 
@@ -74,6 +74,7 @@ ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027）�
 | `0051` | power: supply: pm8150b: true read-only mode (no ICL write on plug, no wdog pet, no user ICL write), SMB5 status enum fix; DTS sink PDO 5 V only (stage 1) | 工作树（2026-12-22，#24） | **已构建（subsystems13）未刷**；待上一次 boot 取证后再实机验证 |
 | `0052` | power: supply: pm8150b: stock DTBO JEITA/step-charge policy (30 W profile), adapter-allow, HVDCP/APSD hardening; DTS stock sink PDOs (stage 2) | 工作树（2026-12-22，#26） | **已构建（subsystems14）未刷**；待实机验证 |
 | `0053` | power: supply: pm8150b: fix SMB5 status decode (SMB2 bit wrongly reported Not charging); policy owns ICL 3.0 A with readback re-assert | 工作树（2026-12-22，#30） | 已构建（subsystems17）待刷；阶段 2b 实测 9V/3A 快充/显示正常 |
+| `0054` | power: supply: pm8150b: report battery overvoltage only when VBAT >= FV + 40 mV (vendor rule); stop the `battery over-voltage` log spam at full charge | 工作树（2026-12-22，#31） | 已构建（subsystems18）并刷入验证 |
 | `y700-abl-lean-cleanup` | arm64: y700: boot from ABL DTB and clean up warnings | `de113e0fb` | 已应用；当前源码 HEAD |
 
 ## 安全与配置边界

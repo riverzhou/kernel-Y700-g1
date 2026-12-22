@@ -33,7 +33,7 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 | 音频（扬声器/麦克风） | ✅ QDSP6 ADSP、WCD9385 SoundWire、双 CS35L45 保护 DSP 已工作；`tb9707f-jack` 用 stock 路由（DSP_RX1=ASP_RX1、DSP_RX2=ASP_RX2）和默认 ASPRX 槽位；PipeWire 允许 44.1/48/88.2/96k，播放 S24LE、采集固定 48k S16LE（实测 48k）。440Hz 左/660Hz 右测试音经扬声器→麦克风回环两通道均检出；PipeWire `pw-play`/`pw-record` 48k 桌面路径正常。**GNOME 默认 sink 曾为 MUTE；取消静音并设 100% 后用户确认音量明显变大/正常**（硬件数字 409、模拟 3，未超 stock 增益） |
 | 网络管理 | ✅ NetworkManager 同时管理 WiFi 与有线；`/etc/NetworkManager/conf.d/10-globally-managed-devices.conf` 将 ethernet 加入 managed，`y700-ethernet` 静态 profile 固定 192.168.3.109/24，networkd 的 `20-ethernet.network` 已 disable。GNOME 设置里能看到并连接有线；重启后自动恢复 |
 | USB3 / USB-C DP | ✅ USB 根 hub 10000M（USB 3.1 Gen2 控制器），外接 USB3.1 Hub 与 AX88179A 网卡均 5000M / version 3.20（SuperSpeed，未退 480M）。✅ **外接显示器 4K60 已实机确认**：4-lane HBR2（rate 540000、num_lanes=4），DP active 3840×2160@60、pixel clock 533.28MHz、bpp 30；`modetest` 列出 3840×2160@60.00，GNOME 会话正常。2-lane 配置曾验证 4K30；4K60 使用 4 条高速 lane（Pin Assignment C/E），因此**同一端口不能同时跑 USB3**（USB3 5Gbps 是在不接 DP 时单独验证的）。无 USB hub 的 4-lane 冷启动也已恢复：GNOME 正常、Page flip failed=0（修正 NetworkManager 管理后） |
-| 充电驱动 | **故意禁用**（最终 `y700-abl-lean.config` 中 `CONFIG_CHARGER_QCOM_PM8150B` / `CONFIG_CHARGER_QCOM_SMB2` 均未设置；旧 config 曾实际为 `=m` 但模块未安装/未加载，已修正并重建 #13/#14），仅靠 bootloader 留下的 PMIC 安全设置 |
+| 充电 / 快充 / 显示 | ✅ 2026-12-22 20:58–21:44 实机验证（#31 / subsystems18）：PM8150B SMB5 驱动默认只读，cmdline `qcom_pm8150b_charger.init_hw=1 stock_policy=1` 启用 stock 策略；PD **9V/3A**（sink PDO 5V/3A+9V/3A+12V/2.25A，`USBIN_ADAPTER_ALLOW`=0x02）；JEITA FCC 1.92/5.8/1.92 A（stock 30 W profile）、FV 4.48 V（>45 °C 4.20 V）、step ≥4.25 V 限 6.4 A、ICL **3.0 A**；87→100% 约 21 min，峰值 4.5 A / 37 °C，无重启；GNOME 显示充电中，`pm8150b-charger` status=Charging。45 W（9.2 A/PPS + 2× SMB1396 泵）未移植。详见 docs/charging.md |
 
 > 实机验证：重启后 SSH 重新连入，`uptime` 0 分钟、`systemd is-system-running = running`、
 > 根文件系统 224G、`qbootctl` 显示 slot _a Successful:1。详细实验/失败记录见
@@ -56,9 +56,11 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 - 电源：PM8150 / PM8150B / PM8150L；电量计 i2c15 @0x55；振动 2× AW8697；
   电池 6550 mAh。
 - 按键：电源/音量下在 PM8150 PON，音量上 PM8150 GPIO6，游戏模式拨键 TLMM GPIO24。
-- 原厂充电数据（参考 Nioctris 从本机 DTBO 提取）：FV 4.48 V、FCC 最高 10 A、JEITA、
-  step charging；**bootloader 留给 Linux 的实际设置是 FCC 2.0 A / FV 4.35 V / ICL 1.5 A
-  + 硬件 JEITA**。主线绝不能直接写 10 A/4.48 V。
+- 原厂充电数据（本机 DTBO `01.dts`，逐项见 [docs/charging.md](docs/charging.md)）：
+  FV 4.48 V、FCC 最高 10 A（依赖 2× SMB1396 charge pump）、JEITA 1.92/9.2/1.92 A、
+  30 W profile 5.8 A、step 6.4 A、`qcom,usb-icl-ua` 3 A、default-sink-caps
+  5V/3A+9V/3A+12V/2.25A；bootloader 原设置 FCC 2.0 A / FV 4.35 V / ICL 1.5 A。
+  mainline 现在使用 stock **30 W profile**（5.8 A，无泵）；**不能写 9.2 A**（需先移植泵）。
 
 ## 参考资料（已 clone 到 `D:\GitHub`）
 
@@ -104,7 +106,7 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 | `docs/boot-optimization.md` | ABL DTB、dmesg 清零、极简 initramfs、启动优化与回滚 |
 | `docs/power-suspend-chinese.md` | dock 过滤、电源键/自动息屏、s2idle 菜单挂起、中文/字体/IBus |
 | `kernel/dts/` | `sm8250-lenovo-tb9707f.dts/.dtsi`（来自 ShioUmiusi，GPL-2.0） |
-| `kernel/config/y700-abl-lean.config` | 当前有效配置，**充电驱动 PM8150B/SMB2 未设置**；含 PON/RTC/PWRKEY、HIDRAW、OSM_L3 等 |
+| `kernel/config/y700-abl-lean.config` | 当前有效配置：`CHARGER_QCOM_PM8150B=y`（默认只读）、`SMB2` 未设置、`QCOM_SPMI_ADC5=y`；含 PON/RTC/PWRKEY、HIDRAW、OSM_L3 等 |
 | `kernel/initramfs/init.c` | 极简静态 init：只挂载/switch_root；initramfs 带早期 probe 所需固件（GPU/触控/ADSP/BT/WiFi/regulatory.db） |
 | `rootfs/` | 设备端持久化文件副本：screen-toggle 服务、/etc/default/y700-screen、休眠启动项 |
 | `scripts/` | `build_boot.sh`、`wrap_image.py`、`pack_boot.py`、`build_initramfs.py`、`y700-screen-toggle.py` |
@@ -171,11 +173,12 @@ fastboot reboot
 - **绝不**写 `xbl*`、`abl*`、`tz`、`hyp`、`keymaster`、`devcfg`、`aop`、`persist`、
   `modemst*`、`fsg`、`fsc`、`devinfo`、`frp`、`ddr`、`cdt`；不碰 slot b 的原厂分区。
 - 不执行 `fastboot flashing lock`；不从 Linux 用 `qbootctl -s` 切槽（会破坏 GPT type GUID）。
-- **充电**：不要启用 `CONFIG_CHARGER_QCOM_PM8150B` / `CHARGER_QCOM_SMB2` 的写路径，
-  不要把 4.48 V/10 A 等原厂快充参数直接写进主线。Nioctris 记录显示 pmOS fork 的
-  FV 公式在 PM8150B 上会写成 ~4.93 V（危险），Shio 的驱动/补丁默认也带有写路径。
-  我们初始 bring-up **全部关闭充电驱动**，让 bootloader 的 FCC 2.0 A / FV 4.35 V /
-  ICL 1.5 A + 硬件 JEITA 保持；Linux 只读电量计。
+- **充电**：`CONFIG_CHARGER_QCOM_PM8150B=y` 默认**只读**（`init_hw=0`、`set_float_voltage=0`）；
+  只有 cmdline `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1`
+  （subsystems18/#31）才启用 stock 策略写路径；`CONFIG_CHARGER_QCOM_SMB2` 仍未设置。
+  所有数值来自本机 DTBO（见 docs/charging.md）：用 stock 30 W profile 5.8 A / FV 4.48 V /
+  ICL 3 A / adapter-allow 跟随 9V/12V。**不要**开 `set_float_voltage=1`（FV 公式仍是
+  错误的 PMI8998 尺度，会写成 ~4.93 V）；**不要**写 9.2 A（45 W 需要 2× SMB1396 泵）。
 - 不要从 K40S 抄任何电压/电流/时钟/GPIO 参数（同 SoC 不同板）。
 - 任何破坏性操作前先确认目标分区和当前授权；改动先写文档、留回滚。
 

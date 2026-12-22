@@ -859,3 +859,21 @@
   是 ADC-based ITERM 阈值，mainline 未配置（不影响本次快充/显示验证）。
 - **待办**：刷阶段 2c（#30，`subsystems17`）把 ICL 固定回 3.0 A 并读回校正；
   需要用户先拔掉充电器。
+
+### 2026-12-22 21:38–21:45：阶段 2c/2d 实机验证（#30、#31；充电器一直插着）
+
+- 21:38 用户还没拔充电器；先用 sysfs `echo 3000000 > pm8150b-charger/current_max`
+  把 ICL 临时写回 3.0 A：0x1370=0x3c、0x1106/0x1107/0x1108=0x3c、sysfs current_max=3000000 ✓。
+- 21:41 **充电器插着直接刷 #30**（`subsystems17`，2c）：重启后 1.48 s policy 日志
+  `adapter_allow=0x02 (vbus=9000000 uV)`、`fcc=5800000 uA`、`fv=4480000 uV`、
+  `icl register 0x1e != 3000000 uA, re-asserting`、`icl=3000000 uA`；寄存器
+  0x1061=0x74、0x1070=0x58、0x1360=0x02、0x1370=0x3c、0x1310=0x10，稳定。
+- #30 暴露出满电时 `battery over-voltage` 日志刷屏（UPower 轮询 health 时 `dev_err`；
+  SMB5 的 BAT_OV bit 在 VBAT≈FV 时会置位）。按 vendor `smb5-lib.c` 规则
+  （只有 VBAT ≥ FV + 40 mV 才算 overvoltage）修 → **0054**，构建 **#31**（21:42:39）。
+- 21:43 刷入 **#31 / `subsystems18`**（25,808,896 B，SHA-256
+  `055272b55e628186e5c14aeda32abaab048401773488cba7d8376261d22e81f1`，cmdline 同上）：
+  只剩 1 条开机瞬间的 `battery overvoltage detected`（当时 FV 还是 ABL 的 4.35 V，
+  VBAT 4.436 V；policy 1.48 s 设 FV=4.48 V 后不再报）。health=Good、status=Charging、
+  bq27z561 100% / 4.477 V / 0.58 A taper / 33 °C、tcpm 9V/3A、ICL 0x3c（3.0 A）。
+  **稳定未重启**。WSL HEAD = `74e4951a6`（patch 0054）；当前 boot_a = subsystems18。
