@@ -2174,7 +2174,22 @@
 };
 
 &mdss_dp_out {
-	data-lanes = <0 1>;
+	/*
+	 * The VG2781-4K and similar 4K60 monitors only advertise USB-C DP pin
+	 * assignments C/E (4 lanes).  With 2 lanes HBR2 the link tops out at
+	 * 4K30.  The SM8250 combo PHY and NB7VPQ904M redriver both support the
+	 * four-lane DP-only path; use all four lanes.  This was verified with
+	 * the VG2781-4K (C/E); a D-mode USB3 + 2-lane-DP dock is not verified
+	 * with this max-lane setting (use the 2-lane subsystems9 DTB for that).
+	 */
+	data-lanes = <0 1 2 3>;
+	/*
+	 * Without this property the MSM DP link parser falls back to HBR2
+	 * (5.4 Gbps/lane), limiting 2-lane output to 4K30.  The SM8250 combo
+	 * PHY has HBR3 tables and the connector advertises HBR3; allow the
+	 * full RBR/HBR/HBR2/HBR3 range.  The sink/cable still negotiate down.
+	 */
+	link-frequencies = /bits/ 64 <1620000000 2700000000 5400000000 8100000000>;
 	remote-endpoint = <&usb_1_qmpphy_dp_in>;
 };
 

@@ -31,7 +31,7 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 | A/B slot 成功标记 | ✅ qbootctl 已装 + `tb9707f-boot-successful.service` 已启用；slot a `Successful: 1`，重启已实测不会耗尽 retry |
 | WiFi / 蓝牙 | ✅ QCA6390：`ath11k_pci`（PCIe Gen2 x1，fw 0x10121492）+ `hci_qca`（hci0 UP RUNNING，HCI 5.2）；WiFi `nmcli device wifi list` 扫描正常，蓝牙 `btmgmt find` 扫到多个 LE 设备；工厂 MAC 已从 persist 固定。**AP 连接/配对/A2DP 尚未实测** |
 | 音频（扬声器/麦克风） | ✅ QDSP6 ADSP、WCD9385 SoundWire、双 CS35L45 保护 DSP 已工作；`tb9707f-jack` 用 stock 路由（DSP_RX1=ASP_RX1、DSP_RX2=ASP_RX2）和默认 ASPRX 槽位；PipeWire 允许 44.1/48/88.2/96k，播放 S24LE、采集固定 48k S16LE（实测 48k）。440Hz 左/660Hz 右测试音经扬声器→麦克风回环两通道均检出；PipeWire `pw-play`/`pw-record` 48k 桌面路径正常。**用户听感/说话录音待确认** |
-| USB3 / USB-C DP | ✅ USB 根 hub 10000M（USB 3.1 Gen2 控制器），外接 USB3.1 Hub 与 AX88179A 网卡均 5000M / version 3.20（SuperSpeed，未退 480M）。🟡 DP：`card0-DP-1` 已注册、`mdss_dp` 绑定 MDSS；当前 `status=disconnected`（未插显示器），**物理外接显示器测试待用户完成**；无 DP partner 时启动有 `typec_displayport -71` |
+| USB3 / USB-C DP | ✅ USB 根 hub 10000M（USB 3.1 Gen2 控制器），外接 USB3.1 Hub 与 AX88179A 网卡均 5000M / version 3.20（SuperSpeed，未退 480M）。✅ **外接显示器 4K60 已实机确认**：4-lane HBR2（rate 540000、num_lanes=4），DP active 3840×2160@60、pixel clock 533.28MHz、bpp 30；`modetest` 列出 3840×2160@60.00，GNOME 会话正常。2-lane 配置曾验证 4K30；4K60 使用 4 条高速 lane（Pin Assignment C/E），因此**同一端口不能同时跑 USB3**（USB3 5Gbps 是在不接 DP 时单独验证的） |
 | 充电驱动 | **故意禁用**（最终 `y700-abl-lean.config` 中 `CONFIG_CHARGER_QCOM_PM8150B` / `CONFIG_CHARGER_QCOM_SMB2` 均未设置；旧 config 曾实际为 `=m` 但模块未安装/未加载，已修正并重建 #13/#14），仅靠 bootloader 留下的 PMIC 安全设置 |
 
 > 实机验证：重启后 SSH 重新连入，`uptime` 0 分钟、`systemd is-system-running = running`、
@@ -39,7 +39,7 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 > [docs/status.md](docs/status.md)，ABL DTB / dmesg / initramfs / 启动优化见
 > [docs/boot-optimization.md](docs/boot-optimization.md)，dock/息屏/挂起/中文化见
 > [docs/power-suspend-chinese.md](docs/power-suspend-chinese.md)。尚未完成：音频/视频/摄像头/
-> 视频/摄像头/传感器；USB-C DP 外接显示器待物理验证，WiFi AP 连接、蓝牙配对待实测。
+> 视频/摄像头/传感器；蓝牙配对/A2DP 待实测。WiFi 已连接 `ttslow5G` 并上网，USB-C DP 4K60 已确认。
 
 ## 设备事实（已从参考工程与实机核对）
 
