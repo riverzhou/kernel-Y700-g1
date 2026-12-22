@@ -181,3 +181,34 @@
   - 使能方式：cmdline `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1`
     （`scripts/pack_boot.py` 支持 `Y700_CMDLINE_EXTRA`）。不带参数时仍是只读。
 - **尚未实机验证**；45 W（PPS + SMB1396）未实现。下一步见 §5。
+
+## 7. 固定充电挡位对照表（原厂 vs 当前 mainline，2026-12-23）
+
+### 7.1 PD 固定 PDO（sink）—— 逐项相同，没有缺失
+
+| # | 电压 | 电流 | 功率 | 原厂 `qcom,default-sink-caps`（DTBO 01.dts） | 现在 DTS `sink-pdos` | 实机验证 |
+|---|---|---|---|---|---|---|
+| 1 | 5 V | 3 A | 15 W | ✅（首 PDO flags: dual_role_power, usb_communication_capable, dual_role_data） | ✅ 同（`PDO_FIXED_DUAL_ROLE｜PDO_FIXED_USB_COMM｜PDO_FIXED_DATA_SWAP`） | 阶段 1（5V-only 镜像）实测 5V/3A |
+| 2 | 9 V | 3 A | 27 W | ✅ | ✅ | 阶段 2 实测协商 9V/3A（#29–#31） |
+| 3 | 12 V | 2.25 A | 27 W | ✅ | ✅ | 已广告；TCPM 选 9V/3A，**12V 未实测**（policy 的 0x04 分支已写但未跑过） |
+| — | 15 V | — | — | ❌ | ❌ | 原厂也没有 |
+| — | 20 V | — | — | ❌ | ❌ | 原厂也没有 |
+
+来源：原厂 DTBO `qcom,usb-pdphy@1700` 的 `qcom,default-sink-caps = <0x1388 0xbb8 0x2328 0xbb8 0x2ee0 0x8ca>`；
+vendor `drivers/usb/pd/policy_engine.c` 只读这一条属性（没有运行时再改 sink caps），首 PDO 补
+`dual_role_power/usb_communication_capable/dual_role_data` 三个 flag。当前 DTS 见
+`kernel/dts/sm8250-lenovo-tb9707f.dtsi` 的 `sink-pdos`（Stage 2 起）。**固定 PD 档 3/3 一致。**
+
+### 7.2 非 PD 的固定模式（补充，来源为 vendor 代码默认值，非 DTBO）
+
+| 模式 | 固定档 | 原厂 | 当前 mainline |
+|---|---|---|---|
+| BC1.2 SDP | 5 V / 0.5 A | ✅ `SDP_CURRENT_UA=0.5A` | 驱动能识别 SDP；`stock_policy` 下 ICL = min(3A, tcpm 上报)，非 stock 的 0.5A 分档 |
+| BC1.2 CDP | 5 V / 1.5 A | ✅ `CDP_CURRENT_UA=1.5A` | 驱动能识别 CDP；ICL 同上 |
+| BC1.2 DCP | 5 V / 3 A | ✅ `DCP_CURRENT_UA=3A` | 已实测 `usb_type=DCP`；ICL 同上 |
+| QC2.0 / HVDCP 固定档 | 5 / 9 / 12 / 20 V | ✅ 固件默认启用 HVDCP（DTBO 未设 `qcom,hvdcp-disable`；`hvdcp2/3-max-icl-ua` 默认 3A；PD 失败时回退） | ❌ init 清 HVDCP 位（只走 PD）；**这是当前相对原厂缺失的固定模式** |
+| QC3.0（可编程） | 3.6–20 V / 200 mV | ✅ | ❌（按要求不计） |
+| PD PPS（可编程） | 3.3–11 V / 20 mV | ✅ | ❌（未实现） |
+
+- 原厂 45W 标称来自 PPS + 2× SMB1396，不是靠更高的固定 PDO。
+- 原厂 `default-sink-caps` 只有这 3 个固定 PDO；没有 15V/20V 固定档。
