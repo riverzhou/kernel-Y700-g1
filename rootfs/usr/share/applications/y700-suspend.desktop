@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=休眠
+Name[en]=Sleep
+Comment=挂起到内存（s2idle），按电源键唤醒
+Exec=systemctl suspend
+Icon=system-suspend
+Terminal=false
+Categories=System;

@@ -1,0 +1,3 @@
+# Seconds of no touch/keyboard/mouse input before turning the backlight off.
+# 0 disables automatic blanking.  Power key still toggles the screen on/off.
+IDLE_TIMEOUT=180
