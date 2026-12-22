@@ -586,3 +586,33 @@
 - 研究文档见 [docs/stock-kernel-research.md](stock-kernel-research.md)；原厂
   `.ko` 静态分析（vendor modules）与 `.418` ELF 已备好，但尚未做目标驱动逐函数
   反编译。Android root 动态内存路线仍按“仅在剩余问题必须依赖运行时状态时才做”。
+
+### 2026-12-22 18:45–19:25：DP 4K60 追测
+
+- 用户实测最初 2-lane DTB：外接屏可点亮并被识别，但 4K 只有 30Hz（`card0-DP-1`
+  active 3840×2160@30，pixel clock 297MHz；DP debug `rate=540000,num_lanes=2`）。
+- 第一轮只给 `&mdss_dp_out` 加 `link-frequencies = <1620000000 2700000000
+  5400000000 8100000000>`（HBR3 允许），重建 DTB/刷入 `subsystems9`；用户复测仍
+  最高 30Hz，DP debug 仍 `rate=540000,num_lanes=2`。显示器 EDID 为
+  `ViewSonic VG2781-4K`；Type-C partner VDO `0x00141447` 只广告 Pin Assignment
+  **C/E（4-lane DP-only）**，source VDO `0x00001c46` 广告 C/D/E。说明该显示器
+  需要 4 lanes；2-lane 即使 HBR3 可用也非其首选。
+- 第二轮将 `&mdss_dp_out data-lanes` 从 `<0 1>` 改为 `<0 1 2 3>`，重建 DTB/刷入
+  `subsystems10`（其余内核/initramfs 不变）。实机（19:10 左右，显示器连接）：
+  `dp_debug` = `rate=540000, num_lanes=4, bw_code=20`；DP active
+  **3840×2160@60**、pixel clock 533.28MHz、bpp 30；`modetest -M msm -c` 列出
+  `3840x2160 60.00`（preferred）及 59.94/50/30 等。GNOME/gdm 会话正常，用户目视
+  确认 **4K60 正常显示、无黑屏/闪屏**。最终 boot_a = `subsystems10`（sha256
+  `849a9fd85e6c3d4a951fddc230aa9e6b1b9ec55487e6b962ea30a149fb065b44`）。
+- 4-lane DP 占用 Type-C 的全部高速 lane（Pin Assignment C/E），所以**接 4K60
+  显示器时不能同时走 USB3**；USB3 5Gbps 是在不接 DP（hub/网卡）时单独验证的。
+  若要用 USB3 并保留外接显示，只能 2-lane（该显示器 2-lane 时最高 4K30）。
+- 注意：首次 4-lane 尝试时 GNOME 曾出现 `Page flip failed: drmModeAtomicCommit:
+  Invalid argument` 和黑屏，用户反馈进不了桌面；回退 `subsystems9` 后恢复。再次
+  刷入 `subsystems10` 并重启（显示器连接）后 4K60 与 GNOME 均正常；具体触发
+  条件未完全定位（可能是旧 GNOME 模式配置/连接状态），保留 `subsystems9`
+  （2-lane + HBR3 频率）作为可恢复镜像。当前最终状态已由用户确认。
+- 另：GNOME Settings 打开时 PipeWire 会占用采集设备；直接 `arecord -D hw:0,1`
+  可能 busy，桌面采集用 `pw-record`。WirePlumber 输入规则已固定 `audio.rate=48000`，
+  避免 WCD TX 报 `Invalid TX sample rate: 44100`。NetworkManager 已启用但只管理
+  WiFi，ethernet 留给 networkd；用户已连上 `ttslow5G` 并确认可上网。
