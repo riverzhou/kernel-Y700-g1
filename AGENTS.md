@@ -19,21 +19,33 @@
 - **Ubuntu 26.04.1 ARM64 已安装并持久运行**：`/dev/sda18` ext4 rw（初始 4G，已
   `resize2fs` 到 224G）；systemd `running`，0 failed；`/etc/os-release` = 26.04.1 LTS；
   重启后 SSH 重新连入已验证（`uptime -p` 0 minutes）。
-- **当前 boot_a = `artifacts/boot/boot-y700-7.3.10-displaycfg4.img`**（30,789,632 B）：
-  mainline 7.3.10（Clang 23.1.8，`#5`）+ Shio 48 补丁中的 46 个 + 我们修改的 12GB DTS
-  （simplefb disabled、`&mdss_dp` disabled）+ 旧 config + 显示/触摸/typec 相关 =y。
+- **当前 boot_a = `artifacts/boot/boot-y700-7.3.10-usbnet-gpufw-ttyfix.img`**（30,941,184 B）：
+  mainline 7.3.10（Clang 23.1.8，`#6`，13:51:27）+ Shio 48 补丁中的 46 个 + 12GB DTS
+  （simplefb disabled、`&mdss_dp` disabled）+ 旧 config + 显示/触摸/typec/USB 网卡/VBUS =y
+  + 新 a650 GPU 固件 + ttyGS0 后台修复。
   - 工作构建目录是 **`/home/river/y700/linux/build-oldcfg`**（不要误用 `build/`，那是会 hang 的新 config）。
-  - 旧 config 备份 `/home/river/y700/build-oldcfg.config.saved`。
-- 显示：DRM 成功，`/sys/class/drm/card0-DSI-1/status=connected`，1600x2560，`msmdrmfb`；
-  屏幕显示 systemd 登录界面。旧 config 的 simplefb 只是过渡，现已关闭。
-- 访问：USB 直连 Windows → RNDIS（设备 `usb0` = 169.254.42.1/16 + 172.16.42.1/24；
-  Windows 侧 169.254.207.191/16）+ ACM COM8。SSH：`root@169.254.42.1`，
-  私钥 `artifacts/rootfs/y700-root-ed25519`（或密码 `y700`，仅直连 USB 调试）。
-  Windows 侧 `work/ssh_cmd.py "<cmd>"` 用 paramiko 执行命令。
+  - 上一版 `boot-y700-7.3.10-displaycfg4.img` 可回退；旧 config 备份
+    `/home/river/y700/build-oldcfg.config.saved`。
+- 显示：DRM 成功，`card0-DSI-1 connected 1600x2560`，`msmdrmfb`。
+- **GNOME + Wayland + Vulkan 已工作**：`ubuntu-desktop-minimal` + `mesa-vulkan-drivers`
+  + `vulkan-tools`；GDM 50.3，普通用户 **y700**（密码 y700；sudo/video/render/input/audio）
+  GDM autologin；`loginctl` Type=wayland Active=yes；`gnome-shell --mode=ubuntu` 在跑；
+  Vulkan = `Turnip Adreno (TM) 650`（Mesa 26.2.4，API 1.3.354）。root 不能 GDM autologin。
+- 访问：
+  - PC 直连 USB（RNDIS-first）→ `169.254.42.1`，COM8 ACM；SSH `root@169.254.42.1`，
+    key `artifacts/rootfs/y700-root-ed25519`（密码 y700）；`work/ssh_cmd.py "<cmd>"`。
+  - **USB 有线网卡（cdc_ncm，enx0826ae3a0ccf，MAC 08:26:ae:3a:0c:cf）**：DHCP=yes；
+    用户 DHCP server 固定 **192.168.3.109**，网关 192.168.3.253，DNS 202.96.209.5；
+    apt 代理 `http://192.168.3.251:8888`。可 SSH root@192.168.3.109；有外网。
+    需 USB hub（带键盘/网卡）；PC 线/以太网卡二选一（USB 角色切换）。
+  - 用户提供 USB hub + 键鼠；host 模式与 xhci 已工作。
 - qbootctl + `tb9707f-boot-successful.service` 已装且 enabled，slot a Successful:1，
   **重启不会再消耗 retry**（`qbootctl` 查看）。
+- **ttyGS0 阻塞修复**：initramfs 在无 USB host 时前台写/打开 /dev/ttyGS0 会阻塞主 init
+  （K40S 同坑）。已把 wait/echo/shell 全放后台子 shell；裸启动尚未专门验证。
 - 尚未完成：音频/视频/WiFi/BT/传感器/USB-C DP（当前 config 里多为 =m 未加载）；
   新 config 的 16 个早期 initcall 中导致 hang 的选项未定位；IDA MCP 反编尚未做。
+  ABL 填 memory 方案（Nioctris：主线 DTB + 自定义 dtbo_a + 去掉内嵌 DTB swap）未实施。
 - slot b 的原厂 boot 等仍未动，但 userdata 已被 Linux ext4 覆盖，Android 不再可直接启动。
 - 原厂 .361 OTA / .586 QPST firehose loader 已有；.418 QPST 下载可用；历史失败镜像都在
   `artifacts/boot/`，只用于对照。

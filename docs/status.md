@@ -292,13 +292,60 @@
   **持久化安装已实机验证。**
 - 当前状态：见 README 顶部状态表；详细安装步骤 `docs/ubuntu-install.md`。
 
+## 13:45–15:05 USB 有线网卡、GPU 固件、GNOME/Wayland/Vulkan 全部成功
+
+- **USB 网卡驱动内建**：在 `build-oldcfg/.config` 把 `USB_USBNET`、`USB_RTL8152`、
+  `USB_NET_AX88179_178A`、`USB_NET_AX8817X`、`USB_NET_CDCETHER`、`USB_NET_CDC_NCM`、
+  `USB_NET_CDC_EEM`、`USB_NET_CDC_MBIM`、`USB_NET_SMSC75XX`、`USB_NET_SMSC95XX`、
+  `USB_NET_MCS7830`、`USB_NET_DM9601`、`USB_NET_SR9800`、`USB_NET_PLUSB`、
+  `USB_NET_CDC_SUBSET`、`USB_NET_AQC111`、`USB_NET_CH9200`、`USB_NET_QMI_WWAN` 设 =y；
+  重新编 Image（#6，7.3.10，13:51:27）。
+- **USB 角色切换的关键**：typec@1500 一直 EPROBE_DEFER，原因是
+  `CONFIG_REGULATOR_QCOM_USB_VBUS=m`（未加载）→ connector `vbus-supply` 找不到。
+  改成 `REGULATOR_QCOM_USB_VBUS=y` 后，qcom-usb-vbus-regulator probe 0、typec probe 0；
+  `/sys/class/typec/port0`、`/sys/class/usb_role/a600000.usb-role-switch` 出现，
+  data_role 能从 device 切到 host。
+- **有线网卡实测**：用户插入 USB hub（带 Logitech/SKN 键鼠）+ USB 有线网卡。
+  dmesg 枚举 `cdc_ncm ... enx0826ae3a0ccf`（MAC 08:26:ae:3a:0c:cf，USB Ethernet）。
+  先设静态 192.168.3.250/24 验证 SSH 成功；按用户要求改 **DHCP=yes**（用户 DHCP server
+  固定 IP **192.168.3.109**，网关 192.168.3.253，DNS 202.96.209.5）；apt 代理
+  `http://192.168.3.251:8888`。`apt-get update` 成功，开始装桌面。
+- **GPU 固件**：之前 dmesg 报 `a650 SQE ucode is too old. Have version 93 need at least
+  95`（`a6xx_ucode_check_version` 失败返回 -EPERM）。从 kernel.org linux-firmware
+  （`.../linux-firmware.git/plain/qcom/a650_sqe.fw` 和 `a650_gmu.bin`，通过代理下载）取了
+  新版，放进 initramfs 和 rootfs `/lib/firmware/qcom/`；重启后 dmesg：
+  `Loaded GMU firmware v2.1.8`，不再有 SQE too old。Vulkan 实测：
+  `deviceName = Turnip Adreno (TM) 650`，apiVersion 1.3.354，Mesa 26.2.4。
+- **GNOME 安装**：`apt-get -y install ubuntu-desktop-minimal mesa-vulkan-drivers
+  vulkan-tools mesa-utils`（880 新包，612MB 下载，2.1GB 安装）。安装 GDM 50.3、gnome-shell
+  50.1、gnome-control-center、nautilus 等。apt 曾在下载阶段被 reboot 打断，但 dpkg 状态干净，
+  重启后继续安装成功。
+- **GDM autologin**：root autologin 被 PAM 拒绝（`gdm-autologin: requirement "user !=
+  root" not met`）。创建普通用户 **y700**（密码 y700；组 sudo/video/render/input/audio/
+  plugdev），`/etc/gdm3/custom.conf`: `WaylandEnable=true`、`AutomaticLoginEnable=true`、
+  `AutomaticLogin=y700`。`systemctl set-default graphical.target`。
+- **GNOME/Wayland 实机验证**：`loginctl show-session 1` = Type=wayland, Active=yes,
+  State=active；进程 `gdm-wayland-session /usr/bin/gnome-session --session=ubuntu` →
+  `gnome-shell --mode=ubuntu`；systemd running；用户确认屏幕出现 **GNOME 桌面/初始设置界面**。
+- **ttyGS0 无 USB host 阻塞修复**：用户提醒（K40S 也踩过）：initramfs 在无 USB host 时
+  前台写/打开 `/dev/ttyGS0` 会阻塞，主 init 到不了 switch_root → 裸启动像卡死。已把
+  ttyGS0 的等待/echo/shell **整个放进后台子 shell**（`y700-init`），重建 initramfs，
+  打包 `boot-y700-7.3.10-usbnet-gpufw-ttyfix.img` 并写入 boot_a（尚未专门做裸启动验证）。
+- **当前启动镜像**：`artifacts/boot/boot-y700-7.3.10-usbnet-gpufw-ttyfix.img`
+  （Image-7.3.10-usbnet.gz + 新 a650 固件 initramfs + ttyGS0 后台修复；30,941,184 B）。
+  Ubuntu 当前：GNOME+Wayland 桌面，GDM 自动登录 y700；RNDIS/COM8（PC 连接时）与
+  有线 DHCP 192.168.3.109 都可用。
+
 ## 待更新（下一阶段）
 
-- 继续定位新 config 的 16 个早期 initcall 中导致 hang 的选项；再逐项启用音频/视频/
-  WiFi/BT/传感器等（当前是旧 config + 显示/触摸/typec =y 的最小可用配置）。
-- 验证触摸、GPU 的完整交互；USB-C DP 输出目前被 `&mdss_dp disabled` 关掉，待 typec
-  依赖链修好后恢复。
-- 按用户要求用 IDA Pro MCP 反编官方 kernel/firmware 核对设置（DSI/PLL、充电/电源参数等）；
-  上游 Jiekai He 的 v3/v4 补丁与本地 48 补丁的差异已读，未替换。
-- 整理 git 提交：README/AGENTS/docs、DTS、initramfs、pack_boot.py、配置片段/补丁。
-- 未做：WiFi/apt 外网（RNDIS 直连无默认路由）；当前仅 SSH/RNDIS/DRM/背光/触摸 probe 已验证。
+- 验证“不接 PC USB 裸启动”：ttyGS0 修复后应能正常到 GDM。
+- ABL 填 memory 方案（用户问）：Nioctris 做法 = 主线 DTB 放进 boot.img 的 dtb 段 +
+  自定义 dtbo_a（board-id 0x2010008, target=<&soc>, 非空 overlay）+ 去掉内嵌 DTB 替换补丁；
+  ABL 会填 /memory、/chosen/bootargs、linux,initrd-start/end、kaslr-seed。需先备份
+  dtbo_a（.361 OTA 有 dtbo.img），尚未实施。
+- 继续 bring-up 音频（CS35L45/WCD9385/QDSP6）、视频 iris、WiFi QCA6390、BT、传感器、
+  USB-C DP（mdss_dp 仍 disabled）；定位新 config 的 16 个早期 initcall 中 hang 元凶。
+- 按用户要求用 IDA Pro MCP 反编官方 kernel（`work/stock-4.19.elf`，原厂 .361 OTA
+  4.19.157 kernel，恢复 123313 kallsyms；非我们的 7.3.10）核对设置；已定位符号
+  `dsi_phy_hw_v4_0_enable/lane_settings`、`dsi_pll_7nm_lock_status`、`smb5_*`，尚未反编译。
+- 更新 README/AGENTS 顶部状态（GNOME/Wayland/Vulkan/USB 网卡），git commit。

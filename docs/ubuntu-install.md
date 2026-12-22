@@ -106,3 +106,26 @@ ssh -i D:\GitHub\Y700\artifacts\rootfs\y700-root-ed25519 root@169.254.42.1
 - 新 config 的 hang 元凶未定位（已知在 16 个早期 initcall 中）；当前用旧 config 规避。
 - 触摸/GPU 仅看到驱动 probe 和 input event 设备，完整交互未逐项验证。
 - IDA Pro MCP 反编官方 kernel/firmware 的设置核对（用户建议）尚未做。
+
+## 后续：GNOME + Wayland + Vulkan、USB 有线网卡
+
+- 有线网卡：USB 网卡驱动全部 =y 内建 + `CONFIG_REGULATOR_QCOM_USB_VBUS=y` 修好 typec 后，
+  用户插 USB hub（带键鼠）和 USB 有线网卡；枚举 `cdc_ncm ... enx0826ae3a0ccf`
+  （MAC 08:26:ae:3a:0c:cf）。`/etc/systemd/network/20-ethernet.network` = DHCP=yes；
+  用户 DHCP server 固定 **192.168.3.109**，网关 192.168.3.253，DNS 202.96.209.5；
+  apt 代理 `http://192.168.3.251:8888`。RNDIS 与有线网卡二选一（USB 角色切换）。
+- GPU 固件：原厂 stock 的 a650_sqe.fw v93 太旧（`a6xx_ucode_check_version` 要求 >= 0x95，
+  否则 -EPERM）；从 kernel.org linux-firmware 取新版 `qcom/a650_sqe.fw`、`a650_gmu.bin`，
+  放 initramfs 和 rootfs `/lib/firmware/qcom/`。重启后 `Loaded GMU firmware v2.1.8`。
+  Vulkan：`Turnip Adreno (TM) 650`，apiVersion 1.3.354，Mesa 26.2.4。
+- 桌面安装：`apt-get -y install ubuntu-desktop-minimal mesa-vulkan-drivers vulkan-tools
+  mesa-utils`（880 包、612MB 下载、2.1GB 安装；gdm3 50.3、gnome-shell 50.1）。
+  - root 的 GDM autologin 被 PAM 拒绝（gdm-autologin 要求 user != root）。
+  - 创建普通用户 **y700**（密码 y700；组 sudo/video/render/input/audio/plugdev）；
+    `/etc/gdm3/custom.conf`: WaylandEnable=true、AutomaticLoginEnable=true、
+    AutomaticLogin=y700；`systemctl set-default graphical.target`。
+  - 实机：`loginctl show-session 1` Type=wayland Active=yes；`gnome-shell --mode=ubuntu`
+    在 tty2 运行；屏幕显示 GNOME 桌面/初始设置界面。
+- initramfs ttyGS0 阻塞修复（K40S 同坑）：无 USB host 时前台写/打开 `/dev/ttyGS0` 会阻塞，
+  到不了 switch_root；已把 wait/echo/shell 全部放到后台子 shell。当前 boot_a =
+  `boot-y700-7.3.10-usbnet-gpufw-ttyfix.img`。

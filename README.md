@@ -21,7 +21,9 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 | DTS | `sm8250-lenovo-tb9707f.dts/.dtsi`：12GB memory + reserved-memory、simplefb 已关、`&mdss_dp` disabled（USB-C DP 暂不可用） |
 | 启动 | ✅ initramfs → switch_root → Ubuntu systemd；`card0-DSI-1` connected 1600x2560，`msmdrmfb` |
 | Ubuntu 26.04.1 安装 | ✅ **已安装并持久化**：`/dev/sda18` ext4，已在线 resize 到 224G；systemd `running`、0 failed |
-| 访问 | ✅ 直连 USB：RNDIS (`169.254.42.1`) + ACM (COM8)；SSH `root@169.254.42.1`（key `artifacts/rootfs/y700-root-ed25519`，或密码 `y700`，仅直连 USB 调试） |
+| 桌面 | ✅ **GNOME + Wayland + Vulkan**：ubuntu-desktop-minimal；GDM 自动登录普通用户 `y700`（密码 `y700`，sudo/video/render/input）；`loginctl` Type=wayland；Vulkan `Turnip Adreno (TM) 650`（Mesa 26.2.4） |
+| 访问 | ✅ 直连 USB：RNDIS (`169.254.42.1`) + ACM (COM8)；SSH `root@169.254.42.1`（key `artifacts/rootfs/y700-root-ed25519`，或密码 `y700`）；USB 有线网卡（cdc_ncm）DHCP 192.168.3.109（用户 DHCP 固定），可访问外网/apt |
+| GPU 固件 | ✅ linux-firmware 新版 `a650_sqe.fw`/`a650_gmu.bin`（stock v93 太旧；GMU v2.1.8）；已放 initramfs + `/lib/firmware/qcom/` |
 | A/B slot 成功标记 | ✅ qbootctl 已装 + `tb9707f-boot-successful.service` 已启用；slot a `Successful: 1`，重启已实测不会耗尽 retry |
 | 充电驱动 | **故意禁用**（`CONFIG_CHARGER_QCOM_PM8150B` / `CONFIG_CHARGER_QCOM_SMB2` 未设置），仅靠 bootloader 留下的 PMIC 安全设置 |
 
@@ -176,12 +178,12 @@ fastboot reboot
 
 ## 当前可启动产物（WSL `/home/river/y700/`，Windows `artifacts/boot/`）
 
-- `boot-y700-7.3.10-displaycfg4.img` — **当前 boot_a 上的最终启动镜像**：7.3.10 + 46 补丁 +
-  12GB DTS（simplefb disabled、mdss_dp disabled）+ 旧 config + 显示/触摸/typec =y +
-  initramfs（`/dev/pts` 已修）。
+- `boot-y700-7.3.10-usbnet-gpufw-ttyfix.img` — **当前 boot_a 上的最终启动镜像**：
+  7.3.10 + 46 补丁 + 12GB DTS（simplefb disabled、mdss_dp disabled）+ 旧 config +
+  显示/触摸/typec/USB 网卡/VBUS =y + initramfs（新 a650 固件、/dev/pts、ttyGS0 后台修复）。
+  （上一版 `boot-y700-7.3.10-displaycfg4.img` 仍保留作回退。）
 - `y700-ubuntu.img.gz` / `y700-ubuntu.img`（`artifacts/rootfs/`）— 4G ext4 rootfs 镜像
-  （已写入 sda18，之后在线 resize 到 224G）。
-- `Image-7.3.10-displaycfg4.gz`；源码在
-  `/home/river/y700/linux/build-oldcfg`（配置 `.config`）；旧配置备份
-  `/home/river/y700/build-oldcfg.config.saved`。
+  （已写入 sda18，之后在线 resize 到 224G；后来安装了 GNOME 桌面，sda18 上为最新状态）。
+- `Image-7.3.10-usbnet.gz`；源码在 `/home/river/y700/linux/build-oldcfg`（配置 `.config`）。
+- `downloads/linuxfw/a650_{sqe.fw,gmu.bin}` — 从 kernel.org linux-firmware 取的新 GPU 固件。
 - 详细命令/实验见 [docs/status.md](docs/status.md) 与 [docs/ubuntu-install.md](docs/ubuntu-install.md)。
