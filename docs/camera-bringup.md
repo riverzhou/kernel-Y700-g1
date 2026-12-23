@@ -433,3 +433,21 @@ vendor 二进制。解析结果保存在 `work/*-module-summary.txt` 与
   - 日志：`photo: gpu demosaic, 4208x3120 -> .../IMG_20261223_083640.jpg`
   - JPEG 6,952,483 B；新预览 helper 正常运行；没有再出现新的 call_s_stream
     WARNING（dmesg 末尾仍是修复前的旧 trace）。测试照片/Xvfb 包已清理。
+
+## 19. 2026-12-23 16:40–16:43 GPU bin4 预览试验（功能可行，但未启用）
+
+- 扩展 `y700-cam-gpu-bin4.inc`：把 `--gpu` 也用于 4×4 预览。输入改为原始
+  MIPI RAW10 字节 `GL_R8UI` 纹理（宽 = stride，高 = raw height）；shader 解码
+  每个 4×4 块的 20 个 raw 字节并算 binned R/G/B + tone/gamma，输出前旋转；
+  CPU 只做 1/4 采样块的 AWB/tone 统计，不走 `demosaic_raw_bin4` 的 16M 字节逐字节
+  解码循环。`GL_RGBA` FBO readback 成功。
+- 直接设备验证（root）：
+  - front `--gpu --preview --iters 30`：成片 816×612（默认旋转 270° 后 612×816），
+    `isp(gpu bin4)` 日志正常，无 GL error。
+  - rear 同样成功，1052×780（旋转 90° 后 780×1052）。
+  - 视觉内容正确（方向与 CPU 默认旋转一致）；GPU 路径 tone 统计因采样不同
+    与 CPU 略有差别（例如 front tone low 96.9 vs 80.9），不是同帧一致。
+- **没有获得 CPU 加速**：helper 预览 2 秒的 CPU ticks（100Hz；越大越耗 CPU）：
+  front CPU 106 vs GPU 123；rear CPU 127 vs GPU 137。GPU 上传/统计/回读和
+  `glFinish` 的 CPU 开销超过了去马赛克节省；app 的预览仍走 CPU bin4 路径（未传
+  `--gpu`）。`--gpu` 目前只用于应用的全幅 still 拍照；bin4 GPU 仅保留作实验选项。

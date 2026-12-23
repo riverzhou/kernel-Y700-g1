@@ -1603,3 +1603,11 @@
 - Xvfb 用户完整复测：前端 app→切后摄预览 16s→拍照，日志
   `photo: gpu demosaic, 4208x3120`，JPEG 6,952,483 B，新预览正常；无新
   call_s_stream WARNING（dmesg 末尾仍是修复前旧 trace）。测试文件/包已清理。
+
+### 2026-12-23 16:40–16:43 GPU bin4 预览试验
+
+- 新增 `y700-cam-gpu-bin4.inc`，`--gpu --preview` 可走 GL_R8UI raw 字节纹理 +
+  shader 解码 binned RGB；front 612×816 / rear 780×1052 输出内容正确、无 GL error。
+- 但 helper 2 秒 CPU ticks：front CPU106/GPU123，rear CPU127/GPU137；
+  上传/统计/读回/glFinish 开销使 CPU 使用反而略高，无 CPU 加速。应用预览仍用 CPU；
+  bin4 GPU 仅保留 experimental 选项，文档记录。
