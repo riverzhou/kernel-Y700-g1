@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Y700 自动亮度
+Name[en]=Y700 Auto Brightness
+Comment=Toggle the smoothed ambient-light backlight handler
+Exec=/usr/local/bin/y700-als-toggle
+Icon=display-brightness-symbolic
+Terminal=false
+Categories=Settings;System;
+StartupNotify=false

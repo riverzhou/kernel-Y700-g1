@@ -1,0 +1,9 @@
+// Allow the local y700 user to toggle only the smooth ambient-light service
+// from the GNOME launcher, without a password prompt.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "tb9707f-als.service" &&
+        subject.user == "y700") {
+        return polkit.Result.YES;
+    }
+});
