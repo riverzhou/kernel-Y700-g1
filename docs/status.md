@@ -1419,4 +1419,13 @@
 - 当前 boot_a：`artifacts/boot/boot-y700-7.3.10-camera10.img`（kernel #54，
   SHA-256 `29272db53fba1e4d8c4aee2e4f97f8b2dc8db93819c89ab446fc733e0e1b8cc1`）。
   源码 WSL HEAD `7eb9629e6`，新增 patch `0059`（GT9768/VAF 驱动）与 `0060`
-  （DTS vaf-supply）；仍待最终软件回归与完整文档收尾。
+  （DTS vaf-supply）。
+- camera10 最终 GUI 验证：Xvfb+openbox 下前摄预览正常（状态栏
+  “前摄 S5K4H7 · 1632×1224 · 旋转 0°”），点击切换后运行带 `--autofocus` 的
+  后摄 preview，截图可见清晰网罩/线缆（与之前 DAC=0 的模糊画面明显改善），
+  状态栏显示后摄；点击拍照写出可打开 JPEG（最新 2,004,625 B）。之后卸载
+  Xvfb/openbox/xdotool/x11-utils 并清理测试照片；`uname` 仍为 `7.3.10-y700 #54`，
+  `systemctl --failed` 为空，gdm3/NetworkManager active，WiFi 已连接；dmesg
+  无新增相机/GT9768 错误。
+- 仍未完成：软件 ISP、半分辨率、4–7 fps、无 libcamera/PipeWire，单模式/摄；
+  未做用户登录后的音频/USB/传感器完整回归。目标继续保持 active。
