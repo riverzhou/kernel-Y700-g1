@@ -729,6 +729,8 @@ static inline unsigned int pix_clamp(int v, unsigned int n)
 	return v < 0 ? 0 : (v >= (int)n ? n - 1 : (unsigned int)v);
 }
 
+#include "y700-cam-gpu.inc"
+
 /*
  * Full-resolution bilinear Bayer demosaic for still photos.  Preview keeps
  * using the fast 2x2 binned path; this path is slower (three float planes and
@@ -890,6 +892,7 @@ struct capture_options {
 	int focus;		/* -1: leave driver default */
 	int autofocus;
 	int full;
+	int gpu;
 	int preview_bin;
 };
 
@@ -1101,10 +1104,16 @@ static int snapshot(struct capture_options *opt)
 	}
 	unsigned int out_rot = opt->rotation >= 0 ?
 		(unsigned int)opt->rotation : cam->rotation;
-	if (opt->full)
-		demosaic_full(px, cam->width, cam->height, out_rot, &rgb);
-	else
+	if (opt->full) {
+		if (!opt->gpu ||
+		    demosaic_full_gpu(px, cam->width, cam->height, out_rot, &rgb) != 0) {
+			if (opt->gpu)
+				fprintf(stderr, "gpu demosaic failed; using CPU fallback\n");
+			demosaic_full(px, cam->width, cam->height, out_rot, &rgb);
+		}
+	} else {
 		demosaic_binned(px, cam->width, cam->height, out_rot, &rgb, 2);
+	}
 	if (write_ppm(opt->out, &rgb)) {
 		perror("write output");
 		goto out;
@@ -1217,7 +1226,9 @@ static void usage(const char *p)
 		"usage: %s snapshot --camera front|rear [--out FILE] [--raw FILE]\n"
 		"       %s [--exposure N] [--gain N] [--no-ae] [--iters N]\n"
 		"       [--focus N|--autofocus] [--full] [--rotation 0|90|180|270]\n"
-		"       [--preview-bin 2|4]  (preview default 4 = fast quarter size)\n",
+		"       [--preview-bin 2|4] [--gpu]\n"
+		"       preview default 4 = fast quarter size; --gpu selects the\n"
+		"       EGL/GLES full-resolution demosaic when available\n",
 		p, p);
 }
 
@@ -1234,6 +1245,7 @@ int main(int argc, char **argv)
 		.focus = -1,
 		.autofocus = 0,
 		.full = 0,
+		.gpu = 0,
 		.preview_bin = 4,
 	};
 	static const struct option opts[] = {
@@ -1249,12 +1261,13 @@ int main(int argc, char **argv)
 		{ "focus", required_argument, 0, 'f' },
 		{ "autofocus", no_argument, 0, 'F' },
 		{ "full", no_argument, 0, 'A' },
+		{ "gpu", no_argument, 0, 'G' },
 		{ "preview-bin", required_argument, 0, 'B' },
 		{ "help", no_argument, 0, 'h' },
 		{ 0, 0, 0, 0 }
 	};
 	int c;
-	while ((c = getopt_long(argc, argv, "c:o:r:e:g:n:NpR:f:FAB:h", opts, NULL)) != -1) {
+	while ((c = getopt_long(argc, argv, "c:o:r:e:g:n:NpR:f:FAB:Gh", opts, NULL)) != -1) {
 		switch (c) {
 		case 'c':
 			if (!strcmp(optarg, "front")) o.cam = CAM_FRONT;
@@ -1272,6 +1285,7 @@ int main(int argc, char **argv)
 		case 'f': o.focus = atoi(optarg); break;
 		case 'F': o.autofocus = 1; break;
 		case 'A': o.full = 1; break;
+		case 'G': o.gpu = 1; break;
 		case 'B': o.preview_bin = atoi(optarg); break;
 		default: usage(argv[0]); return 2;
 		}

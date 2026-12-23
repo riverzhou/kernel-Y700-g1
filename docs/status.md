@@ -1582,3 +1582,16 @@
   RKISP1/i.MX8MP 的 params/stats meta 3A 用户态方案、MediaTek ISP7.x 上游 patch
   系列；已写入报告并附链接。建议下一步先做低风险 GPU 去马赛克/缩放，同时只读/
   off-tree 评估 cam_icp 移植可行性；未写新硬件寄存器、未刷机。
+
+### 2026-12-23 16:24–16:33 GPU 全分辨率去马赛克
+
+- 新增 `y700-cam-gpu.inc` / `--gpu`：EGL surfaceless + GLES3 fragment shader，
+  `freedreno FD650` 实测。`GL_RGB` readback 无效，改 `GL_RGBA`+CPU 打包；
+  旧静态 glibc 二进制的 dlopen 会段错误，设备 helper 改为动态构建。
+- 固定曝光 rear 4208×3120 全幅：CPU 约 738–865ms，GPU 约 630–688ms，快约
+  80–150ms；front 270° GPU 754 vs CPU 723ms。一次 GPU 外部 60s timeout（日志已
+  完成）原因未完全定位；应用先 `--gpu` 20s 超时失败后回退 CPU。
+- Xvfb 登录用户前摄实点：`photo: gpu demosaic, 3264x2448` 日志，新 JPEG
+  2,039,100 B，预览恢复。后摄 app 实点遇到已有 kernel WARNING
+  `v4l2-subdev.c:484 call_s_stream` / 卡在 `vb2_core_dqbuf`（preview 被杀后立刻
+  full capture 的竞态，还没到 GPU）；未解决，记录待修。测试文件/依赖已清理。

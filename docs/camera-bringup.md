@@ -386,3 +386,32 @@ vendor 二进制。解析结果保存在 `work/*-module-summary.txt` 与
   R/B 到 G 的均值对齐。数值上三通道均值更接近（后摄约 124.2/125.1/124.3），
   但样张出现明显品红/绿色彩噪点，视觉并未确定改善，故**没有改默认值**。
   要提升低光色彩，需要真正的降噪/更可靠 AWB，而不是单纯加饱和度。
+
+## 17. 2026-12-23 16:24–16:33 GPU 全分辨率去马赛克（实验性）
+
+- 方案：`y700-cam-gpu.inc` 在动态构建的 y700-cam 里 `dlopen("libEGL.so.1")` /
+  `libGLESv2.so.2`，`setenv("EGL_PLATFORM","surfaceless",1)` 后建立 ES3 context；
+  输入是 CPU `unpack_raw10` 后的 `uint16_t px`（`GL_R16UI` 纹理），fragment shader
+  做 SGRBG 双线性去马赛克、gray-world AWB、低光饱和、tone 与 gamma，直接写入
+  GL_RGBA8 FBO；`glReadPixels(GL_RGBA)` 再打包为 RGB PPM。AWB/percentile 统计在
+  CPU 上按原 CFA 位置采样（与 CPU 完整路径近似；同一帧无法直接对比）。
+- 设备实测 renderer：`freedreno FD650`，`OpenGL ES 3.2 Mesa 26.2.4`（surfaceless
+  EGL；freedreno 是 Adreno GPU 内核驱动，不是 llvmpipe）。root 和普通用户都能成功。
+- 必须用 `GL_RGBA` readback：`GL_RGB` 使 `glReadPixels` 报 `GL_INVALID_OPERATION`。
+  **不能在旧静态 glibc 二进制中 dlopen EGL**（实测段错误）；当前设备 helper 改为
+  动态构建（`aarch64-linux-gnu-gcc -O2 -o y700-cam y700-cam.c -lm -ldl`），
+  CPU-only 仍可用同样的动态二进制。
+- 设备计时（`--no-ae --exposure 3180 --gain 1984 --focus 512 --iters 1 --full
+  --rotation 0 --out /dev/null`，rear 4208×3120）：CPU 四次 865/738/752/754 ms；
+  GPU 630/688/656 ms（另一次 run 的 subprocess 在 60s 外部 timeout 才返回，
+  但日志已打印 snapshot 完成，怀疑 EGL/进程退出等待；app 有 20s 超时回退）。
+  快 ~80–150ms，不是数量级提升。front rot270：GPU 754ms vs CPU 723ms（基本相同）。
+  比较解析力需同帧；跨帧噪声使直接 PSNR 只有 19.61，但 16×16 降采样后 PSNR
+  36.94（结构/色调一致），旋转输出尺寸一致。
+- 应用：`_photo_worker` 先运行带 `--gpu` 的 full snapshot（20s 超时），任何失败/超时
+  回退 CPU；拍照结束的 stderr 日志会打印 `photo: gpu|cpu demosaic, WxH -> path`。
+  Xvfb 以登录用户实点“拍照”（前摄，3264×2448）：日志确认 `photo: gpu demosaic`，
+  新 JPEG 2,039,100 B、预览恢复。后摄 app 实点失败：`_stop_preview` 后新的 full
+  helper 在 `v4l2_stream` 触发 kernel WARNING `v4l2-subdev.c:484 call_s_stream`
+  并睡在 `vb2_core_dqbuf`，还没有走到 GPU；这是已有的 preview→snapshot 时序竞态，
+  本次未修复，需下一轮处理（不要把它误判成 GPU 问题）。测试 photos / Xvfb 包已清理。

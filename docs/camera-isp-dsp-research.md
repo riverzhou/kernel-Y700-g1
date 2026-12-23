@@ -100,7 +100,7 @@
 
 ### 2.5 MediaTek / 其他
 
-- LKML 2025 有 [MediaTek ISP7.x camera system support](https://lore.kernel.org/dri-devel/20250707013154.4055874-1-shangyao.lin@mediatek.com/) 的 patch series，说明主要 SoC 厂商也在陆续把硬件 ISP 驱动/管线送上游；但具体到 SM8250 Qualcomm 的 IPE/BPS 没有看到对应的主线驱动。
+- LKML 2025 有 [MediaTek ISP7.x camera system support](https://lkml.iu.edu/2507.0/08527.html) 的 patch series，说明主要 SoC 厂商也在陆续把硬件 ISP 驱动/管线送上游；但具体到 SM8250 Qualcomm 的 IPE/BPS 没有看到对应的主线驱动。
 - postmarketOS 的 [Camera wiki](https://wiki.postmarketos.org/wiki/Camera) 记录大量 Qualcomm 设备的 mainline 相机仍依赖 libcamera/soft ISP 或尚未可用；其做法是 sensor driver + libcamera tuning，而非直接运行 Android CamX。
 - 高通公开的 [Spectra 480](https://docs.qualcomm.com/doc/80-88500-4/topic/124_Qualcomm_Spectra_480.html?product=1601111740013082) 与 [RB5 Capture Subsystem 资料](https://developer.ridgerun.com/wiki/index.php?title=Qualcomm_Robotics_RB5/Capture_Subsystem/Software_Capture_Components&diff=cur&oldid=60793) 介绍了 IFE/BPS/IPE/CVP/ICP 的角色与 vendor 软件框架；这些接口属于 downstream Android 软件栈，不是主线 ABI。
 
@@ -126,7 +126,7 @@
 
 ### 路线 C（大工程）：移植 downstream camera ICP/IPE/BPS
 - 从 `techpack/camera/drivers/cam_icp` 等移植大量下游代码，补 DTS（a5/ipe0/bps、GDSC、clock、interconnect、SMMU、CPAS）；需要 HFI、firmware load、共享内存、I/OMMU、以及匹配 HAB/固件的安全加载。
-- 规模证据：reference 树的 `techpack/camera/drivers/cam_icp` 有 13 个 `.c` + headers，合计约 13,065 行；整个 `techpack/camera` 的 C/H 约 159,641 行。当前主线树 `/home/river/y700/linux/techpack` 不存在，`drivers/staging/android` 也不存在；cam_icp 还依赖 cam_cpas/cam_smmu/cam_req_mgr/cam_mem_mgr 等一大批下游基础设施。
+- 规模证据：reference 树的 `techpack/camera/drivers/cam_icp` 有 13 个 `.c` + headers，合计约 13,065 行；整个 `techpack/camera` 的 C/H 约 159,641 行。当前主线树 `/home/<user>/y700/linux/techpack` 不存在，`drivers/staging/android` 也不存在；cam_icp 还依赖 cam_cpas/cam_smmu/cam_req_mgr/cam_mem_mgr 等一大批下游基础设施。
 - 这不是单纯的“打开硬件”；必须核对 stock DTS 的时钟/电源/权限，逐步 bring-up，任何未验证值都不能写。工作量和失败风险都高。
 - 建议先做静态可行性 spike：试图在 off-tree 编译 `cam_icp` 看缺少哪些上游 API/依赖，不加载到设备；确认后再谈小范围硬件 enable。
 
@@ -138,8 +138,8 @@
 - 只读：未修改内核、未刷新镜像、未打开/时钟化新的硬件块。
 - 本机证据：
   - `work/stock-base-0.dts` 的 `qcom,cam-icp`, `qcom,a5@ac00000`, `qcom,ipe0`, `qcom,bps`, `qcom,cam-isp`, `ife0/ife1`, `jpegenc` 等节点（stock DTB 反编译）。
-  - `/home/river/y700/vendor-fs/firmware/CAMERA_ICP.elf`（3.7MB，含 BPS/IPE CDM 与 Enqueue* 字符串）。
-  - `/home/river/y700/vendor-fs/lib64/hw/camera.qcom.so`（NEEDED: libcdsprpc.so, libcvp2.so 等；未定义符号 remote_handle64_open/invoke/close、cvpCreateSession 等）。
+  - `/home/<user>/y700/vendor-fs/firmware/CAMERA_ICP.elf`（3.7MB，含 BPS/IPE CDM 与 Enqueue* 字符串）。
+  - `/home/<user>/y700/vendor-fs/lib64/hw/camera.qcom.so`（NEEDED: libcdsprpc.so, libcvp2.so 等；未定义符号 remote_handle64_open/invoke/close、cvpCreateSession 等）。
   - `/d/GitHub/y700-ref-lwz-kernel/techpack/camera/drivers/{cam_icp,cam_isp,cam_cdm,cam_cpas,cam_smmu,cam_req_mgr,...}` 与 `cam_icp/fw_inc/hfi_session_defs.h`。
   - 主线 `drivers/media/platform/qcom/camss/camss-vfe-480.c` / `camss-vfe.h` / `Documentation/admin-guide/media/qcom_camss.rst`。
   - 当前设备 `media-ctl -d /dev/media0 -p` 只有 `msm_vfeN_rdi0..2`、没有 PIX 输出实体；`/sys/firmware/devicetree/base/soc` 只有 `camss`；无 `/dev` camera ICP/HFI 节点。

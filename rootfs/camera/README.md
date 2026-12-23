@@ -1,15 +1,18 @@
 # Y700 相机用户态
 
 本目录是 Y700 相机 bring-up 的自有用户态。当前主线没有 SM8250 CAMSS 的
-可用硬件 ISP/3A；所以用一个小型静态 C helper 驱动 mainline V4L2，再做
-软件去马赛克/自动曝光/白平衡，并由 GTK4“Y700 相机”窗口显示和保存 JPEG。
+可用硬件 ISP/3A；所以用一个小型 C helper 驱动 mainline V4L2，再做
+软件去马赛克/自动曝光/白平衡（完整 still 可选 EGL/GLES GPU 去马赛克），
+并由 GTK4“Y700 相机”窗口显示和保存 JPEG。
 libcamera 0.7 已可枚举/出流，但缺 sensor helper 和调优文件，后摄偏暗，
 仅作实验，不是本应用依赖。
 
 - `y700-cam.c`：V4L2 media pipeline、AE/增益、白平衡、预览默认 4×4 binning 去马赛克
   （`--preview-bin 2` 可回 2×2）、gamma LUT、
   静态拍照用全分辨率双线性去马赛克、gamma/色调、GT9768 自动对焦（粗/细 DAC +
-  块梯度）和 PPM 输出。只用 libc，静态编译后无额外依赖。
+  块梯度）和 PPM 输出。默认静态编译无额外依赖；`--gpu` 走 `y700-cam-gpu.inc`
+  的 EGL/GLES shader，动态二进制用 dlopen 按需加载 libEGL/libGLESv2。
+  当前设备上的 `/usr/local/bin/y700-cam` 是带 GPU 支持的动态构建。
 - `y700_camera.py`：GTK4 应用，支持前后摄切换、预览、旋转和“拍照”。
   “拍照”始终暂停预览 → 原生分辨率全幅拍照（前 3264×2448、后 4208×3120，
   后摄自动对焦）→ 保存最高画质 JPEG → 恢复预览；没有单独的“高清拍照”按钮。
@@ -20,6 +23,8 @@ libcamera 0.7 已可枚举/出流，但缺 sensor helper 和调优文件，后�
 
 ```sh
 aarch64-linux-gnu-gcc -O2 -static -o y700-cam y700-cam.c -lm
+# GPU still demosaic（需要 EGL/GLES 头文件；运行时 dlopen）：
+aarch64-linux-gnu-gcc -O2 -o y700-cam y700-cam.c -lm -ldl
 ```
 
 在设备上（root）：
@@ -45,6 +50,9 @@ sudo y700-cam --camera rear --autofocus --out /tmp/rear_af.ppm --iters 4
 # 原生分辨率静态照片（前 3264×2448 / 后 4208×3120；较慢，仅拍照模式）
 sudo y700-cam --camera rear --autofocus --full --rotation 0 \
     --out /tmp/rear_hd.ppm --iters 4
+
+# 全分辨率去马赛克交给 Adreno GPU（EGL/GLES）；失败/超时由应用回退 CPU
+sudo y700-cam --camera front --full --gpu --rotation 270 --out /tmp/gpu.ppm
 
 # 预览流：每个 PPM 帧写到 stdout（GUI 用这个）
 sudo y700-cam --camera front --preview --out - --iters 12
@@ -82,6 +90,12 @@ VAF 来自 PM8150A L7（实测启动值 3.008V，DTBO 范围 2.856–3.104V）�
   “拍照”始终用全分辨率双线性去马赛克（前 3264×2448、后 4208×3120），
   会暂停预览约 4–5 秒（后摄含对焦）。
 - 后摄自动对焦是软件对比度 AF（低速、低光下偶有不准），前摄/低光画面噪点较高。
+- 全幅拍照的 GPU path 在当前设备上验证为 freedreno FD650（surfaceless EGL）：
+  固定一次曝光下后摄总拍照约从 0.74–0.87 s 降到 0.63–0.69 s（省 ~0.1 s），前摄
+  因 GPU 初始化/读回开销与 CPU 差不多；应用会先试 `--gpu`（20 s 超时），失败时
+  自动回退 CPU。GPU 输出打开成功但读回必须使用 RGBA；`GL_RGB` readback 在
+  GLES 上会 GL_INVALID_OPERATION。不要在旧静态 glibc 二进制中使用 dlopen EGL
+  （实测段错误），使用动态构建。
 - 录像为硬件 H.264 + AAC 麦克风；编码要求宽 128/高 16 对齐，画面四周会有小
   黑边（居中 pad）。
   ffmpeg 软件解码可能对首个 SPS 包报一次 “missing picture”，画面随后可正常解码。
