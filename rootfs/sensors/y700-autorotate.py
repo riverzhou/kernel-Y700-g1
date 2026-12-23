@@ -128,14 +128,14 @@ class Helper:
     def retry_claim(self):
         if not self.claimed:
             self.claim()
+            if self.claimed:
+                self.orientation = get_orientation(self.sys)
+                self.apply_current()
         return True
 
     def apply_current(self):
         if self.settings.get_boolean("orientation-lock"):
             self.log("orientation-lock=true; not rotating")
-            return
-        if panel_managed(self.ses):
-            self.log("Mutter manages orientation; helper defers")
             return
         orientation = self.orientation or get_orientation(self.sys)
         if orientation is None or orientation == "undefined":

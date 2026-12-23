@@ -1252,3 +1252,18 @@
 - 改名后验证：新账号可正常 SSH 登录，主目录与用户服务链接已迁移；GDM greeter 正在运行、
   不再自动进入桌面，等待手动登录；`y700-als-toggle` 在新账号下仍可无密码切换
   `tb9707f-als.service`；`hostname=y700-tablet`。
+
+### 2026-12-23 10:10 更新：初次登录竖屏与旋转状态窗口
+
+- 用户确认：纯 90° 旋转矩阵修复后，横屏/竖屏方向均正确，旋转跟随正常。
+- 初次登录 GNOME 时短暂竖屏：`y700-autorotate.service` 启动时已 claim 到 normal，
+  但旧逻辑在 `PanelOrientationManaged=true` 时“让路”，没有在启动时应用 transform，
+  因此要等朝向变化才恢复。已改为 helper 启动/朝向变化时始终通过 Mutter DisplayConfig
+  应用当前朝向对应的 DSI-1 transform（仍尊重 `orientation-lock`），并在
+  `retry_claim` 成功后再读取 orientation 并应用。验证：临时解锁、强制 DSI transform=1
+  （模拟初次竖屏），重启 helper 后自动恢复 transform=0；测试后已恢复用户原来的
+  `orientation-lock=true`。下次手动登录确认首屏即为横屏。
+- 旋转 APP 状态显示：原来的 `y700-rotate-toggle.desktop` 只是无状态切换器。新增
+  GTK4 应用 `y700-rotate-app`（`org.y700.RotateStatus`），显示“自动旋转已开启/旋转已锁定”
+  和当前 Switch，并绑定 `orientation-lock` GSetting；desktop 文件改为启动该窗口。
+  已确认它在当前 Wayland 会话中能启动并保持运行；旧 `y700-rotate-toggle` 保留作 CLI。

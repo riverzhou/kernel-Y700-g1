@@ -24,18 +24,19 @@
   `Has*` 属性。必须用 `meson configure -Dssc-support=enabled` 构建；默认 `auto`
   不会启用 SSC 驱动。iio 服务加 `ExecStartPre=/bin/sleep 8` 和 `Restart=always`，
   等 SLPI 传感器发现完成；早期版本会先以 "No sensors" 退出，Mutter 错过后续实例。
-- `y700-autorotate.py`（用户服务 `y700-autorotate.service`）：Mutter 接管方向时
-  helper 自动让路；若 `PanelOrientationManaged=false`（例如连接蓝牙鼠标导致
-  touch-mode=false）则自己 claim 加速度计，并通过 Mutter `DisplayConfig` 给 DSI-1
-  应用 0/90/180/270° transform，同时尊重 GNOME `orientation-lock`。
+- `y700-autorotate.py`（用户服务 `y700-autorotate.service`）：启动后 claim 加速度计，
+  并通过 Mutter `DisplayConfig` 给 DSI-1 应用与当前朝向对应的 0/90/180/270° transform，
+  同时尊重 GNOME `orientation-lock`。**即使 Mutter 也管理方向，helper 仍会在启动/朝向
+  变化时主动应用 transform**，修复“初次登录 GNOME 短暂竖屏、动一下才正常”；已用
+  `transform=1` 模拟后重启 helper 验证会纠正到 0。服务每 2 秒重试 claim，iio 服务重启后
+  会重新 claim。
 - `y700-als-toggle` + `y700-als-toggle.desktop` + `50-y700-als.rules`：在 GNOME
   应用列表提供“Y700 自动亮度”开关，允许本地桌面用户（UID 1000）无密码启停 `tb9707f-als.service`。
   已实测 active→inactive→active。
-- `y700-rotate-toggle` + `y700-rotate-toggle.desktop`：在 GNOME 应用列表提供
-  “Y700 屏幕旋转”开关，直接切换 `orientation-lock` GSetting；即使连接蓝牙鼠标导致
-  GNOME 隐藏内置“自动旋转”快速开关，也能手动锁定/恢复自动旋转。辅助服务启动后会
-  每 2 秒重试 `ClaimAccelerometer`，即使它比 iio-sensor-proxy 先启动也能在服务出现后
-  正常 claim。
+- `y700-rotate-app` + `y700-rotate-toggle.desktop`：GNOME 应用列表的“Y700 屏幕旋转”
+  打开 GTK4 状态窗口，显示“自动旋转已开启/旋转已锁定”及当前开关，并直接绑定
+  `orientation-lock` GSetting；即使连接蓝牙鼠标导致 GNOME 隐藏内置“自动旋转”快速开关，
+  也能查看并切换状态。`y700-rotate-toggle` 保留为 CLI 切换器。
 
 安装位置（设备）：
 
@@ -47,6 +48,7 @@
 | `y700-als-toggle` | `/usr/local/bin/` |
 | `y700-als-toggle.desktop` | `/usr/share/applications/` |
 | `y700-rotate-toggle` | `/usr/local/bin/` |
+| `y700-rotate-app` | `/usr/local/bin/` |
 | `y700-rotate-toggle.desktop` | `/usr/share/applications/` |
 | `50-y700-als.rules` | `/etc/polkit-1/rules.d/` |
 | `60-iio-sensor-proxy.rules` | `/usr/lib/udev/rules.d/` |

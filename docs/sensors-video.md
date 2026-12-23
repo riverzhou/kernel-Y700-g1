@@ -129,7 +129,7 @@ AccelerometerTilt        = 'tilted-up'
 转 90° 成竖屏后上下颠倒。最终改为纯 90° 旋转矩阵
 `parse_mount_matrix("0,1,0;-1,0,0;0,0,1", &fixed)`（det=+1），见
 `patches/userspace/0004-iio-sensor-proxy-proper-90deg-matrix.patch`；参考 patch 0002 原文是
-180° 矩阵。该竖屏方向修复已安装，尚待用户再次旋转实机确认。
+180° 矩阵。用户实测：**横屏/竖屏方向均正确，旋转跟随正常**。
 
 注意 GNOME 的 `MetaOrientationManager` 还有一个 `orientation-lock` GSettings 键
 （schema `org.gnome.settings-daemon.peripherals.touchscreen`，本机为 `false`）。
@@ -146,14 +146,17 @@ AccelerometerTilt        = 'tilted-up'
 `patches/userspace/0003-iio-sensor-proxy-broadcast-presence.patch` 并启用
 `-Dssc-support=enabled` 重新构建后，iio 在初始与驱动变化时广播 `Has*` 属性，Mutter 的
 `PanelOrientationManaged` 变为 true，Mutter 自己 claim 并管理方向，GNOME 快速设置中的
-“自动旋转”开关恢复可见。另有用户服务 `y700-autorotate.service` 作为
-`PanelOrientationManaged=false` 时的后备（例如连接鼠标使 touch-mode=false），它通过
-Mutter `DisplayConfig` 应用 DSI-1 transform，并在 Mutter 接管时让路。自动亮度新增
+“自动旋转”开关恢复可见。另有用户服务 `y700-autorotate.service`：它始终 claim
+加速度计，并在启动/朝向变化时通过 Mutter `DisplayConfig` 应用 DSI-1 transform（即使
+Mutter 也管理方向）；这修复了“初次登录 GNOME 时短暂竖屏、动一下才恢复”的问题
+（已用 `transform=1` 模拟后重启 helper 验证会纠正到 0；下次登录待用户确认）。
+自动亮度新增
 GNOME 应用列表的“Y700 自动亮度”切换器（控制 `tb9707f-als.service`）；原生
 `ambient-enabled` 仍为 false，原生 Settings 中的 Automatic Screen Brightness 不控制
 该平滑 ALS。GNOME 快速设置的“自动旋转”开关只在 `PanelOrientationManaged=true` 时显示；
-连接蓝牙鼠标后 GNOME 会把设备当笔记本、隐藏该开关，此时可用 GNOME 应用列表的
-“Y700 屏幕旋转”切换 `orientation-lock`（辅助服务在 Mutter 不管理时接管）。
+连接蓝牙鼠标后 GNOME 会把设备当笔记本、隐藏该开关，此时打开 GNOME 应用列表的
+“Y700 屏幕旋转”GTK 状态窗口（`y700-rotate-app`），可看到当前“自动旋转已开启/旋转已锁定”
+并切换 `orientation-lock`；旧 `y700-rotate-toggle` 仍可作 CLI 切换。
 
 ### 3.4 光线传感器与自动亮度
 
