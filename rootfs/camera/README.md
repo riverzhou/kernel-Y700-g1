@@ -1,15 +1,17 @@
 # Y700 相机用户态
 
 本目录是 Y700 相机 bring-up 的自有用户态。当前主线没有 SM8250 CAMSS 的
-可用 ISP/3A，也没有本机 sensor 的 libcamera 配置；所以用一个小型静态 C
-helper 驱动 mainline V4L2，再做软件去马赛克/自动曝光/白平衡，并由 GTK4
-“Y700 相机”窗口显示和保存 JPEG。
+可用硬件 ISP/3A；所以用一个小型静态 C helper 驱动 mainline V4L2，再做
+软件去马赛克/自动曝光/白平衡，并由 GTK4“Y700 相机”窗口显示和保存 JPEG。
+libcamera 0.7 已可枚举/出流，但缺 sensor helper 和调优文件，后摄偏暗，
+仅作实验，不是本应用依赖。
 
-- `y700-cam.c`：V4L2 media pipeline、AE/增益、白平衡、2×2 binning Bayer 去马赛克、
-  gamma/色调、GT9768 自动对焦（粗/细 DAC + 块梯度）和 PPM 输出。只用 libc，
-  静态编译后无额外依赖。
-- `y700_camera.py`：GTK4 应用，支持前后摄切换、预览、旋转和拍照；照片保存到
-  `~/Pictures/Y700 Camera/`。
+- `y700-cam.c`：V4L2 media pipeline、AE/增益、白平衡、预览用 2×2 binning 去马赛克、
+  静态拍照用全分辨率双线性去马赛克、gamma/色调、GT9768 自动对焦（粗/细 DAC +
+  块梯度）和 PPM 输出。只用 libc，静态编译后无额外依赖。
+- `y700_camera.py`：GTK4 应用，支持前后摄切换、预览、旋转、“拍照”（当前预览帧）
+  和“高清拍照”（停预览后原生分辨率全幅拍照，后摄自动对焦，再恢复预览）。
+  照片保存到 `~/Pictures/Y700 Camera/`，高清文件名带 `_HD`。
 - `y700-camera.desktop`：GNOME 应用列表中的“Y700 相机”。
 
 ## 构建（在 WSL/Linux aarch64 交叉编译）
@@ -38,6 +40,10 @@ sudo y700-cam --camera rear  --out /tmp/rear.ppm  --iters 4
 # 后摄自动对焦（粗/细扫描 GT9768 DAC）
 sudo y700-cam --camera rear --autofocus --out /tmp/rear_af.ppm --iters 4
 
+# 原生分辨率静态照片（前 3264×2448 / 后 4208×3120；较慢，仅拍照模式）
+sudo y700-cam --camera rear --autofocus --full --rotation 0 \
+    --out /tmp/rear_hd.ppm --iters 4
+
 # 预览流：每个 PPM 帧写到 stdout（GUI 用这个）
 sudo y700-cam --camera front --preview --out - --iters 12
 ```
@@ -53,8 +59,10 @@ VAF 来自 PM8150A L7（实测启动值 3.008V，DTBO 范围 2.856–3.104V）�
 
 ## 已知限制
 
-- 这是无 libcamera / 无硬件 ISP 的软件通路，预览约 4–7 fps，输出为半分辨率
-  （前摄 1224×1632，后摄 1560×2104）的 PPM→GTK 显示；拍照保存当前预览帧。
+- 这是无硬件 ISP 的软件通路。预览约 4–7 fps、半分辨率（前摄 1224×1632，
+  后摄 1560×2104）；“拍照”保存当前预览帧。“高清拍照”用全分辨率双线性去马赛克
+  （前 3264×2448、后 4208×3120），会暂停预览约 4–5 秒（后摄含对焦）。
 - 后摄自动对焦是软件对比度 AF（低速、低光下偶有不准），前摄/低光画面噪点较高。
 - 切换相机时若遇到偶发 CCI timeout，helper/应用程序会自动重试。
-- 只有在前置 camera app 第一次打开时需把用户加入 `video` 组；本机部署已验证。
+- 用户需在 `video` 组访问 `/dev/video*`/`/dev/v4l-subdev*`；本机已满足，
+  普通用户运行 `y700-cam` 已验证。

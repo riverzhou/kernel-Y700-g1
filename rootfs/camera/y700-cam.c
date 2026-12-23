@@ -588,6 +588,126 @@ static int write_ppm(const char *path, const struct rgb_image *img)
 	return 0;
 }
 
+static inline unsigned int pix_clamp(int v, unsigned int n)
+{
+	return v < 0 ? 0 : (v >= (int)n ? n - 1 : (unsigned int)v);
+}
+
+/*
+ * Full-resolution bilinear Bayer demosaic for still photos.  Preview keeps
+ * using the fast 2x2 binned path; this path is slower (three float planes and
+ * ~13M pixels on the rear sensor) but preserves the sensor's native detail.
+ */
+static int demosaic_full(const uint16_t *px, unsigned int w, unsigned int h,
+			 unsigned int rotation, struct rgb_image *out)
+{
+	size_t np = (size_t)w * h;
+	float *r = malloc(np * sizeof(float));
+	float *g = malloc(np * sizeof(float));
+	float *b = malloc(np * sizeof(float));
+	if (!r || !g || !b)
+		die("malloc");
+#define RAW(yy, xx) px[(size_t)pix_clamp((yy), h) * w + pix_clamp((xx), w)]
+	double sr = 0, sg = 0, sb = 0;
+	for (unsigned int y = 0; y < h; y++) {
+		for (unsigned int x = 0; x < w; x++) {
+			size_t i = (size_t)y * w + x;
+			float rr, gg, bb;
+			if (!(y & 1) && !(x & 1)) {		/* Gr */
+				gg = RAW(y, x);
+				rr = 0.5f * (RAW(y, x - 1) + RAW(y, x + 1));
+				bb = 0.5f * (RAW(y - 1, x) + RAW(y + 1, x));
+			} else if (!(y & 1)) {		/* R on Gr row */
+				rr = RAW(y, x);
+				gg = 0.25f * (RAW(y, x - 1) + RAW(y, x + 1) +
+					      RAW(y - 1, x) + RAW(y + 1, x));
+				bb = 0.25f * (RAW(y - 1, x - 1) + RAW(y - 1, x + 1) +
+					      RAW(y + 1, x - 1) + RAW(y + 1, x + 1));
+			} else if (!(x & 1)) {		/* B on Gb column */
+				bb = RAW(y, x);
+				gg = 0.25f * (RAW(y, x - 1) + RAW(y, x + 1) +
+					      RAW(y - 1, x) + RAW(y + 1, x));
+				rr = 0.25f * (RAW(y - 1, x - 1) + RAW(y - 1, x + 1) +
+					      RAW(y + 1, x - 1) + RAW(y + 1, x + 1));
+			} else {			/* Gb */
+				gg = RAW(y, x);
+				rr = 0.5f * (RAW(y - 1, x) + RAW(y + 1, x));
+				bb = 0.5f * (RAW(y, x - 1) + RAW(y, x + 1));
+			}
+			r[i] = rr;
+			g[i] = gg;
+			b[i] = bb;
+			sr += rr;
+			sg += gg;
+			sb += bb;
+		}
+	}
+	sr /= np; sg /= np; sb /= np;
+	float gain_r = sg > 0 ? (float)(sg / sr) : 1.0f;
+	float gain_b = sb > 0 ? (float)(sg / sb) : 1.0f;
+	if (gain_r < 0.5f) gain_r = 0.5f;
+	if (gain_r > 2.0f) gain_r = 2.0f;
+	if (gain_b < 0.5f) gain_b = 0.5f;
+	if (gain_b > 2.0f) gain_b = 2.0f;
+
+	size_t cap = 30000;
+	float *hist = malloc(cap * sizeof(float));
+	if (!hist)
+		die("malloc");
+	size_t k = 0;
+	for (unsigned int y = 8; y < h && k < cap; y += 16)
+		for (unsigned int x = 8; x < w && k < cap; x += 16)
+			hist[k++] = g[(size_t)y * w + x];
+	qsort(hist, k, sizeof(float), cmp_float);
+	float low = hist[(k * 15) / 1000];
+	float high = hist[(k * 970) / 1000];
+	if (high - low < 8.0f)
+		high = low + 8.0f;
+	free(hist);
+	float saturation = (high - low) / 80.0f;
+	if (saturation < 0.15f) saturation = 0.15f;
+	if (saturation > 1.0f) saturation = 1.0f;
+
+	unsigned int rw = (rotation == 90 || rotation == 270) ? h : w;
+	unsigned int rh = (rotation == 90 || rotation == 270) ? w : h;
+	out->w = rw;
+	out->h = rh;
+	out->data = malloc((size_t)rw * rh * 3);
+	if (!out->data)
+		die("malloc");
+	for (unsigned int y = 0; y < h; y++) {
+		for (unsigned int x = 0; x < w; x++) {
+			size_t i = (size_t)y * w + x;
+			float vals[3] = { r[i] * gain_r, g[i], b[i] * gain_b };
+			uint8_t rgb[3];
+			float gray = 0.299f * vals[0] + 0.587f * vals[1] +
+				     0.114f * vals[2];
+			for (int c = 0; c < 3; c++) {
+				float val = gray + saturation * (vals[c] - gray);
+				float v = (val - low) / (high - low);
+				if (v < 0) v = 0;
+				if (v > 1) v = 1;
+				v = powf(v, 1.0f / 2.2f) * 255.0f + 0.5f;
+				rgb[c] = (uint8_t)v;
+			}
+			unsigned int dx, dy;
+			switch (rotation) {
+			case 90:  dx = h - 1 - y; dy = x; break;
+			case 180: dx = w - 1 - x; dy = h - 1 - y; break;
+			case 270: dx = y; dy = w - 1 - x; break;
+			default:  dx = x; dy = y; break;
+			}
+			uint8_t *dst = out->data + ((size_t)dy * rw + dx) * 3;
+			dst[0] = rgb[0]; dst[1] = rgb[1]; dst[2] = rgb[2];
+		}
+	}
+	fprintf(stderr, "isp(full): awb R=%.3f B=%.3f tone=[%.1f..%.1f] rot=%u\n",
+		gain_r, gain_b, low, high, rotation);
+	free(r); free(g); free(b);
+	return 0;
+#undef RAW
+}
+
 /* ---------- control + AE ---------- */
 
 static int set_ctrl_value(int fd, uint32_t id, int value)
@@ -633,6 +753,7 @@ struct capture_options {
 	int rotation;
 	int focus;		/* -1: leave driver default */
 	int autofocus;
+	int full;
 };
 
 static double luma_block_mean(const uint16_t *px, unsigned int w,
@@ -841,9 +962,12 @@ static int snapshot(struct capture_options *opt)
 			fclose(rf);
 		}
 	}
-	demosaic_half(px, cam->width, cam->height,
-		      opt->rotation >= 0 ? (unsigned int)opt->rotation : cam->rotation,
-		      &rgb);
+	unsigned int out_rot = opt->rotation >= 0 ?
+		(unsigned int)opt->rotation : cam->rotation;
+	if (opt->full)
+		demosaic_full(px, cam->width, cam->height, out_rot, &rgb);
+	else
+		demosaic_half(px, cam->width, cam->height, out_rot, &rgb);
 	if (write_ppm(opt->out, &rgb)) {
 		perror("write output");
 		goto out;
@@ -948,7 +1072,8 @@ static void usage(const char *p)
 {
 	fprintf(stderr,
 		"usage: %s snapshot --camera front|rear [--out FILE] [--raw FILE]\n"
-		"       %s [--exposure N] [--gain N] [--no-ae] [--iters N]\n",
+		"       %s [--exposure N] [--gain N] [--no-ae] [--iters N]\n"
+		"       [--focus N|--autofocus] [--full] [--rotation 0|90|180|270]\n",
 		p, p);
 }
 
@@ -964,6 +1089,7 @@ int main(int argc, char **argv)
 		.rotation = -1,
 		.focus = -1,
 		.autofocus = 0,
+		.full = 0,
 	};
 	static const struct option opts[] = {
 		{ "camera", required_argument, 0, 'c' },
@@ -977,11 +1103,12 @@ int main(int argc, char **argv)
 		{ "rotation", required_argument, 0, 'R' },
 		{ "focus", required_argument, 0, 'f' },
 		{ "autofocus", no_argument, 0, 'F' },
+		{ "full", no_argument, 0, 'A' },
 		{ "help", no_argument, 0, 'h' },
 		{ 0, 0, 0, 0 }
 	};
 	int c;
-	while ((c = getopt_long(argc, argv, "c:o:r:e:g:n:NpR:f:Fh", opts, NULL)) != -1) {
+	while ((c = getopt_long(argc, argv, "c:o:r:e:g:n:NpR:f:FAh", opts, NULL)) != -1) {
 		switch (c) {
 		case 'c':
 			if (!strcmp(optarg, "front")) o.cam = CAM_FRONT;
@@ -998,6 +1125,7 @@ int main(int argc, char **argv)
 		case 'R': o.rotation = atoi(optarg); break;
 		case 'f': o.focus = atoi(optarg); break;
 		case 'F': o.autofocus = 1; break;
+		case 'A': o.full = 1; break;
 		default: usage(argv[0]); return 2;
 		}
 	}
