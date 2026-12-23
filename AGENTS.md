@@ -14,14 +14,15 @@
 > 必须逐项与**本机**原厂 DTBO / 官方固件 / 实测证据核对后才能写入；不能从其它 SM8250
 > 机型猜参数；不确定就保持原厂状态或不启用驱动。详见 [docs/safety.md](docs/safety.md)。
 
-## 1. 当前状态（2026-12-23，开发版 #44）
+## 1. 当前状态（2026-12-23，发布 r2 / clean rebuild #1）
 
 - 设备：Lenovo Legion Y700 Gen1，**TB-9707F**，SM8250-AC（Snapdragon 870），12 GB RAM，
   256 GB UFS。Bootloader 已解锁；**不要再上锁**。
-- 内核：Linux **7.3.10-y700**，build **#44**；当前 boot_a 为
-  `artifacts/boot/boot-y700-7.3.10-va3.img`（SHA-256 `b0331e4c…a22e5`）。
+- 内核：Linux **7.3.10-y700**，clean rebuild **#1**；当前 boot_a 为
+  `artifacts/boot/boot-y700-7.3.10-va6.img`（SHA-256 `c7378ed0…34dd531`）。
   WSL 源码树 HEAD `0934a0ed2`，分支 `y700-7.3.10`；46 个 ShioUmiusi patch +
   8 个 Y700 patch（`0049`–`0056`），详见 [patches/README.md](patches/README.md)。
+- 当前发布 tag：`y700-7.3.10-r2`（clean rebuild，源码与 #44 相同）。
 - 历史发布：`y700-7.3.10-r1`（build #39，tag `y700-7.3.10-r1`）保留作回退参考。
 - 运行环境：Ubuntu 26.04.1 ARM64，GNOME 50.1/Wayland + Vulkan Turnip，Chrome 159，
   IBus 中文输入；已关闭 GDM 自动登录，开机后手动登录。旧登录 keyring 已备份并重置，

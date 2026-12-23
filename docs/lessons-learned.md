@@ -240,3 +240,72 @@
   （dl.google.com/linux/direct/），装完有 `/etc/apt/sources.list.d/google-chrome.sources`。
 - 已装 Google Chrome 159.0.8154.112（google-chrome-stable），`--headless=new --dump-dom`
   可用。装 deb 会新增依赖（fonts-liberation 等），不影响桌面。
+
+## 15. 2026-12-23 复盘：传感器/自动旋转/充电/启动/补丁审计
+
+### 15.1 自动旋转：原生校准优先，helper 是症状掩盖
+- 最终方案是纯原生：DTS 面板 `rotation = <90>` + iio-sensor-proxy 使用 Shio 0002 的
+  180° 矩阵 `-1,0,0;0,-1,0;0,0,1` + iio 0003/0005 广播补丁 + GDM 原生 `monitors.xml`；
+  `y700-autorotate` helper 已从设备和仓库彻底删除。
+- **面板方向与传感器矩阵会叠加**：Mutter 的 `meta_output_crtc_to_logical_transform`
+  会把 `panel_orientation_transform` 叠到朝向 transform 上。旧 helper 直接调用
+  `ApplyMonitorsConfig` 写 DSI transform，绕过了 panel orientation，所以当时 90° 矩阵
+  看似正确；改回 Mutter 原生管理后，90° 矩阵就会差 90°。不要只看“传感器朝向字符串”
+  或“DisplayConfig transform”其中一个；要同时看 `AccelerometerOrientation`、
+  logical transform、CRTC 实际模式/旋转和面板 `rotation`。
+- 失败组合留作教训：DTS `rotation=0` 时面板只暴露 1600x2560 模式，用户看到竖屏；
+  `rotation=90` + 90° 矩阵时原生 Mutter 多转 90°；最终 `rotation=90` + 180° 矩阵正确。
+- `orientation-lock=true` 会持久化并让屏幕停在锁定方向。排查“重力横屏但屏幕竖屏”时
+  先读 `gsettings get org.gnome.settings-daemon.peripherals.touchscreen orientation-lock`，
+  不要先怀疑矩阵。解锁后用户实测横屏恢复。
+- Mutter 连接鼠标时把 `touch-mode` 设为 false、`PanelOrientationManaged=false`，原生自动
+  旋转停止；用户明确接受此取舍。不要再为了鼠标场景引入后台 helper。
+- iio-sensor-proxy 3.9 的 `PropertiesChanged` 只发给已 claim 客户端，而 Mutter 要先看到
+  `HasAccelerometer=true` 才 claim，形成死锁；0003 广播 `Has*` 是根因修复。构建必须
+  `-Dssc-support=enabled`（默认 auto 不启用 SSC）。0005 再广播 orientation/tilt。
+- GDM greeter 使用独立的 `XDG_CONFIG_HOME=/var/lib/gdm3/seat0/config`（不是 greeter 的
+  HOME）；设置 greeter 的 `ambient-enabled` 必须带这个环境变量。GDM 登录屏忽明忽暗是
+  greeter 原生 ambient 与系统 `tb9707f-als` 争抢背光；将两者同时关闭原生 ambient，
+  只保留平滑 ALS。`monitors.xml` 放 `/var/lib/gdm3/seat0/config/monitors.xml`；
+  提交到仓库的版本只含 DSI-1，绝不能带入外接显示器序列号。
+
+### 15.2 开机黑屏：不要在依赖链上放 ExecStartPre sleep
+- 给 `iio-sensor-proxy.service` 加 `ExecStartPre=/bin/sleep 8` 会让依赖它的
+  `tb9707f-als` 和 `y700-screen-toggle` 一起延后，开机黑屏从约 6 秒变成约 12 秒。
+  正确做法是 `Restart=always`/`RestartSec=1`/`StartLimitIntervalSec=0` 让 iio 重试到
+  SLPI 传感器就绪；配合 0003 广播修复 Mutter 收不到后到实例的问题。
+- 每次改 systemd ordering 后跑 `systemd-analyze time`、`critical-chain graphical.target`，
+  并实际重启验证，不要只看服务 active。
+
+### 15.3 充电：tcpm 的电压不是 PMIC 实际 VBUS
+- 第三方充电器显示 `online=1` 但 `Not charging`、电池放电：先读 PM8150B ADC
+  `in_voltage_usb_in_v_div_16_input`（约 12.1V），再读 regmap 0x1006/0x1007/0x1310；
+  0x1310 的 `USBIN_OV` 置位、0x1006=DISABLE_CHARGE+ZERO_CHARGE_CURRENT。
+- tcpm 在非 PD 源上仍可能报 5V，不能拿它代替 VBUS ADC。非 PD 却输出 12V 的充电器
+  属于不兼容源；不能为了它把 `USBIN_ADAPTER_ALLOW` 改成 12V，也不能绕过 USBIN_OV。
+  使用标准 5V USB-C 或 PD 充电器。
+- 不要用 unbind/rebind 充电驱动“复位”：会因 wake IRQ 已存在返回 -EEXIST，导致驱动
+  暂时消失，只能重启恢复；这不是修复手段。
+- 原厂 PD 9V/3A（27W）已验证；45W PPS 需移植 2× SMB1396 泵，未做。0019 的写路径仍
+  不应用，stock 策略写路径只在已审计的 PM8150B 驱动中启用。
+
+### 15.4 补丁审计与 clean rebuild
+- `patches/0001`–`0048` 为 Shio 原始补丁，已应用 46 个（跳过 0019/0027）；0025 的提交
+  Subject 与文件 Subject 不同（提交 `33945948b`），不是遗漏。0049–0056 为我们的 8 个
+  补丁，提交哈希和上表一致。`patches/userspace/0004` 90° 矩阵补丁已删除，只保留 0003/0005。
+- 审计脚本按 Subject 对照 WSL `v7.3.10..HEAD` 并做用户态补丁 dry-run；最终 54 个提交 =
+  46 Shio + 8 ours。仅看文件数或只做 `git apply --reverse` 会被后续上下文变化误导，
+  应同时核对提交清单、Subject 和关键哈希。
+- 发布前必须做一次 **clean rebuild**（新 O= 目录、复制当前 config、olddefconfig、DTB、
+  Image），不要只复用旧 build-next 的对象。clean rebuild 的 build 号会从 #44 变 #1
+  （内核版本字符串的 build 号是每次构建自增，不是源码差异）；记录清楚，避免误以为源码
+  回退。打包后校验 SHA、只写 boot_a、回读校验，再重启检查 `uname`、GDM/传感器状态。
+- 发布产物：`artifacts/boot/boot-y700-7.3.10-va6.img`，SHA
+  `c7378ed0…34dd531`；tag `y700-7.3.10-r2`。工作树必须干净，README/AGENTS/status/
+  lessons-learned/patches/rootfs README 同步更新。
+
+### 15.5 文档与操作习惯
+- 任何文档、配置、仓库提交前都做敏感信息扫描：真实用户名/密码/邮箱/IP/MAC/序列号不写；
+  GDM `monitors.xml` 要去掉外接显示器序列号；`NetworkManager` 含 IP/MAC 的配置不提交。
+- 结论要写明证据、失败尝试和边界；未验证的能力写“未验证/暂缓”，不要夸大。
+- 用用户实测作为体验问题的最终判定；用户确认后把结果写回 README/AGENTS/status。

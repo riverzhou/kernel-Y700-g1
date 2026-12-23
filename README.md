@@ -1,13 +1,14 @@
 # Lenovo Legion Y700 Gen1 (TB-9707F) — Linux 7.3.10-y700 / Ubuntu 26.04.1 ARM64 移植
 
-![Kernel](https://img.shields.io/badge/kernel-7.3.10--y700%20%2344-blue)
+![Kernel](https://img.shields.io/badge/kernel-7.3.10--y700%20r2-blue)
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-26.04.1%20ARM64-E95420)
 ![License: GPL-2.0](https://img.shields.io/badge/license-GPL--2.0-blue)
 
 **English summary** — A mainline Linux port for the **Lenovo Legion Y700 Gen1 (TB-9707F,
 Snapdragon 870 / SM8250-AC)** tablet: Linux **7.3.10-y700** (46 ShioUmiusi patches + 8
 Y700 patches, ABL-DTB boot), minimal initramfs, and Ubuntu 26.04.1 ARM64 with
-GNOME/Wayland. Current development build: **#44**.
+GNOME/Wayland. Current release: **y700-7.3.10-r2**, clean rebuild **#1** from source
+HEAD `0934a0ed2` (same source as previous development build #44).
 
 **Working:** display + touch (NT36523), WiFi/BT (QCA6390), speakers/mics (WCD9385 +
 2× CS35L45), USB-C DP 4K60, USB3, USB-C PD charging up to 27 W, s2idle suspend,
@@ -31,21 +32,21 @@ permission declarations), so it cannot be fixed by a driver.
 > 序列号或邮件地址。访问方式与凭据只保存在本机/密码管理器，不提交到仓库；后续更新
 > 文档时也不得加入这些信息。本文中的 `<user>`、`<IP>` 等均为占位符。
 
-## 当前状态（2026-12-23，开发版 #44）
+## 当前状态（2026-12-23，发布 r2 / clean rebuild #1）
 
 | 项目 | 状态 |
 |---|---|
-| 内核 / 启动 | ✅ Linux **7.3.10-y700** build **#44**；ABL-DTB 启动，极简静态 initramfs；当前 boot_a 为 `artifacts/boot/boot-y700-7.3.10-va5.img`（与 va3 字节相同，SHA-256 `b0331e4c…a22e5`）；WSL 内核树 HEAD `0934a0ed2`，46 个 Shio patch + 8 个 Y700 patch（`0049`–`0056`）。已移除 iio 的 8 秒启动延迟，最近测得 kernel 1.656s + userspace 4.239s = 5.896s，graphical.target 4.201s |
+| 内核 / 启动 | ✅ Linux **7.3.10-y700** clean rebuild **#1**；ABL-DTB 启动，极简静态 initramfs；当前 boot_a 为 `artifacts/boot/boot-y700-7.3.10-va6.img`（SHA-256 `c7378ed0…34dd531`）；WSL 内核树 HEAD `0934a0ed2`，46 个 Shio patch + 8 个 Y700 patch（`0049`–`0056`）。clean rebuild 后测得 kernel 1.746s + userspace 3.893s = 5.640s，graphical.target 3.850s |
 | 显示 / 触控 | ✅ 8.8" 1600×2560 120 Hz IPS、NT36523；GNOME Wayland；外接 DP 4K60（4-lane HBR2）已实机确认 |
 | 音频 | ✅ QDSP6 ADSP、WCD9385 SoundWire、2× CS35L45；扬声器/麦克风/耳机；PipeWire 播放/采集正常 |
 | 网络 / 蓝牙 | ✅ QCA6390 WiFi + BT；已配对蓝牙键盘和蓝牙鼠标；A2DP 用蓝牙耳机验证（SBC，双耳测试音） |
 | 电源 / 充电 | ✅ PM8150B stock 30 W 策略、JEITA、BC1.2、终止/自动回充；PD 9V/3A、12V/2.25A（27W）；45W 未移植。详见 [docs/charging.md](docs/charging.md) |
 | 桌面 | ✅ Ubuntu 26.04.1 + GNOME 50.1/Wayland + Vulkan Turnip；Chrome 159；IBus 中文输入；息屏/挂起/电源键可用 |
 | 登录 | ✅ 已关闭 GDM 自动登录，开机后手动登录；旧登录 keyring 已备份并重置，使新的登录 keyring 能与新登录密码配套；Chrome 可能需要重新登录一次。文档不记录用户名/密码 |
-| 传感器（#44） | ✅ SLPI Sensor Core：重力、陀螺仪、光线、距离、罗盘均读到数据；`iio-sensor-proxy` 正常；光线用平滑的 `tb9707f-als`；详见 [docs/sensors-video.md](docs/sensors-video.md) |
+| 传感器（#1） | ✅ SLPI Sensor Core：重力、陀螺仪、光线、距离、罗盘均读到数据；`iio-sensor-proxy` 正常；光线用平滑的 `tb9707f-als`；详见 [docs/sensors-video.md](docs/sensors-video.md) |
 | 方向 / 自动旋转 | ✅ **纯原生方案，helper 已彻底删除**：DTS 面板 `rotation = <90>` + iio-sensor-proxy 使用 Shio 180° 矩阵 + 属性广播补丁 0003/0005；GDM 使用原生 monitors.xml（DSI-1 2560x1600）。用户实测：横屏/竖屏方向正确、旋转跟随正常，锁定→解锁不再闪竖屏。连接鼠标时 Mutter 停止自动旋转（接受的行为）。应用列表“Y700 屏幕旋转”打开带当前状态开关的 GTK 窗口 |
 | 自动亮度 | ✅ GNOME 原生 `ambient-enabled=false`（原生线性曲线会忽明忽暗）；当前由平滑 ALS 服务控制。GNOME 应用列表中有“Y700 自动亮度”切换器；它才是当前平滑 ALS 的开关。原生 Settings→Power 的 Automatic Screen Brightness 不控制该服务 |
-| 视频硬解（#44） | ✅ H.264 / HEVC / VP9 720p/1080p/4K 8-bit 及 HEVC Main10、VP9 Profile 2 10-bit 通过 FFmpeg VA-API；直接 V4L2 无 IRIS 错误；Chrome 本地 4K/10-bit 通过；登录后经用户指定代理播放 YouTube 2160p60，GPU 进程占用 `/dev/video0`。详见 [docs/sensors-video.md](docs/sensors-video.md) |
+| 视频硬解（#1） | ✅ H.264 / HEVC / VP9 720p/1080p/4K 8-bit 及 HEVC Main10、VP9 Profile 2 10-bit 通过 FFmpeg VA-API；直接 V4L2 无 IRIS 错误；Chrome 本地 4K/10-bit 通过；登录后经用户指定代理播放 YouTube 2160p60，GPU 进程占用 `/dev/video0`。详见 [docs/sensors-video.md](docs/sensors-video.md) |
 | 相机 | ⏸ **暂缓（专项处理）**：后摄 OV13B10 + GT9768、前摄 S5K4H7；主线缺 S5K4H7 驱动，OV13B10 驱动只有 ACPI 匹配且要求 19.2 MHz（本机 DTBO 为 24 MHz）；camss/camcc/cci 仍 disabled，未上电。见 [docs/camera-bringup.md](docs/camera-bringup.md) |
 | GPS / GNSS | ❌ 本机 APQ 配置无 GNSS 固件/DT/权限声明，硬件链路不存在，无法通过驱动修复 |
 
@@ -90,7 +91,9 @@ permission declarations), so it cannot be fixed by a driver.
 
 - 发布 `y700-7.3.10-r1`（build #39，tag `y700-7.3.10-r1`）为早期稳定版；其细节保留在
   `docs/status.md` 历史记录与 `patches/README.md`。
-- 当前开发版 #44 在 r1 基础上增加了 SLPI 传感器、IRIS/VA-API 视频硬解、A2DP 验证与
-  自动旋转/自动亮度用户态修复。
+- 发布 `y700-7.3.10-r2`（clean rebuild **#1**，tag `y700-7.3.10-r2`）在 r1 基础上增加了
+  SLPI 传感器、IRIS/VA-API 视频硬解、A2DP 验证、纯原生自动旋转（helper 已删除）与
+  自动亮度用户态修复。源码 HEAD 仍为 `0934a0ed2`，镜像为
+  `artifacts/boot/boot-y700-7.3.10-va6.img`。
 
 许可证：[GPL-2.0](LICENSE)。

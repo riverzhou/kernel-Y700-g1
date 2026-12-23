@@ -1332,3 +1332,21 @@
   序列号）；GDM greeter `ambient-enabled=false`。当前 `boot_a` 为 va5（与 va3 同字节）。
 - 文档：README、AGENTS、rootfs/sensors/README、patches/README 已改为纯原生方案；
   不再有 helper 安装/启用说明。
+
+### 2026-12-23 11:30 更新：补丁终审、clean rebuild 与实机验证（r2）
+
+- 补丁终审：`v7.3.10..HEAD` 共 54 个提交 = 46 个 Shio 已应用提交 + 8 个 Y700 提交
+  （0049–0056）；0019/0027 按设计未应用；0025 文件 Subject 与提交 Subject 略不同
+  （提交 `33945948b`）。用户态 iio 0003/0005 在 Shio 0001/0002 上顺序 dry-run 通过。
+- 在全新 `build-r2` 目录按 `kernel/config/y700-abl-lean.config` 从当前源码
+  `0934a0ed2` 做 clean rebuild（未复用 `build-next` 对象）；得到
+  `7.3.10-y700 #1`（clean rebuild 的 build 号；源码与 #44 相同）。Image 时间
+  2026-12-23 11:28，DTB 179791 bytes。
+- 打包 `artifacts/boot/boot-y700-7.3.10-va6.img`（SHA-256
+  `c7378ed0f619b962d7871f58507dc17792a86d20c9c58e959db9907d034dd531`），只写 boot_a，
+  回读 SHA 校验后重启。
+- 实机验证：`uname` 为 `7.3.10-y700 #1`；GDM greeter `ambient=false`、
+  `orientation-lock=false`、DSI-1 2560x1600@120、logical transform=0；
+  `AccelerometerOrientation=right-up`、`iio-sensor-proxy`/`tb9707f-als` active；
+  helper 进程与文件均不存在；`systemd-analyze time` 为 kernel 1.746s + userspace
+  3.893s = 5.640s，graphical.target 3.850s。发布 tag：`y700-7.3.10-r2`。
