@@ -324,3 +324,40 @@ vendor 二进制。解析结果保存在 `work/*-module-summary.txt` 与
     `ffmpeg -v error -i file -f null -` 返回 0；后续可再优化封装/首包。
 - 当前仍为“软件 ISP 预览 + 硬件 H.264 编码”，GPU 去马赛克/缩放、硬件 ISP、
   DSP/FastRPC 未接；音频、录时变焦/分辨率切换、HEVC、码率是否生效待完善。
+
+## 14. 2026-12-23 15:36 录像加入麦克风 AAC
+
+- 用户会话的 PipeWire 提供默认源 `内置音频 On-board stereo microphones`；ffmpeg
+  在用户环境下用 `-f pulse -i default` 可采集（root 因 Pulse 的 uid 检查不能直接读
+  用户 runtime，故真实测试以登录用户运行应用）。
+- ffmpeg 输出增加音频：`-f pulse -i default -map 0:v -map 1:a -c:a aac -b:a 128k
+  -shortest`，仍用硬件 H.264 视频。A/V 同步以 `-shortest` 对齐。
+- 修复跨用户日志权限问题：ffmpeg stderr 从固定的 `/tmp/y700-camera-ffmpeg.log`
+  改为 `/tmp/y700-camera-ffmpeg-<uid>.log`。此前 root 的 Xvfb 测试留下同名 root
+  own 文件，导致用户会话打开日志 PermissionError、录像按钮静默失败；现在按 uid
+  隔离，并在后续测试中确认用户会话成功。
+- 用户会话实机（Xvfb 显示、应用以登录用户身份运行）验证：
+  - 前摄 13.1 s 录像：H264 896×640 30 fps，394 帧；AAC 48 kHz stereo，614 帧；
+    文件 52,299,492 B；`ffprobe` 两条流均存在，完整解码返回 0（仍有首个 SPS
+    `missing picture` 警告）。停止后预览恢复。测试文件随后删除（未动用户其他照片）。
+  - 应用录时状态提示“正在录像（硬件 H.264 + AAC 麦克风）”。
+- 下一步：控制码率/文件体积（当前约 32 Mbps 偏高）、消除或解释首包警告，
+  以及更根本的颜色/ISP 工作。
+
+## 15. 原厂 CCM 离线实验（2026-12-23 15:30–15:35，未接入）
+
+- 已从 tuned 文件 symbol 引用链确认：`cc13_ife` / `cc13_bps` 只到身份 CCM
+  （`mod_cc13_cct_data` 374/444，CCT 10000K）；**`cc13_ipe` 才引用完整的
+  CCT 表**（OV13B10：679/680/681 + 683；S5K4H7：503/504/505）。
+  每项是 18 个 float：CCT 区间（如 4800–5800）、9 个 float 的 3×3 矩阵、尾部 0。
+  例：OV13B10 4800–5800K 的 679 组矩阵
+  `[[1.967,-1.124,0.158],[-0.212,1.507,-0.295],[-0.037,-1.363,2.400]]`。
+- 离线原型（`work/camera/ccm_experiment.py`，未跟踪）在本次 rear RAW10
+  （4208×3120，exp3180/gain1984）上验证：
+  - 矩阵放在当前 gray-world AWB 之后、tone 之前，并做线性/ gamma 域再平衡：
+    结果出现强绿色偏色（mean rgb 约 G 高 R/B 10–15%），增加饱和度后更明显；
+  - 改为先 CCM 再做 gray-world 或按通道 percentile：仍有明显绿/品红偏色；
+  - 因此这批矩阵**尚未接入 driver/app**，不能把“提取到 CCM”当作颜色已修复。
+- 结论：下一步必须先把 **AWB / 色彩空间 / ISP 阶段顺序** 对齐原厂（或做灰卡/色卡
+  标定），不能把从 tuned 文件拿到的 3×3 矩阵直接套在现有 gray-world 后面。
+  当前软件 ISP 的颜色仍基于 gray-world + 低光去饱和；这是已知差距。

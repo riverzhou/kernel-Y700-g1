@@ -1536,3 +1536,19 @@
   H264 1152×896 30fps；解码帧内容正确，右/下有 pad 黑边；ffmpeg 解码开头一次
   SPS 小包警告，完整解码返回 0。
 - 测试 Xvfb/openbox/xdotool 已卸载，y700-screen-toggle active；无内核/硬件参数改动。
+
+### 2026-12-23 15:36–15:43 录像加入麦克风 + 跨用户日志修复
+
+- ffmpeg 添加 `-f pulse -i default`（用户 PipeWire 默认内置 stereo mic）+ AAC
+  48 kHz 双声道 128k，`-map 0:v -map 1:a -shortest`；视频仍为 IRIS H264。
+- 发现并修复真正的用户态 bug：root Xvfb 测试留下 root 所有的
+  `/tmp/y700-camera-ffmpeg.log`，用户会话 `open(...,'wb')` PermissionError 被 UI
+  吞掉，录像按钮静默无效。改为 `/tmp/y700-camera-ffmpeg-<uid>.log`。
+- 以登录用户身份运行 Xvfb 应用实点：前摄 13.1 s 录像产出
+  H264 896×640 30 fps 394 帧 + AAC 48 kHz stereo 614 帧；52,299,492 B；
+  两条流 ffprobe 正常、完整解码 rc=0（开头仍有一个 SPS 小包 warning）；停止后预览恢复。
+  测试视频已删，未动用户其他照片；Xvfb/openbox/xdotool/x11-utils 已卸载。
+- 颜色离线实验：解析 tuned 引用链，`cc13_ipe` 才含完整 CCM CCT 表
+  （4800–5800K 等）；把矩阵直接套在当前 gray-world AWB 后产生明显绿色偏色，
+  再做 AWB 二次平衡/先 CCM 后 AWB 仍未解决，未接入代码。需先校准 AWB/色彩空间
+  与 ISP 阶段顺序；详见 camera-bringup 第 15 节。
