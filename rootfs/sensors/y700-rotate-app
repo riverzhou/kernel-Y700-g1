@@ -1,0 +1,81 @@
+#!/usr/bin/python3
+"""Small GTK4 window showing and toggling the Y700 rotation lock state."""
+import sys
+import gi
+
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gio, Gtk  # noqa: E402
+
+SCHEMA = "org.gnome.settings-daemon.peripherals.touchscreen"
+KEY = "orientation-lock"
+
+
+class RotateWindow(Gtk.ApplicationWindow):
+    def __init__(self, app, settings):
+        super().__init__(application=app, title="Y700 屏幕旋转")
+        self.settings = settings
+        self.set_default_size(380, 170)
+        self.set_resizable(False)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        box.set_margin_top(24)
+        box.set_margin_bottom(24)
+        box.set_margin_start(28)
+        box.set_margin_end(28)
+        self.set_child(box)
+
+        heading = Gtk.Label(label="自动旋转屏幕")
+        heading.add_css_class("title-2")
+        heading.set_halign(Gtk.Align.START)
+        box.append(heading)
+
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        label = Gtk.Label(label="允许根据重力方向旋转")
+        label.set_hexpand(True)
+        label.set_halign(Gtk.Align.START)
+        self.switch = Gtk.Switch()
+        self.switch.set_valign(Gtk.Align.CENTER)
+        row.append(label)
+        row.append(self.switch)
+        box.append(row)
+
+        self.status = Gtk.Label()
+        self.status.set_halign(Gtk.Align.START)
+        self.status.add_css_class("dim-label")
+        box.append(self.status)
+
+        hint = Gtk.Label(label="关闭后方向锁定在当前朝向。此开关与 GNOME 的 orientation-lock 是同一状态。")
+        hint.set_wrap(True)
+        hint.set_halign(Gtk.Align.START)
+        hint.add_css_class("dim-label")
+        box.append(hint)
+
+        self.settings.connect("changed::" + KEY, self.refresh)
+        self._switch_handler = self.switch.connect("notify::active", self.on_switch)
+        self.refresh()
+
+    def refresh(self, *_args):
+        locked = self.settings.get_boolean(KEY)
+        self.switch.handler_block(self._switch_handler)
+        self.switch.set_active(not locked)
+        self.switch.handler_unblock(self._switch_handler)
+        self.status.set_text("当前状态：旋转已锁定" if locked else "当前状态：自动旋转已开启")
+
+    def on_switch(self, switch, _pspec):
+        self.settings.set_boolean(KEY, not switch.get_active())
+
+
+class RotateApp(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="org.y700.RotateStatus",
+                         flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+
+    def do_activate(self):
+        settings = Gio.Settings.new(SCHEMA)
+        win = RotateWindow(self, settings)
+        win.present()
+
+
+if __name__ == "__main__":
+    app = RotateApp()
+    app.run(sys.argv)

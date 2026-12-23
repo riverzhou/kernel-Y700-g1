@@ -57,16 +57,19 @@
   `parse_mount_matrix("0,1,0;-1,0,0;0,0,1", &fixed)`（det=+1），补丁
   `patches/userspace/0004-iio-sensor-proxy-proper-90deg-matrix.patch`。早期用过的
   `0,-1,0;-1,0,0;0,0,1` 是反射矩阵（det=-1），横屏正常但竖屏上下颠倒，**不要再用**。
-  最终矩阵在横屏下仍为 `normal`；竖屏方向已安装，等待用户旋转确认。
+  用户实测：横屏和竖屏方向均正确，旋转跟随正常。
 - `iio-sensor-proxy.service` 使用 `ExecStartPre=/bin/sleep 8` 与 `Restart=always`，等 SLPI
   发现完成；否则会先以 “No sensors” 退出。
 - **自动旋转开关**：Mutter `PanelOrientationManaged=true` 时，GNOME 快速设置显示
   “自动旋转”开关。连接蓝牙鼠标/键盘后 GNOME 把设备当笔记本，`touch-mode=false`，
   该开关会隐藏；此时：
-  - GNOME 应用列表的 **“Y700 屏幕旋转”** 切换 `orientation-lock` GSetting；
-  - 用户服务 `y700-autorotate.service` 在 `PanelOrientationManaged=false` 时自己 claim
-    加速度计并通过 Mutter `DisplayConfig` 应用 DSI-1 transform；Mutter 接管时自动让路。
-    该辅助服务在启动后会每 2 秒重试 claim。
+  - GNOME 应用列表的 **“Y700 屏幕旋转”** 打开 GTK 状态窗口（`y700-rotate-app`），
+    显示当前旋转锁定状态并切换 `orientation-lock` GSetting；旧的 `y700-rotate-toggle`
+    仍可作 CLI 切换。
+  - 用户服务 `y700-autorotate.service` 始终 claim 加速度计，并在启动/朝向变化时通过
+    Mutter `DisplayConfig` 应用 DSI-1 的对应 transform（即使 Mutter 也管理方向）；
+    它尊重 `orientation-lock`。这修复了“初次登录 GNOME 时屏幕短暂竖屏、动一下才恢复”
+    的问题。该辅助服务启动后每 2 秒重试 claim，并在 iio 服务重启后重新 claim。
 - 不要把 `iio-sensor-proxy` 的属性广播补丁或 90° 矩阵改回旧版本。
 
 ### 自动亮度
