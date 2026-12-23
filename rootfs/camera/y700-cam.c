@@ -1038,28 +1038,75 @@ static double luma_block_mean(const uint16_t *px, unsigned int w,
 static double raw_sharpness(const uint16_t *px, unsigned int w, unsigned int h,
 			    int bggr)
 {
-	double sum = 0.0;
-	unsigned long n = 0;
-
 	/*
-	 * Compare 8x8 green block averages instead of adjacent pixels.  The
-	 * rear camera's low-light raw stream is dominated by per-pixel noise;
-	 * block averaging suppresses that noise and leaves scene edges.
+	 * Focus score from the half-resolution green plane after a 5-tap
+	 * Gaussian blur (two passes, sigma ~1.4).  The old 16x16 block-mean
+	 * gradient aliased badly against the fine mesh in typical scenes and
+	 * could choose a wildly defocused DAC.  Blurring first suppresses
+	 * per-pixel noise; mean squared central gradient then peaks clearly at
+	 * the true focus (~448..576 in the sweep) instead of at a noise peak.
 	 */
-	for (unsigned int y = 16; y + 32 < h; y += 16) {
-		for (unsigned int x = 16; x + 32 < w; x += 16) {
-			double a = luma_block_mean(px, w, x, y, bggr);
-			double dxp = luma_block_mean(px, w, x + 16, y, bggr);
-			double dyp = luma_block_mean(px, w, x, y + 16, bggr);
-			if (a < 0 || dxp < 0 || dyp < 0)
-				continue;
-			double dx = dxp - a;
-			double dy = dyp - a;
-			sum += dx * dx + dy * dy;
-			n++;
+	unsigned int hw = w / 2, hh = h / 2;
+	if (hw < 8 || hh < 8)
+		return 0.0;
+	size_t np = (size_t)hw * hh;
+	float *g = malloc(np * sizeof(float));
+	float *t = malloc(np * sizeof(float));
+	if (!g || !t) {
+		free(g); free(t);
+		return 0.0;
+	}
+	for (unsigned int y = 0; y < hh; y++) {
+		const uint16_t *r0 = px + (size_t)(2 * y) * w;
+		const uint16_t *r1 = r0 + w;
+		float *dst = g + (size_t)y * hw;
+		for (unsigned int x = 0; x < hw; x++) {
+			dst[x] = !bggr ?
+				(r0[2 * x] + r1[2 * x + 1]) * 0.5f :
+				(r0[2 * x + 1] + r1[2 * x]) * 0.5f;
 		}
 	}
-	return n ? sum / n : 0.0;
+	for (int pass = 0; pass < 2; pass++) {
+		for (unsigned int y = 0; y < hh; y++) {
+			const float *s = g + (size_t)y * hw;
+			float *d = t + (size_t)y * hw;
+			for (unsigned int x = 0; x < hw; x++) {
+				int xm2 = x >= 2 ? (int)x - 2 : 0;
+				int xm1 = x >= 1 ? (int)x - 1 : 0;
+				int xp1 = x + 1 < hw ? (int)x + 1 : (int)hw - 1;
+				int xp2 = x + 2 < hw ? (int)x + 2 : (int)hw - 1;
+				d[x] = (s[xm2] + 4.0f * s[xm1] + 6.0f * s[x] +
+					4.0f * s[xp1] + s[xp2]) * (1.0f / 16.0f);
+			}
+		}
+		for (unsigned int y = 0; y < hh; y++) {
+			int ym2 = y >= 2 ? (int)y - 2 : 0;
+			int ym1 = y >= 1 ? (int)y - 1 : 0;
+			int yp1 = y + 1 < hh ? (int)y + 1 : (int)hh - 1;
+			int yp2 = y + 2 < hh ? (int)y + 2 : (int)hh - 1;
+			float *d = g + (size_t)y * hw;
+			const float *a = t + (size_t)ym2 * hw;
+			const float *b = t + (size_t)ym1 * hw;
+			const float *c = t + (size_t)yp1 * hw;
+			const float *e = t + (size_t)yp2 * hw;
+			for (unsigned int x = 0; x < hw; x++)
+				d[x] = (a[x] + 4.0f * b[x] + 6.0f * d[x] +
+					4.0f * c[x] + e[x]) * (1.0f / 16.0f);
+		}
+	}
+	double sum = 0.0;
+	size_t cnt = 0;
+	for (unsigned int y = 2; y + 2 < hh; y++) {
+		for (unsigned int x = 2; x + 2 < hw; x++) {
+			size_t i = (size_t)y * hw + x;
+			double dx = g[i + 1] - g[i - 1];
+			double dy = g[i + hw] - g[i - hw];
+			sum += dx * dx + dy * dy;
+			cnt++;
+		}
+	}
+	free(g); free(t);
+	return cnt ? sum / (double)cnt : 0.0;
 }
 
 /* Set focus, let queued frames drain, then return one measurement frame. */
@@ -1072,8 +1119,14 @@ static int capture_at_focus(struct v4l2_ctx *ctx, int sfd, int focus,
 		return -1;
 	}
 	/* Give the VCM time to move and CAMSS time to retire old buffers. */
-	usleep(85000);
-	for (int i = 0; i < 2; i++) {
+	int settle_ms = 250;
+	const char *settle_env = getenv("Y700_AF_SETTLE_MS");
+	if (settle_env)
+		settle_ms = atoi(settle_env);
+	if (settle_ms < 0)
+		settle_ms = 0;
+	usleep((useconds_t)settle_ms * 1000);
+	for (int i = 0; i < 4; i++) {
 		if (v4l2_dequeue_copy(ctx, frame, (size_t)w * h * 2) <= 0)
 			return -1;
 	}
@@ -1083,42 +1136,60 @@ static int capture_at_focus(struct v4l2_ctx *ctx, int sfd, int focus,
 	return 0;
 }
 
+static int af_grid_value(int i)
+{
+	return i == 16 ? 1023 : i * 64;
+}
+
 static int autofocus_sweep(struct v4l2_ctx *ctx, int sfd, uint8_t *frame,
 			   uint16_t *px, unsigned int w, unsigned int h, int bggr)
 {
-	static const int coarse[] = { 0, 128, 256, 384, 512, 640, 768, 896, 1023 };
-	int best = 512;
-	double best_score = -1.0;
+	/* Hill-climb 64-DAC steps starting at the last successful focus.
+	 * Starting near the answer means a typical check only needs ~4-6
+	 * measurements.  A wrong/stale cache still walks to the peak. */
+	int start = focus_cache_read();
+	if (start < 0)
+		start = 512;
+	int idx = start >= 1023 ? 16 : clamp_int(start / 64, 0, 16);
+	double scores[17];
+	int known[17] = { 0 };
 
-	for (unsigned int i = 0; i < ARRAY_SIZE(coarse); i++) {
-		if (capture_at_focus(ctx, sfd, coarse[i], frame, px, w, h,
-				     ctx->stride))
-			return -1;
-		double score = raw_sharpness(px, w, h, bggr);
-		fprintf(stderr, "af coarse: focus=%4d sharpness=%.2f\n",
-			coarse[i], score);
-		if (score > best_score) {
-			best_score = score;
-			best = coarse[i];
+	for (;;) {
+		if (!known[idx]) {
+			int focus = af_grid_value(idx);
+			if (capture_at_focus(ctx, sfd, focus, frame, px, w, h,
+					     ctx->stride))
+				return -1;
+			scores[idx] = raw_sharpness(px, w, h, bggr);
+			known[idx] = 1;
+			fprintf(stderr, "af eval: focus=%4d sharpness=%.2f\n",
+				focus, scores[idx]);
 		}
-	}
-
-	int center = best;
-	for (int delta = -96; delta <= 96; delta += 24) {
-		int focus = clamp_int(center + delta, 0, 1023);
-		if (capture_at_focus(ctx, sfd, focus, frame, px, w, h,
-				     ctx->stride))
-			return -1;
-		double score = raw_sharpness(px, w, h, bggr);
-		fprintf(stderr, "af fine: focus=%4d sharpness=%.2f\n",
-			focus, score);
-		if (score > best_score) {
-			best_score = score;
-			best = focus;
+		int neighbors[2] = { idx - 1, idx + 1 };
+		for (int k = 0; k < 2; k++) {
+			int j = neighbors[k];
+			if (j < 0 || j > 16 || known[j])
+				continue;
+			int focus = af_grid_value(j);
+			if (capture_at_focus(ctx, sfd, focus, frame, px, w, h,
+					     ctx->stride))
+				return -1;
+			scores[j] = raw_sharpness(px, w, h, bggr);
+			known[j] = 1;
+			fprintf(stderr, "af eval: focus=%4d sharpness=%.2f\n",
+				focus, scores[j]);
 		}
+		int next = idx;
+		if (neighbors[0] >= 0 && scores[neighbors[0]] > scores[next])
+			next = neighbors[0];
+		if (neighbors[1] <= 16 && scores[neighbors[1]] > scores[next])
+			next = neighbors[1];
+		if (next == idx)
+			break;
+		idx = next;
 	}
-
-	fprintf(stderr, "af: selected DAC=%d sharpness=%.2f\n", best, best_score);
+	int best = af_grid_value(idx);
+	fprintf(stderr, "af: selected DAC=%d sharpness=%.2f\n", best, scores[idx]);
 	return best;
 }
 
@@ -1265,6 +1336,10 @@ static int preview_frames(struct capture_options *opt)
 	int sfd = -1, ret = -1;
 	int exp = opt->forced_exposure > 0 ? opt->forced_exposure : cam->exposure_start;
 	int gain = opt->forced_gain >= 0 ? opt->forced_gain : cam->gain_start;
+	/* The rear sensor needs gain ~0x7c0 in normal indoor light before AF;
+	 * starting at 0x3e0 made the sharpness signal too noisy. */
+	if (opt->autofocus && cam->id == CAM_REAR && opt->forced_gain < 0)
+		gain = cam->gain_max;
 	unsigned long frame_no = 0;
 	int gpu_preview = opt->gpu && opt->preview_bin == 4;
 
@@ -1285,21 +1360,13 @@ static int preview_frames(struct capture_options *opt)
 	if (gain >= 0 && set_ctrl_value(sfd, V4L2_CID_ANALOGUE_GAIN, gain) < 0)
 		perror("set analogue gain");
 	int initial_focus = opt->focus;
-	if (initial_focus < 0 && cam->id == CAM_REAR && !opt->autofocus)
+	if (initial_focus < 0 && cam->id == CAM_REAR)
 		initial_focus = focus_cache_read();
 	if (initial_focus >= 0)
 		set_ctrl_value(sfd, V4L2_CID_FOCUS_ABSOLUTE, initial_focus);
 	if (v4l2_stream(&ctx, 1)) {
 		perror("VIDIOC_STREAMON");
 		goto out_close;
-	}
-	if (opt->autofocus && cam->id == CAM_REAR) {
-		int best = autofocus_sweep(&ctx, sfd, frame, px, cam->width,
-					   cam->height, cam->cfa_bggr);
-		if (best >= 0) {
-			set_ctrl_value(sfd, V4L2_CID_FOCUS_ABSOLUTE, best);
-			focus_cache_write(best);
-		}
 	}
 
 	for (;;) {
@@ -1346,6 +1413,16 @@ static int preview_frames(struct capture_options *opt)
 		}
 		free(rgb.data);
 		frame_no++;
+		/* Show the cached/default-focus frame immediately, then refine
+		 * focus on the same stream before delivering later frames. */
+		if (opt->autofocus && cam->id == CAM_REAR && frame_no == 1) {
+			int best = autofocus_sweep(&ctx, sfd, frame, px, cam->width,
+						   cam->height, cam->cfa_bggr);
+			if (best >= 0) {
+				set_ctrl_value(sfd, V4L2_CID_FOCUS_ABSOLUTE, best);
+				focus_cache_write(best);
+			}
+		}
 		if (opt->settle_iterations > 0 && frame_no >= (unsigned long)opt->settle_iterations)
 			break;
 	}

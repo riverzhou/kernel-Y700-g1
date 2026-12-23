@@ -172,7 +172,7 @@ class CameraWindow(Gtk.Window):
                 except Exception:
                     pass
 
-    def _spawn_preview(self, run_id, autofocus=False):
+    def _spawn_preview(self, run_id):
         rotation = ROTATIONS[self.rotation_index]
         attempts = 0
         while not self.closing and self.run_id == run_id:
@@ -189,7 +189,7 @@ class CameraWindow(Gtk.Window):
                 "--out",
                 "-",
             ]
-            if self.camera == "rear" and autofocus:
+            if self.camera == "rear":
                 args.append("--autofocus")
             try:
                 proc = subprocess.Popen(
@@ -253,7 +253,7 @@ class CameraWindow(Gtk.Window):
             time.sleep(0.6)
             GLib.idle_add(self._set_status, f"正在重试 {self._camera_label()}…")
 
-    def start_preview(self, autofocus=False):
+    def start_preview(self):
         self._stop_preview()
         run_id = self.run_id
         self.fps_frames = 0
@@ -261,7 +261,7 @@ class CameraWindow(Gtk.Window):
         self.fps_value = 0.0
         self._set_status(f"正在启动 {self._camera_label()}…")
         self.thread = threading.Thread(
-            target=self._spawn_preview, args=(run_id, autofocus), daemon=True
+            target=self._spawn_preview, args=(run_id,), daemon=True
         )
         self.thread.start()
 
@@ -330,9 +330,10 @@ class CameraWindow(Gtk.Window):
             if self.recording:
                 self._set_status("正在录像，请先停止录像")
             return
-        # Normal open/switch must not block on the ~2.7s AF sweep.  Only the
-        # explicit "重新对焦" button pays for a fresh sweep.
-        self.start_preview(autofocus=(self.camera == "rear"))
+        # Every rear preview start shows the cached/default-focus frame first
+        # (fast window open), then refines focus on the live stream.  The
+        # button just requests a fresh preview so AF runs again now.
+        self.start_preview()
 
     def _picture_out_dir(self):
         pictures = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
