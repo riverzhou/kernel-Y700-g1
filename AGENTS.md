@@ -53,27 +53,24 @@
   `patches/userspace/0003-iio-sensor-proxy-broadcast-presence.patch`：初始 `PROP_ALL` 与
   驱动变化时向总线广播 `Has*` 属性。**构建必须 `meson configure -Dssc-support=enabled`**
   （默认 `auto` 不会编入 SSC 驱动）。
-- **加速度计矩阵**：最终使用纯 90° 旋转矩阵
-  `parse_mount_matrix("0,1,0;-1,0,0;0,0,1", &fixed)`（det=+1），补丁
-  `patches/userspace/0004-iio-sensor-proxy-proper-90deg-matrix.patch`。早期用过的
-  `0,-1,0;-1,0,0;0,0,1` 是反射矩阵（det=-1），横屏正常但竖屏上下颠倒，**不要再用**。
-  用户实测：横屏和竖屏方向均正确，旋转跟随正常。
+- **加速度计矩阵（最终原生方案）**：保留 Shio 0002 的 180° 矩阵
+  `parse_mount_matrix("-1,0,0;0,-1,0;0,0,1", &fixed)`，DTS 面板保持
+  `rotation = <90>;`。**不要再应用旧的 0004 90° 矩阵补丁**（已删除）：90° 矩阵只在旧
+  helper 直接设置 DisplayConfig transform 时有效；与 Mutter 原生 panel orientation 叠加会差 90°。
+  用户实测最终组合：横屏/竖屏方向正确、旋转跟随正常，锁定→解锁不再闪竖屏。
 - `iio-sensor-proxy.service` 使用 `Restart=always`、`RestartSec=1`、`StartLimitIntervalSec=0`
   重试到 SLPI 发现完成；**不要加 ExecStartPre sleep**（8 秒等待曾让开机黑屏从约 6 秒
   增至约 12 秒）。
 - **自动旋转开关**：Mutter `PanelOrientationManaged=true` 时，GNOME 快速设置显示
   “自动旋转”开关。连接蓝牙鼠标/键盘后 GNOME 把设备当笔记本，`touch-mode=false`，
-  该开关会隐藏；此时：
+  该开关会隐藏，自动旋转停止（用户已接受此行为）；此时：
   - GNOME 应用列表的 **“Y700 屏幕旋转”** 打开 GTK 状态窗口（`y700-rotate-app`），
     显示当前旋转锁定状态并切换 `orientation-lock` GSetting；旧的 `y700-rotate-toggle`
     仍可作 CLI 切换。
-  - `y700-autorotate.service` 始终 claim 加速度计（若被拒绝如 gdm-greeter，则只读
-    orientation），每 50ms 轮询并在启动/朝向变化/解锁时通过 Mutter `DisplayConfig`
-    应用 DSI-1 的对应 transform（即使 Mutter 也管理方向）；尊重 `orientation-lock`。
-    它同时安装在 `/etc/systemd/user/` 并启用到 `graphical-session.target.wants`，因此
-    GDM greeter 也会运行，修复 GDM 登录屏多转 90°、初次登录短暂竖屏以及从锁定切到
-    旋转先转竖屏的问题。系统级用户单元使用 `%t` 作为 XDG_RUNTIME_DIR；每 2 秒重试 claim。
-- 不要把 `iio-sensor-proxy` 的属性广播补丁或 90° 矩阵改回旧版本。
+- **自动旋转 helper 已彻底删除**：设备上的 `/usr/local/bin/y700-autorotate.py`、系统级和
+  用户级 `y700-autorotate.service` 及仓库文件均已删除。GDM 使用原生
+  `rootfs/gdm/monitors.xml`（DSI-1 2560x1600，无个人序列号）；iio 使用 0003/0005
+  广播补丁。不要再恢复 helper；不要把矩阵改回 90° 或删除 DTS rotation=90。
 
 ### 自动亮度
 
