@@ -164,11 +164,12 @@
   LAB/IBB 保持（与 0049 前已验证的挂起行为一致）；不改电压/时序/寄存器值。
   **不要重新添加这两个 supply 引用或再次启用 labibb 节点**，除非先完全解决
   qcom-labibb 在本板 resume 的 re-enable（当前 `enable_ctl`/VREG_OK 永远等不到）。
-- **验证**：`rtcwake -m mem -s 12`（RTC alarm）在 suspend1 与 r4 上各使
-  `/sys/power/suspend_stats/success` +1、fail=0，`PM: suspend exit`，恢复正常，
-  `dmesg` 无 `Enabled check timed out`/`failed to enable ibb`/NVT download 错误，
-  `tainted=0`。**待用户手测**：GDM 登录后 GNOME 内“挂起”，按一次物理电源键
-  （RTC 只验证了同一内核 resume 路径，不代替电源键 IRQ 验证）。
+- **验证**：suspend1 一次、r4 两次（直接 `rtcwake -m mem -s 12`；以及
+  `rtcwake -m no -s 15` + `systemctl suspend` 的 logind/GNOME session 路径）：
+  r4 `/sys/power/suspend_stats success=2 fail=0`、`PM: suspend exit`，GNOME Shell
+  PID 3918 与会话存活；dmesg 无 `Enabled check timed out`/`failed to enable ibb`/
+  NVT download 错误，`tainted=0`。**待用户手测**：GNOME 内“挂起”后按一次**物理
+  电源键**（RTC/logind resume 已验，但不代替电源键 IRQ 验证）。
 - **恢复后的既有残留**：SLPI `sensor_process` fatal crash/remoteproc recover；
   `geni_i2c 884000.i2c: error turning SE resources:-13` + bq27xxx temp 读错
   （suspend/resume 时序，瞬时）。它们不阻止显示/触摸恢复，本轮未修，不要宣称
