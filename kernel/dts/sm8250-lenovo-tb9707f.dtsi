@@ -933,6 +933,8 @@
 		 */
 		vddio-supply = <&vreg_l14a_1p88>;
 		vdd-supply = <&vreg_l11c_3p0>;
+		lab-supply = <&lab>;
+		ibb-supply = <&ibb>;
 		reset-gpios = <&tlmm 75 GPIO_ACTIVE_LOW>;
 		backlight = <&backlight>;
 		rotation = <90>;
@@ -1289,20 +1291,11 @@
  * Register bases verified on hardware: LAB @0xde00, IBB @0xdc00,
  * PERPH_TYPE reads 0x24 (LAB) / 0x20 (IBB) on SPMI USID 5.
  * Interrupt spec mirrors upstream pmi8998.dtsi, translated to USID 5.
- *
- * 2026-12-24: keep them out of the panel's regulator_enable/disable path.
- * Applying the vendor panel sequence through this upstream labibb driver
- * makes nt36523_prepare() fail on s2idle resume with:
- *   "ibb: Enabled check timed out" / "failed to enable ibb regulator: -110"
- * -> panel init is skipped, backlight still toggles, display stays black.
- * The bootloader leaves LAB/IBB configured and the panel worked through
- * suspend/resume before these two supply references were added.  Leave the
- * PM8150L block disabled so the kernel does not turn them off on unprepare.
  */
 &pm8150l {
 	labibb {
 		compatible = "qcom,pmi8998-lab-ibb";
-		status = "disabled";
+		status = "okay";
 
 		ibb: ibb {
 			interrupts = <0x5 0xdc 0x2 IRQ_TYPE_EDGE_RISING>,

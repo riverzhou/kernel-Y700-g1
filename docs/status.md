@@ -1711,63 +1711,33 @@
   WSL HEAD `0bfcc8236`；本次仅文档与发布收口，不再改内核。分支与 tag 均推送到
   `origin`、`github`。设备运行 #58，充电 Charging、capacity≥40%。
 
-### 2026-12-24 07:20–07:45 s2idle 唤醒黑屏修复（r4 / #59）与 Vulkan 边界
+### 2026-12-24 r4 撤回；恢复 r3 / #58；GTK4 Vulkan env
 
-- 用户报告：在 GNOME 手点挂起后按电源键，能点亮背光但屏幕仍黑。上一 boot journal
-  的关键错误链（均为本地系统日志，无凭据）：
-  - `ibb: Enabled check timed out`
-  - `panel-novatek-nt36523 ae94000.dsi.0: failed to enable ibb regulator: -110`
-  - 随后 `NVT-ts-spi ... nvt_ts_resume 1988: download firmware failed`
-  - `PM: suspend exit` 之后系统本身已经恢复（SSH 可连），只是面板未初始化。
-- **根因定位**：`nt36523_prepare()` 按顺序 `regulator_enable(vddio)→vdd→lab→ibb`；
-  0049 给 panel 加了 `lab-supply`/`ibb-supply` 并启用了 `qcom,pmi8998-lab-ibb`。
-  Boot 时 bootloader 已配置 LAB/IBB，未触发 re-enable；unprepare 时 driver 将
-  IBB 关掉，resume 再去 enable 时 PM8150L 的 `is_enabled`/VREG_OK 永远不置位
-  （10s poll timeout），`nt36523_prepare` 直接返回，不执行 reset/init。触摸 resume
-  又依赖面板 reset/init，所以跟着失败。背光 daemon 只是把 `bl_power` 设为0，
-  因此出现“背光亮、屏黑”。这是 0049 引入的面板电源 rail 管理回归；0049 前
-  (#14 时代) 的验证记录里 suspend/resume + 触摸是正常的。
-- **修复（patch 0063，DTS only）**：
-  `kernel/dts/sm8250-lenovo-tb9707f.dtsi` 的 `display_panel` 删除
-  `lab-supply = <&lab>` / `ibb-supply = <&ibb>`，把 `&pm8150l { labibb ... }`
-  `status` 改为 `"disabled"`；让 bootloader 已配置的 LAB/IBB 保持，不再由
-  kernel 在 unprepare 时关掉。没有改电压、时序、寄存器写序列或电源参数。
-  保留 vddio/vdd/reset-gpios 原顺序。
-- **构建/刷机**：WSL commit `77c9b5d40`，`patch 0063`；为强制新版本号，touch
-  `init/version-timestamp.c` 触发 relink，得到 **kernel #59**；`pack_stage.sh r4` →
-  `artifacts/boot/boot-y700-7.3.10-r4.img`，32,804,864 B，SHA-256
-  `c3152170199cd0eafd1275f28a1871d9e69796d63278482910ab2ce728901aa7`；
-  `Image-r4.gz` SHA-256
-  `722f75bd387bf91458a2e8ef3f4aeb98757fff3cf5e0d819d5e5eab0c480fc6c`。
-  仅写 `boot_a`→回读 SHA→重启确认 `7.3.10-y700 #59`。
-- **验证**：`rtcwake -m mem -s 12`（RTC alarm）在 suspend1(#58+同 DTS) 与 r4(#59)
-  上各一次：`suspend_stats success=1 fail=0`、`PM: suspend exit`；恢复后无
-  `Enabled check timed out`、无 `failed to enable ibb regulator`、无 NVT download
-  fault；`/sys/power/suspend_stats/fail=0`；系统 SSH/背光/input 设备都在。
-  **RTC auto-wake 已验证；GNOME 内手点挂起 + 物理电源键唤醒仍需用户手测确认**
-  （先前失败 boot 已证明 power key 会产生 resume，只是 panel prepare 当时失败）。
-  - 补测 logind/GNOME session 路径（用户已登录，gnome-shell PID 3918）：
-    `rtcwake -m no -s 15` 预置闹钟后执行 `systemctl suspend`；RTC 定时唤醒后
-    `suspend_stats success=2 fail=0`，GNOME Shell PID 3918 和 seat0 用户会话存活，
-    无 panel/IBB/NVT 错误。三条自动唤醒总账：suspend1 一次 + r4 两次。仍未做
-    物理电源键实测（等待用户点击确认）。
-  - `dmesg` 在恢复后有既有残留：`PDM: sensor_process crash ...` → SLPI remoteproc
-    自动恢复，以及 `geni_i2c 884000.i2c: error turning SE resources:-13` /
-    bq27xxx 温度读错；它们不阻止显示屏/触摸恢复，本轮未修（不要声称恢复后
-    dmesg 完全干净）。s2idle 不是 S4；无 swap hibernate。
-- **Vulkan 结论（不夸大）**：GNOME Shell/Mutter 50.1 **没有 Vulkan compositor**
-  （`libmutter-18.so.0`/mutter-cogl 的 strings 无 Vulkan，gnome-shell 只链接
-  libmutter-cogl/clutter/EGL，无 libgtk4）。`MUTTER_DEBUG` 也没有 Vulkan 选项。
-  因此“整个 GNOME 完全跑 Vulkan”在当前 GNOME/Mutter 上游不可实现，除非另做
-  未存在的 Vulkan shell 后端。**已做的最好准备**：为 GTK4 应用设置
-  `GSK_RENDERER=vulkan` + `VK_DRIVER_FILES=/usr/share/vulkan/icd.d/freedreno_icd.json`，
-  写入 `/etc/environment`、`/etc/environment.d/90-gsk-vulkan.conf`、
-  `/home/<user>/.config/environment.d/90-gsk-vulkan.conf`。Xvfb 测试
-  `gtk4-rendernode-tool render --renderer=vulkan` 成功，且仅 Turnip ICD 的输出与
-  GL 输出像素完全相同（482B PNG）。Vulkan 设备 `Turnip Adreno (TM) 650` /
-  Mesa 26.2.4；GTK4 4.22.4。下次用户登录后验证
-  `systemctl --user show-environment | grep GSK_RENDERER`。GTK3/Chromium/Shell
-  的绘制路径不受此环境变量影响，不能叫“全系统 Vulkan”。`runuser -l` 不跑
-  systemd user environment generator，不能用来判定登录环境。
-- 测试用 Xvfb 已卸载、临时文件已清理；设备现在运行 #59 / r4，充电 Charging，
-  capacity 93% 仍上升。用户重新登录后即可手测挂起/电源键。
+- 2026-12-24 早间尝试的 **r4 / kernel #59**（原 commit `8e80396`/`083e731`，tag
+  `y700-7.3.10-r4`）用 patch 0063 删除 `display_panel` 的 lab/ibb supply 并禁用
+  `pm8150l/labibb`，试图绕过 s2idle resume 的 `ibb: Enabled check timed out` /
+  `failed to enable ibb regulator: -110`。RTC 与 logind resume 日志确实不再报该错误，
+  但 **重启后屏幕出现花屏**；用户反馈花屏，随即刷回 `boot-y700-7.3.10-camera14.img`
+  （r3 / #58），用户确认“屏幕恢复了，显示正常了”。结论：LAB/IBB 偏置不能由这个驱动
+  路径禁用；该修复方案作废。
+- **回退动作**：boot_a 已回到 r3/camera14 镜像（kernel #58）；本地/远端 r4 tag 已删除；
+  本仓库当前树恢复为 r3 的 README/AGENTS/patches/docs/DTS；WSL 源码树 reset 到
+  `0bfcc8236`；坏镜像 `artifacts/boot/boot-y700-7.3.10-r4.img` 与 `suspend1.img`
+  移到 `artifacts/boot/withdrawn/`；patch 0063（坏 DTS）及未提交的 0064 实验不再
+  出现在当前 patch 清单（全量 patch 仍为 62 个 = 48 Shio + 14 Y700，0049–0062）。
+  r4 的 git 历史留在 reflog/历史提交中，只作失败记录，禁止发布。
+- **用户新约束**：用户明确“不要乱动电压电流之类的东西”。因此休眠唤醒（r3 原 bug）
+  **暂缓**，不再尝试 panel regulator/电源轨修复；除非用户明确批准，禁止改任何电压、
+  电流、电源轨开关或充电参数。
+- **保留的安全改动（用户态环境，不动硬件）**：GTK4 GSK Vulkan 环境已设置并保留：
+  `/etc/environment`、`/etc/environment.d/90-gsk-vulkan.conf`、
+  `/home/<user>/.config/environment.d/90-gsk-vulkan.conf` 含
+  `GSK_RENDERER=vulkan` + `VK_DRIVER_FILES=/usr/share/vulkan/icd.d/freedreno_icd.json`；
+  仓库新增并保留 `rootfs/etc/environment.d/90-gsk-vulkan.conf`。
+  Xvfb 实测 `gtk4-rendernode-tool render --renderer=vulkan` 使用仅 Turnip ICD 成功，
+  输出与 GL 逐像素一致；用户在登录会话可见 `systemctl --user show-environment` 的
+  `GSK_RENDERER=vulkan`。**边界**：GNOME Shell / Mutter 50.1 没有 Vulkan compositor
+  （libmutter/clutter/cogl 无 Vulkan；仍 EGL/GLES），所以只能做到 GTK4 应用 Vulkan，
+  不能声称“整个 GNOME 完全 Vulkan”。Xvfb 测试包已卸载、临时文件已清理。
+- 当前设备验证：uname `7.3.10-y700 #58`，显示已由用户确认正常；不应再对 r3 做
+  suspend 测试（会重现黑屏）。本轮未改任何电压/电流/电源参数。
