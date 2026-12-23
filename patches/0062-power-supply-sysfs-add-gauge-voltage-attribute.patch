@@ -1,0 +1,24 @@
+From 0bfcc82367121a00db82714be1719da134c0af70 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Wed, 23 Dec 2026 18:10:18 +0800
+Subject: [PATCH] power: supply: add the missing GAUGE_VOLTAGE sysfs attribute
+
+---
+ drivers/power/supply/power_supply_sysfs.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/drivers/power/supply/power_supply_sysfs.c b/drivers/power/supply/power_supply_sysfs.c
+index 9d6b24856..ed8802a44 100644
+--- a/drivers/power/supply/power_supply_sysfs.c
++++ b/drivers/power/supply/power_supply_sysfs.c
+@@ -231,6 +231,7 @@ static struct power_supply_attr power_supply_attrs[] __ro_after_init = {
+ 	POWER_SUPPLY_ATTR(MANUFACTURE_DAY),
+ 	POWER_SUPPLY_ATTR(INTERNAL_RESISTANCE),
+ 	POWER_SUPPLY_ATTR(STATE_OF_HEALTH),
++	POWER_SUPPLY_ATTR(GAUGE_VOLTAGE),
+ 	/* Properties of type `const char *' */
+ 	POWER_SUPPLY_ATTR(MODEL_NAME),
+ 	POWER_SUPPLY_ATTR(MANUFACTURER),
+-- 
+2.43.0
+

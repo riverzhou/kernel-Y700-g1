@@ -18,13 +18,15 @@
 
 - 设备：Lenovo Legion Y700 Gen1，**TB-9707F**，SM8250-AC（Snapdragon 870），12 GB RAM，
   256 GB UFS。Bootloader 已解锁；**不要再上锁**。
-- 内核：Linux **7.3.10-y700**；当前 boot_a 为相机专项测试内核 **#57**，
-  `artifacts/boot/boot-y700-7.3.10-camera13.img`（SHA-256
-  `ac6182d9ff7b682f5e00cc52a72fb43495545dea1feed2416fa3e5277cef6d42`）。
-  WSL 源码树 HEAD `ecf2f366c`，分支 `y700-7.3.10`；46 个 ShioUmiusi patch +
-  13 个 Y700 patch（`0049`–`0061`），详见 [patches/README.md](patches/README.md)。
+- 内核：Linux **7.3.10-y700**；当前 boot_a 为**最终相机版内核 #58**，
+  `artifacts/boot/boot-y700-7.3.10-camera14.img`（SHA-256
+  `4f9a5250a588d5f33736d642fc271c0c44cecd63ee9b3ea11e41324490cc0e9d`）。
+  WSL 源码树 HEAD `0bfcc8236`，分支 `y700-7.3.10`；46 个 ShioUmiusi patch +
+  14 个 Y700 patch（`0049`–`0062`），详见 [patches/README.md](patches/README.md)。
 - 当前发布 tag：`y700-7.3.10-r2`（clean rebuild，源码与 #44 相同，boot 仍为
   `artifacts/boot/boot-y700-7.3.10-va6.img`，SHA-256 `c7378ed0…34dd531`）。
+- **最终相机发布 tag：`y700-7.3.10-camera14-final`**（kernel #58 / camera14；回退
+  `va6` 与 camera13 镜像保留）。
 - 历史发布：`y700-7.3.10-r1`（build #39，tag `y700-7.3.10-r1`）保留作回退参考。
 - 运行环境：Ubuntu 26.04.1 ARM64，GNOME 50.1/Wayland + Vulkan Turnip，Chrome 159，
   IBus 中文输入；已关闭 GDM 自动登录，开机后手动登录。旧登录 keyring 已备份并重置，
@@ -33,7 +35,7 @@
   s2idle、电源键/息屏、中文输入、SLPI 传感器（重力/陀螺/光线/距离/罗盘）、
   Bluetooth A2DP、视频硬解（H.264/HEVC/VP9 8/10-bit）及 Chrome 经用户指定代理的
   YouTube 2160p60。
-- 相机（专项进行中，未发布）：前摄 S5K4H7 与后摄 OV13B10 已由
+- 相机（最终发布 camera14，kernel #58）：前摄 S5K4H7 与后摄 OV13B10 已由
   `CONFIG_VIDEO_Y700_CAMERA=y` 驱动 probe、实机采集 RAW10；新增
   `camss`/`camcc`/`cci0`/`cci1` 内建启用与 `&cci0_i2c1`/`&cci1_i2c1` 节点。
   “Y700 相机” GTK4 应用可切换前后摄、自动曝光/软件白平衡、对焦并保存 JPEG；
@@ -154,7 +156,7 @@
   `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1` 才启用 stock 写路径；
   **不要开 `set_float_voltage=1`**，不要写 9.2 A（需先移植泵）。
 - 补丁：`patches/0001`–`0048` 为 ShioUmiusi 原始 patch（0019/0027 未应用，理由见
-  patches/README）；`patches/0049`–`0061` 为 Y700 补丁；用户态补丁在
+  patches/README）；`patches/0049`–`0062` 为 Y700 补丁；用户态补丁在
   `patches/userspace/`；相机用户态源码在 `rootfs/camera/`。
 - 内核/用户态镜像、完整原厂镜像、dump、私钥不提交 Git。
 

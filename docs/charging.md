@@ -252,3 +252,24 @@ vendor `drivers/usb/pd/policy_engine.c` 只读这一条属性（没有运行时�
   应使用标准 5V USB-C 或支持 PD 的充电器；原厂 PD 充电器已验证 9V/3A。
 - 调试时曾 unbind 再 bind 充电驱动以尝试重跑 init；bind 因 wake IRQ 已存在返回
   -EEXIST，随后重启恢复。此操作未改善充电，不应作为常规手段。
+
+## 11. 2026-12-23 18:00：原厂充电器已插但不涨电（AICL 滞留，重启恢复）
+
+- 用户报告插原厂充电器但不显示充电（相机对焦最终修复后）。只读检查：
+  - `bq27z561-0`: `Discharging`, `current_now≈-2.1..-2.35 A`, `voltage≈3.71 V`,
+    `capacity 30%`；`pm8150b-charger`: `online=1`, `status=Charging`, `9.01 V`；
+    `tcpm-...`: PD 9 V/3 A (`CURRENT_MAX=3000000`)。
+  - PM8150B regmap (`0-02`, 基址0x1000) 关键值：`1006=03` FULLON_CHARGE、
+    `1042=01` 充电使能、`1310=10` USBIN_PLUGIN、`1340=00` 无 USBIN suspend、
+    `1360=02` 9V allow、`1365=b5` HC mode、`1370=3c` programmed ICL 3A、
+    `1106=3c` ICL_STATUS 3A；但 **`1108=0a` AICL_STATUS=500 mA**。
+    实际输入电流几乎为0，因此电池在放电。无充电错误级 dmesg。
+  - 这次没有改任何充电寄存器或 PDO，也没有 unbind 驱动；相机提交不包含充电/
+    PMIC 改动，不能据此判断硬件损坏。
+- **恢复**：`sync; reboot` 后 charger `status=Charging,current_max=3000000`；
+  battery `status=Charging, current_now≈+4.0..4.3 A, voltage 3.92..3.95 V,
+  capacity 28→32→38%`（约 7 分钟观察）。之后用最终 camera14 #58 镜像重刷重启，
+  仍保持 Charging，电量继续上升。说明该次是 AICL 状态滞留（之前在 12V 非 PD
+  充电器/长时间插拔下也出现过类似状态），重新初始化即可恢复；不是相机固件损坏。
+- 复发处置：先换原厂 PD 充电器+原厂线，若 charger online 且合约9V但 AICL 仍
+  500mA、battery current 为负，**重启恢复**；不要通过修改 FV/FCC/ICL 绕过。
