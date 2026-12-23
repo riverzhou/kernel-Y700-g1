@@ -89,6 +89,11 @@ class CameraWindow(Gtk.Window):
         self.fps_frames = 0
         self.fps_t0 = time.monotonic()
         self.fps_value = 0.0
+        self.recording = False
+        self.record_proc = None
+        self.record_log = None
+        self.record_path = None
+        self.record_frames = 0
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         root.set_hexpand(True)
@@ -127,6 +132,11 @@ class CameraWindow(Gtk.Window):
         self.refocus_button.add_css_class("camera-button")
         self.refocus_button.connect("clicked", self.on_refocus_clicked)
         bar.append(self.refocus_button)
+
+        self.record_button = Gtk.Button(label="开始录像")
+        self.record_button.add_css_class("camera-button")
+        self.record_button.connect("clicked", self.on_record_clicked)
+        bar.append(self.record_button)
 
         spacer = Gtk.Box()
         spacer.set_hexpand(True)
@@ -207,6 +217,15 @@ class CameraWindow(Gtk.Window):
                 with self.latest_lock:
                     self.latest_image = img
                 self._queue_ui_frame(img)
+                record_proc = self.record_proc
+                if record_proc is not None and self.recording:
+                    try:
+                        record_proc.stdin.write(
+                            f"P6\n{w} {h}\n255\n".encode("ascii") + raw
+                        )
+                        self.record_frames += 1
+                    except (BrokenPipeError, OSError, ValueError):
+                        self._finish_recording("录像编码器异常退出")
             try:
                 proc.terminate()
             except Exception:
@@ -220,6 +239,8 @@ class CameraWindow(Gtk.Window):
                     pass
             if self.proc is proc:
                 self.proc = None
+            if self.recording:
+                self._finish_recording("预览中断，录像已保存")
             if self.closing or self.run_id != run_id:
                 return
             if attempts >= 3:
@@ -288,19 +309,25 @@ class CameraWindow(Gtk.Window):
 
     # ---------- buttons ----------
     def on_switch_clicked(self, _button):
-        if self.capture_busy:
+        if self.capture_busy or self.recording:
+            if self.recording:
+                self._set_status("正在录像，请先停止录像")
             return
         self.camera = "rear" if self.camera == "front" else "front"
         self.start_preview()
 
     def on_rotate_clicked(self, _button):
-        if self.capture_busy:
+        if self.capture_busy or self.recording:
+            if self.recording:
+                self._set_status("正在录像，请先停止录像")
             return
         self.rotation_index = (self.rotation_index + 1) % len(ROTATIONS)
         self.start_preview()
 
     def on_refocus_clicked(self, _button):
-        if self.capture_busy:
+        if self.capture_busy or self.recording:
+            if self.recording:
+                self._set_status("正在录像，请先停止录像")
             return
         self.start_preview()
 
@@ -312,7 +339,9 @@ class CameraWindow(Gtk.Window):
 
     def on_shutter_clicked(self, _button):
         """Shutter always takes a native full-resolution still (AF on rear)."""
-        if self.capture_busy:
+        if self.capture_busy or self.recording:
+            if self.recording:
+                self._set_status("正在录像，请先停止录像")
             return
         self.capture_busy = True
         camera = self.camera
@@ -356,8 +385,87 @@ class CameraWindow(Gtk.Window):
         self._set_status(message)
         return False
 
+    # ---------- video recording (hardware H.264) ----------
+    def on_record_clicked(self, _button):
+        if self.capture_busy:
+            return
+        if self.recording:
+            self._finish_recording()
+            return
+        if self.latest_image is None:
+            self._set_status("还没有收到画面，请稍等")
+            return
+        out_dir = self._picture_out_dir()
+        path = os.path.join(out_dir, datetime.now().strftime("VID_%Y%m%d_%H%M%S.mp4"))
+        log_path = "/tmp/y700-camera-ffmpeg.log"
+        try:
+            logf = open(log_path, "wb")
+            cmd = [
+                "ffmpeg", "-hide_banner", "-loglevel", "error",
+                "-f", "image2pipe", "-vcodec", "ppm", "-framerate", "30",
+                "-i", "-", "-an",
+                # The iris encoder needs a 128-pixel aligned width; pad not crop.
+                "-vf", "pad=ceil(iw/128)*128:ceil(ih/128)*128:0:0:black",
+                "-pix_fmt", "nv12", "-c:v", "h264_v4l2m2m", "-b:v", "6M",
+                "-y", path,
+            ]
+            proc = subprocess.Popen(
+                cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                stderr=logf, bufsize=0,
+            )
+        except OSError as ex:
+            self._set_status(f"无法启动录像：{ex}")
+            return
+        self.recording = True
+        self.record_proc = proc
+        self.record_log = logf
+        self.record_path = path
+        self.record_frames = 0
+        self.record_button.set_label("停止录像")
+        self._set_status("正在录像（硬件 H.264，无音频）…")
+
+    def _finish_recording(self, message=None):
+        """Close the ffmpeg pipe; safe to call from the preview thread."""
+        proc, self.record_proc = self.record_proc, None
+        if proc is None:
+            return
+        self.recording = False
+        try:
+            proc.stdin.close()
+        except Exception:
+            pass
+        try:
+            rc = proc.wait(timeout=10)
+        except Exception:
+            proc.kill()
+            try:
+                rc = proc.wait(timeout=2)
+            except Exception:
+                rc = -1
+        logf, self.record_log = self.record_log, None
+        if logf is not None:
+            try:
+                logf.close()
+            except Exception:
+                pass
+        path = self.record_path
+        frames = self.record_frames
+        if message is None:
+            if rc == 0 and path and os.path.exists(path) and os.path.getsize(path) > 0:
+                message = f"录像已保存（{frames} 帧，硬件 H.264）：{path}"
+            else:
+                message = f"录像保存失败（ffmpeg rc={rc}）：{path or ''}"
+        GLib.idle_add(self._recording_done, message)
+
+    def _recording_done(self, message):
+        self.record_button.set_label("开始录像")
+        self._set_status(message)
+        return False
+
     def on_close(self, _window):
         self.closing = True
+        if self.recording:
+            self._finish_recording("正在保存录像…")
         self._stop_preview()
         self.main_loop.quit()
         return False

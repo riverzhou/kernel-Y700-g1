@@ -1523,3 +1523,16 @@
 - Xvfb 实际点击：前摄成片 3264×2448（2,042,950 B），后摄 4208×3120
   （7,033,539 B）；两次之后预览进程都恢复；底部按钮为“切换前后摄像头 / 旋转画面 /
   重新对焦 / 拍照”。Xvfb/openbox/xdotool 测试包随后已卸载，屏幕守护仍 active。
+
+### 2026-12-23 15:22–15:28 硬件 H.264 录像
+
+- 发现 `/dev/video15` = qcom-iris-encoder（H264/HEVC M2M，NV12 输入），ffmpeg
+  `h264_v4l2m2m` 实测可用。testsrc 在 816×612/832×640 花屏，pad 到 128 倍数后
+  camera 流正常；确定宽度 128 对齐（高度待细查）。
+- 应用加“开始录像/停止录像”：预览 PPM→ffmpeg stdin→IRIS 编码→MP4 到
+  `~/Pictures/Y700 Camera/VID_*.mp4`；录像中禁止切换/旋转/对焦/拍照，停止后恢复预览。
+  视频无音频（-an）。
+- Xvfb 实测：前摄 5.7s/172 帧，H264 896×640 30fps 23.2MB；后摄 5.53s/167 帧，
+  H264 1152×896 30fps；解码帧内容正确，右/下有 pad 黑边；ffmpeg 解码开头一次
+  SPS 小包警告，完整解码返回 0。
+- 测试 Xvfb/openbox/xdotool 已卸载，y700-screen-toggle active；无内核/硬件参数改动。

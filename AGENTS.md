@@ -40,7 +40,8 @@
   GT9768 VCM 在 7-bit 0x0c，经同 CCI 总线写入（VAF=PM8150A L7 3.008V）并做
   粗/细 DAC 扫描的梯度自动对焦；应用“拍照”用全分辨率双线性去马赛克（前
   3264×2448、后 4208×3120），预览默认 raw→4×4 binning（约 30/30 fps，Xvfb 实测）
-  的软件 ISP；
+  的软件 ISP；录像用 IRIS 编码器 `/dev/video15`（h264_v4l2m2m，视频无音频，
+  ffmpeg pad 到宽度 128 对齐）；
   libcamera 0.7 已能枚举两摄并以 30 fps 采全分辨率软件 ISP 流，但因缺 sensor helper
   输出偏暗（实验性），尚未打通 PipeWire；不得写成“发布完成”。上电参数均已回到本机 DTBO/vendor module 证据，
   后续仍须遵守最高原则，详见 [docs/camera-bringup.md](docs/camera-bringup.md)。
