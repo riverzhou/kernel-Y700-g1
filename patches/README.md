@@ -24,11 +24,11 @@ HEAD 为 `0934a0ed2`（增加 0055/0056），build **#44**，当前 boot_a 为
   - `0003-iio-sensor-proxy-broadcast-presence.patch`：iio-sensor-proxy 3.9 向所有客户端
     广播初始/热插拔 `Has*` 属性，修复 Mutter 的 claim 死锁；构建必须
     `-Dssc-support=enabled`。
-  - `0004-iio-sensor-proxy-proper-90deg-matrix.patch`：把 Shio 0002 的 180° fallback 矩阵
-    改为纯 90° 旋转 `0,1,0;-1,0,0;0,0,1`（det=+1）；早期反射矩阵会导致竖屏上下颠倒。
+  - 旧的 `0004-iio-sensor-proxy-proper-90deg-matrix.patch` 已删除：90° 矩阵只在旧 helper
+    直接设置 DisplayConfig transform 时有效，与 Mutter 原生 panel orientation 叠加会差 90°。
+    最终原生方案保留 Shio 0002 的 180° fallback 矩阵和 DTS `rotation = <90>`。
   - `0005-iio-sensor-proxy-broadcast-orientation.patch`：把 orientation/tilt 属性变化也
-    广播给未 claim 的客户端，试图保持 Mutter 在 orientation-lock 期间的属性缓存新鲜；
-    实测解锁时仍有约 0.1–0.3s 的旧 transform，helper 50ms 轮询用于尽快纠正。
+    广播给未 claim 的客户端；最终原生方案与 Shio 180° 矩阵 + DTS rotation=90 一起使用。
 
 ## 我们的 patch（0049–0056）
 

@@ -1313,3 +1313,22 @@
   因此只靠校准不能一次性解决这些 Mutter/GDM 行为；若坚持移除 helper，需要继续改
   Mutter/输入模式（例如可用的虚拟 tablet-mode switch）或接受鼠标连接时无法自动旋转。
   helper 同时作为 GDM 初始 transform 与解锁缓存的兜底，目前保留。
+
+### 2026-12-23 11:05 更新：helper 彻底删除，纯原生旋转最终通过
+
+- 已彻底删除 helper：设备上的 `/usr/local/bin/y700-autorotate.py`、系统级和用户级
+  `y700-autorotate.service` 及仓库文件全部移除；`/etc/systemd/user/graphical-session.target.wants`
+  软链也已删除。无 helper 进程。
+- 试验 `DTS rotation=0`（va4，SHA `a22ae653…`）：原生面板只剩 1600x2560 模式，方向仍错；
+  已回退。最终保留 `rotation = <90>`（va5 与 va3 字节相同，SHA
+  `b0331e4c…a22e5`）并恢复 Shio 0002 的 180° 矩阵
+  `parse_mount_matrix("-1,0,0;0,-1,0;0,0,1", &fixed)`；`patches/userspace/0004`
+  （90° 矩阵）删除。iio 只保留 0003/0005 广播补丁。
+- 最终原生验证：`orientation-lock` 之前为 true 导致屏幕被锁在竖屏；解锁后
+  `AccelerometerOrientation=right-up`，用户会话 DSI 2560x1600、逻辑 transform=0，
+  CRTC 1280x800、transform=3，屏幕横屏。用户实测：旋转到竖屏/转回均正确跟随；
+  锁定→解锁不再闪竖屏；连接鼠标时自动旋转停止（接受）。
+- GDM greeter 使用原生 `rootfs/gdm/monitors.xml`（DSI-1 2560x1600，不含外部显示器
+  序列号）；GDM greeter `ambient-enabled=false`。当前 `boot_a` 为 va5（与 va3 同字节）。
+- 文档：README、AGENTS、rootfs/sensors/README、patches/README 已改为纯原生方案；
+  不再有 helper 安装/启用说明。

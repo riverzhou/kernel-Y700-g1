@@ -117,42 +117,25 @@ Shio 的补丁先用了 180° 矩阵，但在本机**横放在手机支架**时 
 0,0,1
 ```
 
-重建并重启 iio-sensor-proxy 后，同一姿态 D-Bus 报：
+**最终方案（2026-12-23 11:xx，纯原生，helper 已彻底删除）**：
 
-```
-AccelerometerOrientation = 'normal'
-AccelerometerTilt        = 'tilted-up'
-```
+- 保留 Shio 0002 的 **180° 矩阵**
+  `parse_mount_matrix("-1,0,0;0,-1,0;0,0,1", &fixed)`，DTS 面板保持
+  `rotation = <90>;`。
+- iio-sensor-proxy 只应用 `0003`（初始/热插拔 `Has*` 广播）和 `0005`（orientation/tilt
+  广播）；**旧的 `0004` 90° 矩阵补丁已删除**。90° 矩阵只在旧 helper 直接设置
+  DisplayConfig transform 时有效；它与 Mutter 原生 panel orientation 叠加会差 90°。
+- `y700-autorotate.py` / `y700-autorotate.service` 已从设备和仓库彻底删除，不再有用户级
+  或 gdm-greeter 级轮询/校正服务。
+- GDM 使用原生 `rootfs/gdm/monitors.xml`（DSI-1 2560x1600，scale 2）；GDM 与用户会话的
+  `ambient-enabled` 都设为 false，避免与 `tb9707f-als` 抢背光。
+- 用户实测：**横屏/竖屏方向正确，旋转跟随正常；锁定→解锁不再闪竖屏。** 连接鼠标时
+  Mutter 的 `touch-mode=false`，自动旋转停止（用户已接受）。
+- 调试过程中的失败组合（不要再使用）：DTS `rotation=0` 时面板只剩 1600x2560 模式，
+  GDM/用户会话变成竖屏；`rotation=90` + 90° 矩阵时原生 Mutter 多转 90°；早期 helper
+  直接 ApplyMonitorsConfig 掩盖了 panel orientation 的叠加关系。
 
-用户目视确认：**横屏恢复、方向正确**。最初改成
-`parse_mount_matrix("0,-1,0;-1,0,0;0,0,1", &fixed)`，但这是反射矩阵（det=-1）：横屏正常，
-转 90° 成竖屏后上下颠倒。最终改为纯 90° 旋转矩阵
-`parse_mount_matrix("0,1,0;-1,0,0;0,0,1", &fixed)`（det=+1），见
-`patches/userspace/0004-iio-sensor-proxy-proper-90deg-matrix.patch`；参考 patch 0002 原文是
-180° 矩阵。用户实测：**横屏/竖屏方向均正确，旋转跟随正常**。
-
-注意 GNOME 的 `MetaOrientationManager` 还有一个 `orientation-lock` GSettings 键
-（schema `org.gnome.settings-daemon.peripherals.touchscreen`，本机为 `false`）。
-2026-12-23 重启后发现一次 D-Bus 已是 `normal` 但 Mutter `DisplayConfig` 的 DSI-1 逻辑显示器
-仍为 `transform=1`（90°）的情况；临时用 `ApplyMonitorsConfig` 设 transform=0 后方向恢复，
-再次重启时日志显示 Mutter 的 `ClaimAccelerometer` 正常触发、orientation 从 undefined 变为
-`normal`，DisplayConfig 保持 DSI 2560x1600@120 + transform 0。若以后再次出现“传感器方向
-正常但屏幕转 90°”，先查这个 transform 和 `orientation-lock`，不要误改传感器矩阵。
-
-**最终根因（2026-12-23 09:30）**：Mutter 的 `PanelOrientationManaged` 一直为 false，
-所以它没有 claim 加速度计。iio-sensor-proxy 3.9 只把 `PropertiesChanged` 发给已 claim 的
-客户端，而 Mutter 需要先看到 `HasAccelerometer=true` 才 claim；iio 初始的
-`send_dbus_event(PROP_ALL)` 没有广播，形成死锁。应用
-`patches/userspace/0003-iio-sensor-proxy-broadcast-presence.patch` 并启用
-`-Dssc-support=enabled` 重新构建后，iio 在初始与驱动变化时广播 `Has*` 属性，Mutter 的
-`PanelOrientationManaged` 变为 true，Mutter 自己 claim 并管理方向，GNOME 快速设置中的
-“自动旋转”开关恢复可见。另有 `y700-autorotate.service`：每 50ms 轮询并在启动/朝向
-变化/解锁时通过 Mutter `DisplayConfig` 应用 DSI-1 transform（即使 Mutter 也管理方向），
-同时尊重 `orientation-lock`；它通过 `/etc/systemd/user` + `graphical-session.target.wants`
-也在 GDM greeter 中运行（gdm-greeter 的 claim 被拒时只读 orientation）。这修复了
-GDM 登录屏多转 90°、初次登录短暂竖屏、以及从锁定切到旋转先转竖屏的问题；验证过
-GDM greeter 中 helper active 且 DSI-1 transform=0，模拟 `transform=1` 后重启 helper
-会纠正到 0。`iio-sensor-proxy.service` 已移除 8 秒 ExecStartPre sleep，改用
+`iio-sensor-proxy.service` 已移除 8 秒 ExecStartPre sleep，改用
 `Restart=always`/`RestartSec=1`，开机 userspace 从约 10.2s 降到约 4.2s。
 自动亮度新增
 GNOME 应用列表的“Y700 自动亮度”切换器（控制 `tb9707f-als.service`）；原生

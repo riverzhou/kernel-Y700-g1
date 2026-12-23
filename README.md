@@ -35,7 +35,7 @@ permission declarations), so it cannot be fixed by a driver.
 
 | 项目 | 状态 |
 |---|---|
-| 内核 / 启动 | ✅ Linux **7.3.10-y700** build **#44**；ABL-DTB 启动，极简静态 initramfs；当前 boot_a 为 `artifacts/boot/boot-y700-7.3.10-va3.img`；WSL 内核树 HEAD `0934a0ed2`，46 个 Shio patch + 8 个 Y700 patch（`0049`–`0056`）。已移除 iio 的 8 秒启动延迟，最近测得 kernel 1.656s + userspace 4.239s = 5.896s，graphical.target 4.201s |
+| 内核 / 启动 | ✅ Linux **7.3.10-y700** build **#44**；ABL-DTB 启动，极简静态 initramfs；当前 boot_a 为 `artifacts/boot/boot-y700-7.3.10-va5.img`（与 va3 字节相同，SHA-256 `b0331e4c…a22e5`）；WSL 内核树 HEAD `0934a0ed2`，46 个 Shio patch + 8 个 Y700 patch（`0049`–`0056`）。已移除 iio 的 8 秒启动延迟，最近测得 kernel 1.656s + userspace 4.239s = 5.896s，graphical.target 4.201s |
 | 显示 / 触控 | ✅ 8.8" 1600×2560 120 Hz IPS、NT36523；GNOME Wayland；外接 DP 4K60（4-lane HBR2）已实机确认 |
 | 音频 | ✅ QDSP6 ADSP、WCD9385 SoundWire、2× CS35L45；扬声器/麦克风/耳机；PipeWire 播放/采集正常 |
 | 网络 / 蓝牙 | ✅ QCA6390 WiFi + BT；已配对蓝牙键盘和蓝牙鼠标；A2DP 用蓝牙耳机验证（SBC，双耳测试音） |
@@ -43,7 +43,7 @@ permission declarations), so it cannot be fixed by a driver.
 | 桌面 | ✅ Ubuntu 26.04.1 + GNOME 50.1/Wayland + Vulkan Turnip；Chrome 159；IBus 中文输入；息屏/挂起/电源键可用 |
 | 登录 | ✅ 已关闭 GDM 自动登录，开机后手动登录；旧登录 keyring 已备份并重置，使新的登录 keyring 能与新登录密码配套；Chrome 可能需要重新登录一次。文档不记录用户名/密码 |
 | 传感器（#44） | ✅ SLPI Sensor Core：重力、陀螺仪、光线、距离、罗盘均读到数据；`iio-sensor-proxy` 正常；光线用平滑的 `tb9707f-als`；详见 [docs/sensors-video.md](docs/sensors-video.md) |
-| 方向 / 自动旋转 | ✅ iio-sensor-proxy 属性广播 + 纯 90° 旋转矩阵 `0,1,0;-1,0,0;0,0,1`；用户实测横屏/竖屏方向正确、跟随正常。`y700-autorotate` 现在每 50ms 轮询并主动应用当前朝向 transform，且同时以系统级用户单元在 GDM greeter 中运行，修复了 GDM 登录屏多转 90°、初次登录竖屏及从锁定切到旋转先转竖屏的问题；最近一次启动后 GDM DisplayConfig 为 transform=0、helper active。连接蓝牙鼠标时 GNOME 隐藏快速设置开关，应用列表“Y700 屏幕旋转”打开带当前状态开关的 GTK 窗口 |
+| 方向 / 自动旋转 | ✅ **纯原生方案，helper 已彻底删除**：DTS 面板 `rotation = <90>` + iio-sensor-proxy 使用 Shio 180° 矩阵 + 属性广播补丁 0003/0005；GDM 使用原生 monitors.xml（DSI-1 2560x1600）。用户实测：横屏/竖屏方向正确、旋转跟随正常，锁定→解锁不再闪竖屏。连接鼠标时 Mutter 停止自动旋转（接受的行为）。应用列表“Y700 屏幕旋转”打开带当前状态开关的 GTK 窗口 |
 | 自动亮度 | ✅ GNOME 原生 `ambient-enabled=false`（原生线性曲线会忽明忽暗）；当前由平滑 ALS 服务控制。GNOME 应用列表中有“Y700 自动亮度”切换器；它才是当前平滑 ALS 的开关。原生 Settings→Power 的 Automatic Screen Brightness 不控制该服务 |
 | 视频硬解（#44） | ✅ H.264 / HEVC / VP9 720p/1080p/4K 8-bit 及 HEVC Main10、VP9 Profile 2 10-bit 通过 FFmpeg VA-API；直接 V4L2 无 IRIS 错误；Chrome 本地 4K/10-bit 通过；登录后经用户指定代理播放 YouTube 2160p60，GPU 进程占用 `/dev/video0`。详见 [docs/sensors-video.md](docs/sensors-video.md) |
 | 相机 | ⏸ **暂缓（专项处理）**：后摄 OV13B10 + GT9768、前摄 S5K4H7；主线缺 S5K4H7 驱动，OV13B10 驱动只有 ACPI 匹配且要求 19.2 MHz（本机 DTBO 为 24 MHz）；camss/camcc/cci 仍 disabled，未上电。见 [docs/camera-bringup.md](docs/camera-bringup.md) |
@@ -57,9 +57,10 @@ permission declarations), so it cannot be fixed by a driver.
 - `kernel/`：Y700 DTS、精简内核配置、initramfs 源码。
 - `patches/`：46 个 ShioUmiusi 补丁 + 8 个 Y700 补丁（`0049`–`0056`）；逐项审计见
   [patches/README.md](patches/README.md)。用户态 iio-sensor-proxy 补丁在
-  `patches/userspace/`（0003 属性广播、0004 纯 90° 矩阵）。
-- `rootfs/sensors/`：最终实机使用的 systemd 服务、udev/D-Bus/polkit 配置、自动旋转辅助脚本
-  以及两个 GNOME 应用（“Y700 自动亮度”切换器、“Y700 屏幕旋转”状态窗口）；安装与构建说明见
+  `patches/userspace/`（0003/0005 属性广播；无矩阵补丁）。
+- `rootfs/sensors/`：最终实机使用的 systemd 服务、udev/D-Bus/polkit 配置以及两个 GNOME 应用
+  （“Y700 自动亮度”切换器、“Y700 屏幕旋转”状态窗口）；`rootfs/gdm/monitors.xml` 为 GDM
+  原生方向配置。安装与构建说明见
   [rootfs/sensors/README.md](rootfs/sensors/README.md)。
 - `scripts/`：initramfs、boot image、打包与辅助脚本。
 - `docs/`：安全红线、状态、充电、显示、传感器/视频、相机调研、经验记录等。
