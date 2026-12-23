@@ -1501,3 +1501,17 @@
   1560×2104。测试用 Xvfb/openbox/xdotool 已卸载，`systemctl --failed` 空，
   y700-screen-toggle active。目标继续 active；下一项：原厂 tuning 颜色分析/CCM、
   raw→bin 融合、GPU、录像。
+
+### 2026-12-23 15:14–15:17 预览第二轮：RAW10 直读 4×4 融合
+
+- 重构 `demosaic_finish`，新增 `demosaic_raw_bin4`：直接从 MIPI RAW10 5-byte
+  group 解出 4 行并累加 4×4 块，省掉 13M 像素 uint16 展开中间数组和单独 get_stats；
+  snapshot 半幅/全幅路径不变。
+- 首次编译后预览全黑：融合路径绕过了旧 builder 里的 `init_gamma_lut()`；在
+  `demosaic_finish` 里初始化后恢复（PPM 均值前 124 / 后 125–129）。
+- Xvfb 状态栏实测：前 **30.0 fps**、后 **29.8 fps**（上一轮 28.2/18.5）；
+  helper→/dev/null 前 16 帧 966 ms、后 12 帧 920 ms（上一轮 1191/1156 ms）；
+  `--focus 512 --iters 1` 仍输出 1560×2104，`--full` 仍输出全幅。
+- 测试用 Xvfb/openbox/xdotool 已卸载；`y700-screen-toggle` active，bl_power=0。
+- 下一步：把 `docs/camera-bringup.md` 的原厂 CCM 表与我们的 Bayer 管线对齐，做
+  颜色/白平衡实验；评估录像编码（先查 IRIS 是否支持编码、MJPEG 软件路径）。
