@@ -1746,10 +1746,15 @@
   fault；`/sys/power/suspend_stats/fail=0`；系统 SSH/背光/input 设备都在。
   **RTC auto-wake 已验证；GNOME 内手点挂起 + 物理电源键唤醒仍需用户手测确认**
   （先前失败 boot 已证明 power key 会产生 resume，只是 panel prepare 当时失败）。
-  `dmesg` 在恢复后有既有残留：`PDM: sensor_process crash ...` → SLPI remoteproc
-  自动恢复，以及 `geni_i2c 884000.i2c: error turning SE resources:-13` /
-  bq27xxx 温度读错；它们不阻止显示屏/触摸恢复，本轮未修（不要声称恢复后
-  dmesg 完全干净）。s2idle 不是 S4；无 swap hibernate。
+  - 补测 logind/GNOME session 路径（用户已登录，gnome-shell PID 3918）：
+    `rtcwake -m no -s 15` 预置闹钟后执行 `systemctl suspend`；RTC 定时唤醒后
+    `suspend_stats success=2 fail=0`，GNOME Shell PID 3918 和 seat0 用户会话存活，
+    无 panel/IBB/NVT 错误。三条自动唤醒总账：suspend1 一次 + r4 两次。仍未做
+    物理电源键实测（等待用户点击确认）。
+  - `dmesg` 在恢复后有既有残留：`PDM: sensor_process crash ...` → SLPI remoteproc
+    自动恢复，以及 `geni_i2c 884000.i2c: error turning SE resources:-13` /
+    bq27xxx 温度读错；它们不阻止显示屏/触摸恢复，本轮未修（不要声称恢复后
+    dmesg 完全干净）。s2idle 不是 S4；无 swap hibernate。
 - **Vulkan 结论（不夸大）**：GNOME Shell/Mutter 50.1 **没有 Vulkan compositor**
   （`libmutter-18.so.0`/mutter-cogl 的 strings 无 Vulkan，gnome-shell 只链接
   libmutter-cogl/clutter/EGL，无 libgtk4）。`MUTTER_DEBUG` 也没有 Vulkan 选项。

@@ -213,9 +213,11 @@ ibus-gtk4
   `&pm8150l { labibb { status = "disabled"; }; };`；保留 bootloader 已配置的
   LAB/IBB，不让 unprepare 关闭后再 re-enable。无电压/时序/寄存器值改动。
   这与 0049 之前 (#14) 挂起/唤醒及触摸正常的验证一致。
-- **验证**：`rtcwake -m mem -s 12` 自动唤醒，`suspend_stats success=1 fail=0`、
-  `PM: suspend exit`；恢复后无 IBB/panel/NVT 错误；taint=0。RTC 唤醒已自动
-  验证，GNOME 内“挂起 + 物理电源键”仍需用户手测确认（同一 resume 路径）。
+- **验证**：`rtcwake -m mem -s 12` 自动唤醒（suspend1 一次、r4 一次），
+  `suspend_stats` fail=0、`PM: suspend exit`；另 r4 上预置 `rtcwake -m no -s 15`
+  后执行 `systemctl suspend`（logind/GNOME session 路径），RTC 唤醒后 success=2、
+  fail=0，gnome-shell PID 3918 与 seat0 用户会话存活；恢复后无 IBB/panel/NVT
+  错误；taint=0。**物理电源键唤醒仍需用户手测确认**（同一 resume 路径）。
 - 恢复后仍有既有 SLPI `sensor_process` crash→remoteproc 自动恢复、
   `geni_i2c 884000`/bq27xxx 温度瞬时读错；不影响屏/触摸恢复，本轮未修。
 - r4 使用 kernel **#59**，镜像 `artifacts/boot/boot-y700-7.3.10-r4.img`

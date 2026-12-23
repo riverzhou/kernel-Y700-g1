@@ -115,12 +115,15 @@ declarations), so it cannot be fixed by a driver.
 - 发布 tag：`y700-7.3.10-r4`（当前最终正式版）；上一版 `y700-7.3.10-r3` /
   `camera14`（#58）及 `va6`、camera13 回退镜像保留。
 - 安装后验证：仅刷 `boot_a` 并回读 SHA；重启进入 #59。
-- **挂起/唤醒回归**：s2idle 经 `/sys/class/rtc/rtc0/wakealarm`（`rtcwake -m mem -s 12`）
-  自动唤醒两次（suspend1、r4）：`suspend_stats success=1 fail=0`、`PM: suspend exit`；
-  恢复后无 `ibb: Enabled check timed out`、`panel-novatek ... failed to enable ibb
-  regulator`、`NVT-ts-spi ... download firmware failed`，taint=0。根因及 0063 DTS
-  修复见 [docs/status.md](docs/status.md) 与 [docs/power-suspend-chinese.md](docs/power-suspend-chinese.md)。
-  **RTC 唤醒已验证；GNOME 内手点挂起 + 物理电源键唤醒待用户手测确认。**
+- **挂起/唤醒回归**：s2idle 共三次自动唤醒验证：suspend1 一次、r4 两次（直接
+  `rtcwake -m mem -s 12`，以及 `rtcwake -m no -s 15` 后 `systemctl suspend` 的
+  logind/GNOME session 路径）。恢复后 r4 `suspend_stats success=2 fail=0`、`PM:
+  suspend exit`；GNOME Shell PID 3918 与会话存活，恢复后无 `ibb: Enabled check
+  timed out`、`panel-novatek ... failed to enable ibb regulator`、`NVT-ts-spi ...
+  download firmware failed`，taint=0。根因及 0063 DTS 修复见
+  [docs/status.md](docs/status.md) 与 [docs/power-suspend-chinese.md](docs/power-suspend-chinese.md)。
+  **RTC 与 logind 挂起恢复已验证；物理电源键唤醒需用户最终手测（先前失败 boot
+  已证明 power key 会产生 resume，只是当时 panel prepare 失败）。**
 - 恢复后仍可见既有 SLPI `sensor_process` crash（remoteproc 自动恢复）与
   `geni_i2c 884000`/bq27xxx 温度瞬时读错，未在本轮修复；它们不影响显示/触摸恢复。
 - **Vulkan 边界**：GTK4 apps 的环境已设 `GSK_RENDERER=vulkan` +
