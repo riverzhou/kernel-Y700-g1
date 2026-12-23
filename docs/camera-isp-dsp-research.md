@@ -85,7 +85,7 @@
 ### 2.2 libcamera simple pipeline / software ISP / GPU
 
 - libcamera 的 `simple` pipeline 适配无完整硬件 ISP 的 sensor：exposure/gain/focus 控制走 V4L2，去马赛克/AGC/AWB 等由软件 ISP 完成；有 [软件 ISP 与 raw stream 的系列](https://patchwork.libcamera.org/cover/24710/)，2025–2026 的 patch 系列出现 [`debayer_egl`](https://lists.libcamera.org/pipermail/libcamera-devel/2025-October/053810.html#1) 让 GPU（EGL）承担去马赛克。
-- 本机实际运行 libcamera 0.7（previous 条目的 `cam`/SimplePipeline）时，日志显示 `Debayer debayer_egl.cpp` 被加载并走 EGL/GPU 路径；前摄可用 30fps 出流；后摄因缺 `CameraSensorHelper`/tuning 而偏暗。**这是一条可用的 GPU 加速路径，但它仍然是 software ISP，不是 Spectra IPE。**
+- 本机实际运行 libcamera 0.7（previous 条目的 `cam`/SimplePipeline）时，日志显示 `Debayer debayer_egl.cpp` 被加载并走 EGL/GPU 路径（2026-12-23 16:18 复测 `cam -c2 -C4`：`DEBUG Debayer debayer_egl.cpp:589 Available fragment shader texture units 16`，且逐帧出现 CCM/black-level/gamma/contrast shader uniform）；前摄可用 30fps 出流；后摄因缺 `CameraSensorHelper`/tuning 而偏暗。**这是一条可用的 GPU 加速路径，但它仍然是 software ISP，不是 Spectra IPE。**
 - 参考：[libcamera v11 GPUISP default 讨论](https://lists.libcamera.org/pipermail/libcamera-devel/2026-January/056148.html#1), [libcamera DebayerEGL 源码页](https://git.gitlab.arm.com/media/isp/libcamera/-/blob/a75d59f196dbb2cf1ba59eb260e54ce93a58e44b/src/libcamera/software_isp/debayer_egl.h#1)
 
 ### 2.3 Raspberry Pi PiSP（硬件 ISP 的“主线正确姿势”）
@@ -126,6 +126,7 @@
 
 ### 路线 C（大工程）：移植 downstream camera ICP/IPE/BPS
 - 从 `techpack/camera/drivers/cam_icp` 等移植大量下游代码，补 DTS（a5/ipe0/bps、GDSC、clock、interconnect、SMMU、CPAS）；需要 HFI、firmware load、共享内存、I/OMMU、以及匹配 HAB/固件的安全加载。
+- 规模证据：reference 树的 `techpack/camera/drivers/cam_icp` 有 13 个 `.c` + headers，合计约 13,065 行；整个 `techpack/camera` 的 C/H 约 159,641 行。当前主线树 `/home/river/y700/linux/techpack` 不存在，`drivers/staging/android` 也不存在；cam_icp 还依赖 cam_cpas/cam_smmu/cam_req_mgr/cam_mem_mgr 等一大批下游基础设施。
 - 这不是单纯的“打开硬件”；必须核对 stock DTS 的时钟/电源/权限，逐步 bring-up，任何未验证值都不能写。工作量和失败风险都高。
 - 建议先做静态可行性 spike：试图在 off-tree 编译 `cam_icp` 看缺少哪些上游 API/依赖，不加载到设备；确认后再谈小范围硬件 enable。
 
@@ -150,4 +151,3 @@
 2. 并行调研 **路线 C 的可行性**：读通 techpack `cam_icp` 的 firmware load/HFI 初始化/时钟电源；用 off-tree 编译探明缺口，再评估是否值得做一个独立测试内核实验；没有充分证据前不往当前设备写寄存器或启用新电源。
 3. 颜色继续走“粗略可用”即可，不再追求精调：当前 gray-world+低光去饱和是稳定默认；原厂 CCM 表已提取但不能直接套用，记录为后续可选研究。
 4. 录像已有硬件 H264+AAC；若要做 GPU 加速的 YUV/scale/降噪，可在路线 A 里一并评估。
-
