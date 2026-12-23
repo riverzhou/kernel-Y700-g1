@@ -12,6 +12,8 @@ libcamera 0.7 已可枚举/出流，但缺 sensor helper 和调优文件，后�
   静态拍照用全分辨率双线性去马赛克、gamma/色调、GT9768 自动对焦（粗/细 DAC +
   块梯度）和 PPM 输出。默认静态编译无额外依赖；`--gpu` 走 `y700-cam-gpu.inc`
   的 EGL/GLES shader，动态二进制用 dlopen 按需加载 libEGL/libGLESv2。
+  `--gpu` 也实现了 4×4 预览的 GPU 版本（`y700-cam-gpu-bin4.inc`），但实测 helper
+  CPU 占用反而略高（front 123 vs 106 ticks/2s），所以应用预览仍用 CPU 路径。
   当前设备上的 `/usr/local/bin/y700-cam` 是带 GPU 支持的动态构建。
 - `y700_camera.py`：GTK4 应用，支持前后摄切换、预览、旋转和“拍照”。
   “拍照”始终暂停预览 → 原生分辨率全幅拍照（前 3264×2448、后 4208×3120，

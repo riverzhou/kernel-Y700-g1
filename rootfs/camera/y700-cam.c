@@ -748,6 +748,7 @@ static inline unsigned int pix_clamp(int v, unsigned int n)
 }
 
 #include "y700-cam-gpu.inc"
+#include "y700-cam-gpu-bin4.inc"
 
 /*
  * Full-resolution bilinear Bayer demosaic for still photos.  Preview keeps
@@ -1162,6 +1163,7 @@ static int preview_frames(struct capture_options *opt)
 	int exp = opt->forced_exposure > 0 ? opt->forced_exposure : cam->exposure_start;
 	int gain = opt->forced_gain >= 0 ? opt->forced_gain : cam->gain_start;
 	unsigned long frame_no = 0;
+	int gpu_preview = opt->gpu && opt->preview_bin == 4;
 
 	if (setup_pipeline(cam, sensor_name, sizeof(sensor_name), video_node,
 			   sizeof(video_node), sensor_node, sizeof(sensor_node)))
@@ -1203,8 +1205,15 @@ static int preview_frames(struct capture_options *opt)
 		unsigned int out_rot = opt->rotation >= 0 ?
 			(unsigned int)opt->rotation : cam->rotation;
 		if (opt->preview_bin == 4) {
-			demosaic_raw_bin4(frame, cam->width, cam->height,
-					  ctx.stride, out_rot, &rgb, &st);
+			if (gpu_preview &&
+			    demosaic_raw_bin4_gpu(frame, cam->width, cam->height,
+						  ctx.stride, out_rot, &rgb, &st) != 0) {
+				fprintf(stderr, "gpu preview failed; using CPU fallback\n");
+				gpu_preview = 0;
+			}
+			if (!gpu_preview)
+				demosaic_raw_bin4(frame, cam->width, cam->height,
+						  ctx.stride, out_rot, &rgb, &st);
 		} else {
 			unpack_raw10(frame, cam->width, cam->height, ctx.stride, px);
 			get_stats(px, cam->width, cam->height, &st);
@@ -1249,8 +1258,8 @@ static void usage(const char *p)
 		"       %s [--exposure N] [--gain N] [--no-ae] [--iters N]\n"
 		"       [--focus N|--autofocus] [--full] [--rotation 0|90|180|270]\n"
 		"       [--preview-bin 2|4] [--gpu]\n"
-		"       preview default 4 = fast quarter size; --gpu selects the\n"
-		"       EGL/GLES full-resolution demosaic when available\n",
+		"       preview default 4 = fast quarter size; --gpu selects EGL/GLES\n"
+		"       demosaic for full stills and the 4x4 preview when available\n",
 		p, p);
 }
 
