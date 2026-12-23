@@ -4,7 +4,7 @@
  */
 struct y700_gpu_bin4 {
 	GLuint program;
-	GLint raw, stride, bw, bh, rot, raw_h;
+	GLint raw, stride, bw, bh, rot, raw_h, bggr;
 	GLint gain_r, gain_b, low, high, sat;
 };
 
@@ -17,7 +17,7 @@ static const char *y700_gpu_bin4_fs =
 	"precision highp int;\n"
 	"precision highp usampler2D;\n"
 	"uniform usampler2D u_raw;\n"
-	"uniform int u_stride, u_bw, u_bh, u_rot, u_raw_h;\n"
+	"uniform int u_stride, u_bw, u_bh, u_rot, u_raw_h, u_bggr;\n"
 	"uniform float u_gain_r, u_gain_b, u_low, u_high, u_sat;\n"
 	"out vec4 fragColor;\n"
 	"float byteAt(int x, int y) {\n"
@@ -41,8 +41,13 @@ static const char *y700_gpu_bin4_fs =
 	"    float v1 = float(int(p1) * 4 + ((hi >> 2) & 3));\n"
 	"    float v2 = float(int(p2) * 4 + ((hi >> 4) & 3));\n"
 	"    float v3 = float(int(p3) * 4 + ((hi >> 6) & 3));\n"
-	"    if ((ry & 1) == 0) { gs += v0 + v2; rs += v1 + v3; }\n"
-	"    else { bs += v0 + v2; gs += v1 + v3; }\n"
+	"    if (u_bggr == 0) {\n"
+	"      if ((ry & 1) == 0) { gs += v0 + v2; rs += v1 + v3; }\n"
+	"      else { bs += v0 + v2; gs += v1 + v3; }\n"
+	"    } else {\n"
+	"      if ((ry & 1) == 0) { bs += v0 + v2; gs += v1 + v3; }\n"
+	"      else { gs += v0 + v2; rs += v1 + v3; }\n"
+	"    }\n"
 	"  }\n"
 	"  float r = rs * 0.25, g = gs * 0.125, b = bs * 0.25;\n"
 	"  float rr = r * u_gain_r, bb = b * u_gain_b, gg = g;\n"
@@ -95,13 +100,14 @@ static int y700_gpu_bin4_init(void)
 	y700_bin4.low = g->glGetUniformLocation(p, "u_low");
 	y700_bin4.high = g->glGetUniformLocation(p, "u_high");
 	y700_bin4.sat = g->glGetUniformLocation(p, "u_sat");
+	y700_bin4.bggr = g->glGetUniformLocation(p, "u_bggr");
 	return 0;
 }
 
 static int y700_gpu_bin4_stats(const uint8_t *raw, unsigned int w, unsigned int h,
 			       unsigned int stride, float *gain_rp, float *gain_bp,
 			       float *lowp, float *highp, float *satp,
-			       struct frame_stats *st)
+			       struct frame_stats *st, int bggr)
 {
 	unsigned int ow = w / 4, oh = h / 4;
 	double sr = 0, sg = 0, sb = 0;
@@ -121,8 +127,13 @@ static int y700_gpu_bin4_stats(const uint8_t *raw, unsigned int w, unsigned int 
 				v[1] = (p[1] << 2) | ((hi >> 2) & 3);
 				v[2] = (p[2] << 2) | ((hi >> 4) & 3);
 				v[3] = (p[3] << 2) | ((hi >> 6) & 3);
-				if ((dy & 1) == 0) { gs += v[0] + v[2]; rs += v[1] + v[3]; }
-				else { bs += v[0] + v[2]; gs += v[1] + v[3]; }
+				if (!bggr) {
+					if ((dy & 1) == 0) { gs += v[0] + v[2]; rs += v[1] + v[3]; }
+					else { bs += v[0] + v[2]; gs += v[1] + v[3]; }
+				} else {
+					if ((dy & 1) == 0) { bs += v[0] + v[2]; gs += v[1] + v[3]; }
+					else { gs += v[0] + v[2]; rs += v[1] + v[3]; }
+				}
 			}
 			sr += rs * 0.25f; sg += gs * 0.125f; sb += bs * 0.25f;
 			if (k < 30000)
@@ -164,7 +175,7 @@ static int y700_gpu_bin4_stats(const uint8_t *raw, unsigned int w, unsigned int 
 static int demosaic_raw_bin4_gpu(const uint8_t *raw, unsigned int w,
 				 unsigned int h, unsigned int stride,
 				 unsigned int rotation, struct rgb_image *out,
-				 struct frame_stats *st)
+				 struct frame_stats *st, int bggr)
 {
 	struct y700_gpu *g = &y700_gpu;
 	if (y700_gpu_bin4_init())
@@ -174,7 +185,7 @@ static int demosaic_raw_bin4_gpu(const uint8_t *raw, unsigned int w,
 	unsigned int rh = (rotation == 90 || rotation == 270) ? ow : oh;
 	float gain_r, gain_b, low, high, sat;
 	if (y700_gpu_bin4_stats(raw, w, h, stride, &gain_r, &gain_b,
-				&low, &high, &sat, st))
+				&low, &high, &sat, st, bggr))
 		return -1;
 	out->w = rw; out->h = rh;
 	out->data = malloc((size_t)rw * rh * 3);
@@ -216,6 +227,7 @@ static int demosaic_raw_bin4_gpu(const uint8_t *raw, unsigned int w,
 	g->glUniform1i(y700_bin4.bh, (GLint)oh);
 	g->glUniform1i(y700_bin4.rot, (GLint)rotation);
 	g->glUniform1i(y700_bin4.raw_h, (GLint)h);
+	g->glUniform1i(y700_bin4.bggr, bggr);
 	g->glUniform1f(y700_bin4.gain_r, gain_r);
 	g->glUniform1f(y700_bin4.gain_b, gain_b);
 	g->glUniform1f(y700_bin4.low, low);

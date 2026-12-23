@@ -59,6 +59,7 @@ struct camera_desc {
 	unsigned int width;
 	unsigned int height;
 	unsigned int rotation;	/* clockwise rotation for upright display */
+	int cfa_bggr;		/* rear: vendor mode starts one row earlier (0x3813=0x08) */
 	int exposure_min;
 	int exposure_max;
 	int exposure_start;
@@ -97,6 +98,7 @@ static const struct camera_desc cameras[] = {
 		.width = 4208,
 		.height = 3120,
 		.rotation = 90,
+		.cfa_bggr = 1,
 		.exposure_min = 4,
 		.exposure_max = 3180,
 		.exposure_start = 3000,
@@ -625,7 +627,7 @@ static void demosaic_finish(float *r, float *g, float *b,
 
 static int demosaic_binned(const uint16_t *px, unsigned int w, unsigned int h,
 			   unsigned int rotation, struct rgb_image *out,
-			   unsigned int bin)
+			   unsigned int bin, int bggr)
 {
 	if (bin != 2 && bin != 4)
 		bin = 2;
@@ -641,13 +643,21 @@ static int demosaic_binned(const uint16_t *px, unsigned int w, unsigned int h,
 	for (unsigned int y = 0; y < oh; y++) {
 		for (unsigned int x = 0; x < ow; x++) {
 			size_t i = (size_t)y * ow + x;
-			/* SGRBG10: row0 G R G R, row1 B G B G */
+			/* front SGRBG10: row0 G R, row1 B G; rear BGGR (see camera_desc) */
 			float rr, gg, bb;
 			if (bin == 2) {
-				float gr = px[(size_t)(2 * y) * w + 2 * x];
-				float gb = px[(size_t)(2 * y + 1) * w + 2 * x + 1];
-				rr = px[(size_t)(2 * y) * w + 2 * x + 1];
-				bb = px[(size_t)(2 * y + 1) * w + 2 * x];
+				float gr, gb;
+				if (!bggr) {
+					gr = px[(size_t)(2 * y) * w + 2 * x];
+					gb = px[(size_t)(2 * y + 1) * w + 2 * x + 1];
+					rr = px[(size_t)(2 * y) * w + 2 * x + 1];
+					bb = px[(size_t)(2 * y + 1) * w + 2 * x];
+				} else {
+					gr = px[(size_t)(2 * y) * w + 2 * x + 1];
+					gb = px[(size_t)(2 * y + 1) * w + 2 * x];
+					rr = px[(size_t)(2 * y + 1) * w + 2 * x + 1];
+					bb = px[(size_t)(2 * y) * w + 2 * x];
+				}
 				gg = (gr + gb) * 0.5f;
 			} else {
 				/* 4x4 block average: 4 R, 8 G, 4 B pixels. */
@@ -656,16 +666,30 @@ static int demosaic_binned(const uint16_t *px, unsigned int w, unsigned int h,
 					const uint16_t *row = px +
 						(size_t)(y * bin + dy) * w + x * bin;
 					for (unsigned int dx = 0; dx < bin; dx++) {
-						if ((dy & 1) == 0) {
-							if ((dx & 1) == 0)
-								gs += row[dx];
-							else
-								rs += row[dx];
+						if (!bggr) {
+							if ((dy & 1) == 0) {
+								if ((dx & 1) == 0)
+									gs += row[dx];
+								else
+									rs += row[dx];
+							} else {
+								if ((dx & 1) == 0)
+									bs += row[dx];
+								else
+									gs += row[dx];
+							}
 						} else {
-							if ((dx & 1) == 0)
-								bs += row[dx];
-							else
-								gs += row[dx];
+							if ((dy & 1) == 0) {
+								if ((dx & 1) == 0)
+									bs += row[dx];
+								else
+									gs += row[dx];
+							} else {
+								if ((dx & 1) == 0)
+									gs += row[dx];
+								else
+									rs += row[dx];
+							}
 						}
 					}
 				}
@@ -691,7 +715,7 @@ static int demosaic_binned(const uint16_t *px, unsigned int w, unsigned int h,
 static void demosaic_raw_bin4(const uint8_t *raw, unsigned int w,
 			      unsigned int h, unsigned int stride,
 			      unsigned int rotation, struct rgb_image *out,
-			      struct frame_stats *st)
+			      struct frame_stats *st, int bggr)
 {
 	unsigned int ow = w / 4, oh = h / 4;
 	size_t np = (size_t)ow * oh;
@@ -711,12 +735,22 @@ static void demosaic_raw_bin4(const uint8_t *raw, unsigned int w,
 				v[1] = (p[1] << 2) | ((hi >> 2) & 3);
 				v[2] = (p[2] << 2) | ((hi >> 4) & 3);
 				v[3] = (p[3] << 2) | ((hi >> 6) & 3);
-				if ((dy & 1) == 0) {
-					gs += v[0] + v[2];
-					rs += v[1] + v[3];
+				if (!bggr) {
+					if ((dy & 1) == 0) {
+						gs += v[0] + v[2];
+						rs += v[1] + v[3];
+					} else {
+						bs += v[0] + v[2];
+						gs += v[1] + v[3];
+					}
 				} else {
-					bs += v[0] + v[2];
-					gs += v[1] + v[3];
+					if ((dy & 1) == 0) {
+						bs += v[0] + v[2];
+						gs += v[1] + v[3];
+					} else {
+						gs += v[0] + v[2];
+						rs += v[1] + v[3];
+					}
 				}
 			}
 			size_t i = (size_t)y * ow + x;
@@ -756,7 +790,7 @@ static inline unsigned int pix_clamp(int v, unsigned int n)
  * ~13M pixels on the rear sensor) but preserves the sensor's native detail.
  */
 static int demosaic_full(const uint16_t *px, unsigned int w, unsigned int h,
-			 unsigned int rotation, struct rgb_image *out)
+			 unsigned int rotation, struct rgb_image *out, int bggr)
 {
 	size_t np = (size_t)w * h;
 	float *r = malloc(np * sizeof(float));
@@ -771,7 +805,29 @@ static int demosaic_full(const uint16_t *px, unsigned int w, unsigned int h,
 		for (unsigned int x = 0; x < w; x++) {
 			size_t i = (size_t)y * w + x;
 			float rr, gg, bb;
-			if (!(y & 1) && !(x & 1)) {		/* Gr */
+			if (bggr) {
+				if (!(y & 1) && (x & 1)) {	/* G on BGGR even row */
+					gg = RAW(y, x);
+					rr = 0.5f * (RAW(y - 1, x) + RAW(y + 1, x));
+					bb = 0.5f * (RAW(y, x - 1) + RAW(y, x + 1));
+				} else if ((y & 1) && !(x & 1)) { /* G on BGGR odd row */
+					gg = RAW(y, x);
+					rr = 0.5f * (RAW(y, x - 1) + RAW(y, x + 1));
+					bb = 0.5f * (RAW(y - 1, x) + RAW(y + 1, x));
+				} else if (!(y & 1)) {		/* B on even/even */
+					bb = RAW(y, x);
+					gg = 0.25f * (RAW(y, x - 1) + RAW(y, x + 1) +
+						      RAW(y - 1, x) + RAW(y + 1, x));
+					rr = 0.25f * (RAW(y - 1, x - 1) + RAW(y - 1, x + 1) +
+						      RAW(y + 1, x - 1) + RAW(y + 1, x + 1));
+				} else {			/* R on odd/odd */
+					rr = RAW(y, x);
+					gg = 0.25f * (RAW(y, x - 1) + RAW(y, x + 1) +
+						      RAW(y - 1, x) + RAW(y + 1, x));
+					bb = 0.25f * (RAW(y - 1, x - 1) + RAW(y - 1, x + 1) +
+						      RAW(y + 1, x - 1) + RAW(y + 1, x + 1));
+				}
+			} else if (!(y & 1) && !(x & 1)) {	/* Gr */
 				gg = RAW(y, x);
 				rr = 0.5f * (RAW(y, x - 1) + RAW(y, x + 1));
 				bb = 0.5f * (RAW(y - 1, x) + RAW(y + 1, x));
@@ -873,6 +929,40 @@ static int set_ctrl_value(int fd, uint32_t id, int value)
 	return ioctl(fd, VIDIOC_S_CTRL, &c);
 }
 
+/* Last successful rear-AF DAC, per uid, so opening/switching preview does not
+ * have to run the full ~2.7 s contrast sweep every time. */
+static void focus_cache_path(char *buf, size_t len)
+{
+	snprintf(buf, len, "/tmp/y700-cam-focus-%u", (unsigned)getuid());
+}
+
+static int focus_cache_read(void)
+{
+	char path[64];
+	focus_cache_path(path, sizeof(path));
+	FILE *f = fopen(path, "r");
+	if (!f)
+		return -1;
+	int v = -1;
+	if (fscanf(f, "%d", &v) != 1 || v < 0 || v > 1023)
+		v = -1;
+	fclose(f);
+	return v;
+}
+
+static void focus_cache_write(int v)
+{
+	if (v < 0 || v > 1023)
+		return;
+	char path[64];
+	focus_cache_path(path, sizeof(path));
+	FILE *f = fopen(path, "w");
+	if (!f)
+		return;
+	fprintf(f, "%d\n", v);
+	fclose(f);
+}
+
 static int clamp_int(int v, int lo, int hi)
 {
 	return v < lo ? lo : (v > hi ? hi : v);
@@ -916,17 +1006,25 @@ struct capture_options {
 };
 
 static double luma_block_mean(const uint16_t *px, unsigned int w,
-			      unsigned int x0, unsigned int y0)
+			      unsigned int x0, unsigned int y0, int bggr)
 {
 	double sum = 0.0;
 	int n = 0;
 	/* 16x16 raw pixels -> 8x8 2x2-binned luma samples. */
 	for (unsigned int y = y0; y < y0 + 16; y += 2) {
 		for (unsigned int x = x0; x < x0 + 16; x += 2) {
-			double r = px[(size_t)y * w + x + 1];
-			double gr = px[(size_t)y * w + x];
-			double gb = px[(size_t)(y + 1) * w + x + 1];
-			double b = px[(size_t)(y + 1) * w + x];
+			double r, gr, gb, b;
+			if (!bggr) {
+				r = px[(size_t)y * w + x + 1];
+				gr = px[(size_t)y * w + x];
+				gb = px[(size_t)(y + 1) * w + x + 1];
+				b = px[(size_t)(y + 1) * w + x];
+			} else {
+				gr = px[(size_t)y * w + x + 1];
+				gb = px[(size_t)(y + 1) * w + x];
+				r = px[(size_t)(y + 1) * w + x + 1];
+				b = px[(size_t)y * w + x];
+			}
 			double g = (gr + gb) * 0.5;
 			if (r >= 995 || g >= 995 || b >= 995)
 				return -1;
@@ -937,7 +1035,8 @@ static double luma_block_mean(const uint16_t *px, unsigned int w,
 	return n ? sum / n : -1;
 }
 
-static double raw_sharpness(const uint16_t *px, unsigned int w, unsigned int h)
+static double raw_sharpness(const uint16_t *px, unsigned int w, unsigned int h,
+			    int bggr)
 {
 	double sum = 0.0;
 	unsigned long n = 0;
@@ -949,9 +1048,9 @@ static double raw_sharpness(const uint16_t *px, unsigned int w, unsigned int h)
 	 */
 	for (unsigned int y = 16; y + 32 < h; y += 16) {
 		for (unsigned int x = 16; x + 32 < w; x += 16) {
-			double a = luma_block_mean(px, w, x, y);
-			double dxp = luma_block_mean(px, w, x + 16, y);
-			double dyp = luma_block_mean(px, w, x, y + 16);
+			double a = luma_block_mean(px, w, x, y, bggr);
+			double dxp = luma_block_mean(px, w, x + 16, y, bggr);
+			double dyp = luma_block_mean(px, w, x, y + 16, bggr);
 			if (a < 0 || dxp < 0 || dyp < 0)
 				continue;
 			double dx = dxp - a;
@@ -985,7 +1084,7 @@ static int capture_at_focus(struct v4l2_ctx *ctx, int sfd, int focus,
 }
 
 static int autofocus_sweep(struct v4l2_ctx *ctx, int sfd, uint8_t *frame,
-			   uint16_t *px, unsigned int w, unsigned int h)
+			   uint16_t *px, unsigned int w, unsigned int h, int bggr)
 {
 	static const int coarse[] = { 0, 128, 256, 384, 512, 640, 768, 896, 1023 };
 	int best = 512;
@@ -995,7 +1094,7 @@ static int autofocus_sweep(struct v4l2_ctx *ctx, int sfd, uint8_t *frame,
 		if (capture_at_focus(ctx, sfd, coarse[i], frame, px, w, h,
 				     ctx->stride))
 			return -1;
-		double score = raw_sharpness(px, w, h);
+		double score = raw_sharpness(px, w, h, bggr);
 		fprintf(stderr, "af coarse: focus=%4d sharpness=%.2f\n",
 			coarse[i], score);
 		if (score > best_score) {
@@ -1010,7 +1109,7 @@ static int autofocus_sweep(struct v4l2_ctx *ctx, int sfd, uint8_t *frame,
 		if (capture_at_focus(ctx, sfd, focus, frame, px, w, h,
 				     ctx->stride))
 			return -1;
-		double score = raw_sharpness(px, w, h);
+		double score = raw_sharpness(px, w, h, bggr);
 		fprintf(stderr, "af fine: focus=%4d sharpness=%.2f\n",
 			focus, score);
 		if (score > best_score) {
@@ -1054,8 +1153,11 @@ static int snapshot(struct capture_options *opt)
 		perror("set exposure");
 	if (gain >= 0 && set_ctrl_value(sfd, V4L2_CID_ANALOGUE_GAIN, gain) < 0)
 		perror("set analogue gain");
-	if (opt->focus >= 0)
-		set_ctrl_value(sfd, V4L2_CID_FOCUS_ABSOLUTE, opt->focus);
+	int initial_focus = opt->focus;
+	if (initial_focus < 0 && cam->id == CAM_REAR && !opt->autofocus)
+		initial_focus = focus_cache_read();
+	if (initial_focus >= 0)
+		set_ctrl_value(sfd, V4L2_CID_FOCUS_ABSOLUTE, initial_focus);
 	if (v4l2_open_capture(&ctx, video_node, cam->width, cam->height)) {
 		fprintf(stderr, "open capture failed\n");
 		goto out;
@@ -1103,9 +1205,10 @@ static int snapshot(struct capture_options *opt)
 	}
 	if (opt->autofocus && cam->id == CAM_REAR) {
 		int best = autofocus_sweep(&ctx, sfd, frame, px, cam->width,
-					   cam->height);
+					   cam->height, cam->cfa_bggr);
 		if (best < 0)
 			goto out;
+		focus_cache_write(best);
 		if (capture_at_focus(&ctx, sfd, best, frame, px, cam->width,
 				     cam->height, ctx.stride))
 			goto out;
@@ -1125,13 +1228,13 @@ static int snapshot(struct capture_options *opt)
 		(unsigned int)opt->rotation : cam->rotation;
 	if (opt->full) {
 		if (!opt->gpu ||
-		    demosaic_full_gpu(px, cam->width, cam->height, out_rot, &rgb) != 0) {
+		    demosaic_full_gpu(px, cam->width, cam->height, out_rot, &rgb, cam->cfa_bggr) != 0) {
 			if (opt->gpu)
 				fprintf(stderr, "gpu demosaic failed; using CPU fallback\n");
-			demosaic_full(px, cam->width, cam->height, out_rot, &rgb);
+			demosaic_full(px, cam->width, cam->height, out_rot, &rgb, cam->cfa_bggr);
 		}
 	} else {
-		demosaic_binned(px, cam->width, cam->height, out_rot, &rgb, 2);
+		demosaic_binned(px, cam->width, cam->height, out_rot, &rgb, 2, cam->cfa_bggr);
 	}
 	if (write_ppm(opt->out, &rgb)) {
 		perror("write output");
@@ -1181,17 +1284,22 @@ static int preview_frames(struct capture_options *opt)
 		perror("set exposure");
 	if (gain >= 0 && set_ctrl_value(sfd, V4L2_CID_ANALOGUE_GAIN, gain) < 0)
 		perror("set analogue gain");
-	if (opt->focus >= 0)
-		set_ctrl_value(sfd, V4L2_CID_FOCUS_ABSOLUTE, opt->focus);
+	int initial_focus = opt->focus;
+	if (initial_focus < 0 && cam->id == CAM_REAR && !opt->autofocus)
+		initial_focus = focus_cache_read();
+	if (initial_focus >= 0)
+		set_ctrl_value(sfd, V4L2_CID_FOCUS_ABSOLUTE, initial_focus);
 	if (v4l2_stream(&ctx, 1)) {
 		perror("VIDIOC_STREAMON");
 		goto out_close;
 	}
 	if (opt->autofocus && cam->id == CAM_REAR) {
 		int best = autofocus_sweep(&ctx, sfd, frame, px, cam->width,
-					   cam->height);
-		if (best >= 0)
+					   cam->height, cam->cfa_bggr);
+		if (best >= 0) {
 			set_ctrl_value(sfd, V4L2_CID_FOCUS_ABSOLUTE, best);
+			focus_cache_write(best);
+		}
 	}
 
 	for (;;) {
@@ -1207,18 +1315,18 @@ static int preview_frames(struct capture_options *opt)
 		if (opt->preview_bin == 4) {
 			if (gpu_preview &&
 			    demosaic_raw_bin4_gpu(frame, cam->width, cam->height,
-						  ctx.stride, out_rot, &rgb, &st) != 0) {
+						  ctx.stride, out_rot, &rgb, &st, cam->cfa_bggr) != 0) {
 				fprintf(stderr, "gpu preview failed; using CPU fallback\n");
 				gpu_preview = 0;
 			}
 			if (!gpu_preview)
 				demosaic_raw_bin4(frame, cam->width, cam->height,
-						  ctx.stride, out_rot, &rgb, &st);
+						  ctx.stride, out_rot, &rgb, &st, cam->cfa_bggr);
 		} else {
 			unpack_raw10(frame, cam->width, cam->height, ctx.stride, px);
 			get_stats(px, cam->width, cam->height, &st);
 			demosaic_binned(px, cam->width, cam->height,
-					out_rot, &rgb, 2);
+					out_rot, &rgb, 2, cam->cfa_bggr);
 		}
 		if (opt->ae && frame_no % 3 == 0) {
 			int old_e = exp, old_g = gain;

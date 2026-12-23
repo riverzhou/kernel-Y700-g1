@@ -451,3 +451,38 @@ vendor 二进制。解析结果保存在 `work/*-module-summary.txt` 与
   front CPU 106 vs GPU 123；rear CPU 127 vs GPU 137。GPU 上传/统计/回读和
   `glFinish` 的 CPU 开销超过了去马赛克节省；app 的预览仍走 CPU bin4 路径（未传
   `--gpu`）。`--gpu` 目前只用于应用的全幅 still 拍照；bin4 GPU 仅保留作实验选项。
+
+## 20. 2026-12-23 17:04–17:10 后摄 CFA 纠正（BGGR）与快速开启
+
+### 20.1 后摄颜色：前端是 GRBG，后摄是 BGGR
+
+- 症状：用户报告后摄红色几乎变绿、黑红物体发绿；前摄正常。原 helper 把前、后摄
+  都按 `SGRBG`（2×2: G R / B G）解马赛克。
+- 证据：主线 `ov13b10.c` 的 `SGRBG` 模式表 V_WIN_OFFSET `0x3813=0x09`，本机 vendor
+  `TXD_ov13b10` init 表是 `0x3813=0x08`（其余窗口/翻转相同，0x3820=0x88,
+  0x3821=0x00）；少一行意味着活动区起始行奇偶翻转，正确输出 Bayer 相位变成
+  **BGGR**（B G / G R）。这也解释了此前 gray-world 下“绿色通道均值反而最低”。
+- 修改：`camera_desc` 加 `cfa_bggr`（front 0、rear 1），所有解马赛克路径按它选
+  通道：`demosaic_binned`（bin2/bin4）、`demosaic_raw_bin4`、`demosaic_full`、
+  GPU full / bin4 shader、以及自动对焦的 luma block 采样。未改任何传感器寄存器。
+- 当前照验证：同一后摄场景约 20 帧预览均值从旧
+  RGB≈(119.5, 124.0, 120.0)（G 最高、绿偏）变为
+  ≈(121.4, 118.1, 121.3)（G 不再最高）；用户报告红→绿主要由此解释。尚未用
+  红色实体靶做同帧人工确认，需用户用实际红色物体目视确认。
+
+### 20.2 切换/打开慢：预览不再每次跑自动对焦
+
+- 原因：`_spawn_preview` 每次切到后摄都传 `--autofocus`，helper 先做 9 coarse +
+  9 fine 的 VCM 扫描（每次 set focus + 85ms settle + 3 帧 drain）。实测后摄预览
+  首帧：带 AF **2.69 / 2.67 s**，不带 AF **0.529 / 0.543 s**。
+- 修改：正常打开/切换/旋转/拍照后恢复预览都不再传 `--autofocus`；只有用户点
+  “重新对焦”时才传。helper 成功后把最后 DAC 写入 `/tmp/y700-cam-focus-<uid>`，
+  无 AF 的后摄预览启动时读回该值并设置 V4L2_CID_FOCUS_ABSOLUTE；无缓存时用
+  VCM 驱动默认值 512。全幅拍照仍保留 `--autofocus` 以保证最高画质。
+- Xvfb 登录用户验证：启动→切后摄，约 2 s 内出现 1052×780 预览（23.2 fps 初始
+  统计），pgrep 参数为 `--camera rear --preview --iters 0 --rotation 0 --out -`
+  （无 `--autofocus`）。点击“重新对焦”后进程参数确实带 `--autofocus`，完成后
+  `/tmp/y700-cam-focus-1000` 写入 640；再切前摄→切回后摄，1.1 s 截图已显示后摄预览
+  且新进程无 `--autofocus`。
+- 对焦质量抽查（当前场景、固定曝光）：DAC 384/480/512/640 的 Laplacian 方差
+  3162/3448/3319/3609，640 略高，自动对焦结果 640 合理。测试用 Xvfb/包已清理。

@@ -1620,3 +1620,15 @@
 - 参考 Linux 4.19.157 vs 当前 7.3.10；include 扫描仍有 13 个缺失 header、
   26 处引用（of_gpio/msm_ion/msm-bus/dma-iommu/secure_buffer/synx_api/cx_ipeak 等）、
   22 个受影响文件；API/Kbuild/DT 适配仍是更大头。未做任何加载/内核改动。
+
+### 2026-12-23 17:04–17:10 后摄 BGGR CFA 修复 + 预览快速开启
+
+- 用户：后摄切/开等数秒，红/黑物体发绿。发现 vendor OV13B10 init `0x3813=0x08`
+  vs upstream SGRBG mode `0x09`（少一行，Bayer 相位翻转）→ 后摄应为 BGGR。
+- helper 全部路径（bin2/bin4/full/GPU full/GPU bin4/AF luma）按 `cfa_bggr`
+  分前 GRBG / 后 BGGR；不改寄存器。新后摄预览均值从旧 G 最高恢复到 G 不最高
+  （约 121.4,118.1,121.3）；红色实体靶同帧目视待用户确认。
+- 预览慢因每次 `--autofocus` 全扫（2.69s vs 无 AF 0.53s）。现在仅“重新对焦”
+  触发 full AF；helper 缓存最后 DAC `/tmp/y700-cam-focus-<uid>`，正常打开/切换
+  直接用它或默认 512。Xvfb 用户切后摄 ~2s 内出图、无 AF 参数；refocus 后缓存 640；
+  再切回后摄 1.1s 已显示且无 AF。已清理测试环境。
