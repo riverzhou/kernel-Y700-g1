@@ -1034,3 +1034,104 @@
 - 文档：README / AGENTS 全面更新到最终状态；docs/lessons-learned.md 新增 §10–§14
   （充电与电池保护、CPU 调度、构建优化、snap 事故、Chrome）；patches/README.md 重写。
 - git：Windows 仓库 commit + annotated tag `y700-7.3.10-r1`；WSL 内核树同名 tag。
+
+## 2026-12-23 07:33–08:40：传感器、视频硬解与剩余目标（开发版 #44）
+
+详细记录见 [docs/sensors-video.md](sensors-video.md)。本轮把用户设定的 7 个目标逐项落地/取证：
+
+- **内核 #40 `sensors1`**：`CONFIG_QCOM_FASTRPC=y`、IRIS/媒体栈 built-in、SLPI/CDSP/Venus
+  节点 `okay`；initramfs 增加 `slpi.mbn`/`cdsp.mbn`/`venus.mbn`，rootfs
+  `/lib/firmware/qcom/sm8250/` 也补齐。启动后 SLPI/CDSP/ADSP 均 running，
+  `/dev/fastrpc-sdsp`、`/dev/video0`（`iris_driver`）出现。
+- **传感器用户态**：在本机编译/安装 `hexagonrpcd` 0.5.0（7 个 SSC 补丁）、`libssc` 0.4.4、
+  `iio-sensor-proxy` 3.9（SSC 后端）、`tb9707f-als`。本机 vendor 的 49 个传感器 config 与
+  `sns_reg.conf` 放到 `/usr/share/qcom/sm8250/Lenovo/tb9707f/`；persist 的 264 个 registry
+  条目首次只读复制到 `/var/lib/hexagonrpcd/registry`（persist 本身不写）。
+  后续修正了 systemd sandbox 下的首次种子：helper 临时挂载点改到
+  `/var/lib/hexagonrpcd/persist-mnt`，unit 增加只读 `DeviceAllow=/dev/sda2 r` /
+  `DeviceAllow=/dev/disk/by-partlabel/persist r`；删除整个状态目录后 fresh-state 实测在
+  sandbox 内成功 `seeded 264 registry entries`（仍为 `mount -o ro`）。
+- **服务启动修复**：Shio 原 unit 在 `graphical.target` 上形成 ordering cycle，且 hexagon 还
+  `Wants=tb9707f-fastrpc.service`（该 unit 又 After graphical），导致重启后 hexagonrpcd
+  被 systemd 删除任务。已改为 hexagon `After/Wants=display-manager.service`，去掉对
+  `tb9707f-fastrpc.service` 的依赖（FastRPC built-in），并 disable 该 unit。重启后
+  `hexagonrpcd-sdsp`、`iio-sensor-proxy` 均自动 active，无 ordering cycle。
+- **传感器实测**：D-Bus `HasAccelerometer/HasAmbientLight/HasProximity=true`；
+  `monitor-sensor` 看到方向/tilt、光线、罗盘连续更新；`ssccli --sensor gyroscope` 读到
+  三轴角速度（静止时约 ±0.007 m/s）。`ssccli --sensor light` 从约 4 到 60+ lux。
+- **挂载矩阵修正**：Shio 0002 的 180° fallback 在本机横放支架时让
+  `AccelerometerOrientation=right-up`，GNOME 变竖屏。实测原始加速度约
+  `X=+8.8,Y=0,Z=+5.65 m/s²`，把 fallback 改为 90° 旋转矩阵
+  `0,-1,0;-1,0,0;0,0,1`（`src/drv-ssc-accel.c`）后，D-Bus 报
+  `AccelerometerOrientation=normal`、`tilted-up`；用户目视确认恢复横屏且方向正确。
+- **光线自动亮度**：用户反馈 GNOME 原生环境光调节忽亮忽暗。已
+  `gsettings set org.gnome.settings-daemon.plugins.power ambient-enabled false`，
+  并 enable/start Shio 的 `tb9707f-als.service`（EWMA/中值、deadband、hold、手动 offset）。
+  实测服务 active，启动日志 `started: max=2047 value=1114 offset=0.00 knots=8 claimed=1`；
+  连续读取 5 秒背光稳定。ALS 使用 `/etc/tb9707f/als.conf` 可选自定义曲线。
+- **视频 IRIS**：
+  - #41 应用 Nioctris 的 SM8250 EOS 修复：H.264/HEVC 用 NULL EOS 地址、分离 drain marker、
+    处理 LAST 后重复的零长度完成包；直接 V4L2 H.264 120 帧 rc=0，dmesg 无 `error in ftb done`。
+  - #42 移植 Gen1 `DISPLAY_DELAY`/`DISPLAY_DELAY_ENABLE` 控制、HFI output-order、decoder
+    capture pool 64；FFmpeg VA-API 开始工作（无此控制时 qcom-va-driver 报
+    `S_CTRL DISPLAY_DELAY ... Invalid argument`）。
+  - #43 移植 Gen1 10-bit：`bit_depth=0x20002`、P010/TP10、stride 约束；#44 复测通过。
+  - 在设备本机构建并安装 `qcom-va-driver` commit `0980a1d`（`qcom_drv_video.so` +
+    `msm_drv_video.so` 软链），`vainfo` 声明 H.264/HEVC Main/Main10/VP9 profile0/2。
+  - **FFmpeg VA-API**（`hwdownload,format=nv12|p010le` 强制硬件帧）：H.264/HEVC/VP9 720p、
+    1080p、4K 8-bit 均 rc=0（120/120/90 帧）；HEVC Main10、VP9 Profile 2 720p 10-bit 均
+    90 帧 rc=0；测试前后 dmesg 差分无 IRIS/SMMU/vb2 错误。
+  - **Chrome 159 本地**：4K H.264 90 帧（dropped 3）、4K VP9 90 帧（dropped 0）、
+    10-bit HEVC/VP9 720p 各 90 帧（dropped 1）；`corruptedVideoFrames=0`，GPU 进程打开
+    `/dev/video0`，`chrome://gpu` 显示 Video Decode 硬件加速且列出 H.264/HEVC/VP9 到 8K。
+  - **YouTube 4K 未通过**：代理 `192.168.3.251:8888` 能开首页/搜索，但所有 watch 视频都报
+    “Sign in to confirm you’re not a bot”；embed/mobile/TV/yt-dlp 也被拦。用户已在平板登录
+    YouTube（默认 profile 出现 YouTube/Google cookies），但 Chrome 是手动启动、没有
+    `--remote-debugging-port=9222`，需要关闭后重启带调试端口再切 2160p 复测。**不能写成已完成。**
+- **GPS/GNSS**：`androidboot.baseband=apq`；官方 modem_image 没有 `modem.mdt`/GNSS 固件；
+  vendor `/etc/permissions` 没有 `android.hardware.location.gps.xml`；原厂 base DTB/DTBO
+  没有 gnss/gps/location 节点；只有通用 `tloc_daemon`/`liblocation` BSP 残留。结论：本机
+  无可用 GNSS 硬件链路，不能通过驱动“修复”。
+- **相机**：硬件存在（后摄 OV13B10 + GT9768 + EEPROM、前摄 S5K4H7），但 mainline 无 S5K4H7
+  驱动，CAMSS/CAMCC/CCI 仍 disabled；Shio/Nioctris 均标未支持。保持相机不上电；未做任何
+  相机寄存器写入。电源/GPIO 事实已记入 `docs/sensors-video.md` §6，后续 bring-up 需先补驱动和审计。
+- **Bluetooth A2DP**：BlueZ 5.85 + PipeWire 1.6.2 + `libspa-0.2-bluetooth` 已装；控制器 UUID
+  有 Audio Source/Sink。用户确认有蓝牙音频设备并将配对；截至本文尚无音频设备出现在
+  `bluetoothctl devices`，故未做端到端验收。
+- **补丁/提交**：WSL 新增两个提交并导出 `patches/0055-...patch`、`0056-...patch`：
+  `7a4a8885f media: iris: fix SM8250 HFI Gen1 decode EOS and add VA-API support`，
+  `0934a0ed2 arm64: dts: qcom: y700: enable SLPI, CDSP and Venus`。仓库 config 同步
+  `CONFIG_QCOM_FASTRPC=y`、IRIS/媒体栈 built-in、`VIDEO_QCOM_VENUS` 未设；构建仍为
+  `LOCALVERSION=-y700`、ThinLTO，kernel **#44**（`2026-12-23 08:21:03 CST`）。
+- **当前 boot_a**：`artifacts/boot/boot-y700-7.3.10-va3.img`，SHA-256
+  `b0331e4cab724538655b56a4e4cbe7a8957e63a24e085cfd4458ee3f1b9a22e5`，32,718,848 B；
+  `Image-va3.gz` SHA-256 `c5b080e3872a4cc2d3bdb94b8e690661b87dcca612e623c94c3b432cbd8802d5`。
+  刷入前 flash 脚本验证了 boot_a 大小 100,663,296 B、写入后回读哈希一致；重启后 `uname` #44。
+
+### 2026-12-23 08:45 更新：YouTube 4K 已通过；Chrome 同步问题排查
+
+- 用户在平板 Chrome 登录 Google/YouTube 后，YouTube 首页/搜索/watch 恢复正常（不再要求
+  “确认不是机器人”）。Chrome 136+ 对默认 `user-data-dir` 会忽略 `--remote-debugging-port`，
+  因此把已登录的 `/home/y700/.config/google-chrome` 复制到非默认目录
+  `/home/y700/.cache/y700-chrome-auth`，用同一账号状态、`--proxy-server=http://192.168.3.251:8888`
+  和 `--remote-debugging-port=9222` 启动；原 profile 不被修改。
+- CDP 对 `https://www.youtube.com/watch?v=fU2QU50R8M8`（Gran Turismo 7 PC 4K）调用
+  `movie_player.setPlaybackQualityRange('hd2160','hd2160')` 后播放：
+  - `getPlaybackQuality()=hd2160`、`getPlaybackQualityLabel()=2160p60`；
+  - `<video>` `videoWidth=3840, videoHeight=2160`，`currentTime` 连续前进；
+  - `totalVideoFrames` 从 104 增到 714+，`droppedVideoFrames=14`，`corruptedVideoFrames=0`；
+  - Chrome GPU 进程（`--type=gpu-process`）持有 `/dev/video0` fd，日志有
+    `media/gpu/chromeos/video_decoder_pipeline.cc: PickDecoderOutputFormat(): Initializing frame pool
+    with up to 25 VideoFrames`；`dmesg` 无新增 IRIS/SMMU/vb2 错误。
+  - **结论：Chrome 经指定代理在 YouTube 播放 4K 2160p60 并走硬件解码已通过。**
+- 关于用户问的 Chrome 自动同步找不到：
+  - `chrome://policy` 显示**没有设置任何政策**，`SyncDisabled` 为“未设置”；系统 policy 目录也
+    没有 managed/recommended 文件。
+  - `chrome://sync-internals` 显示账号 `riverzhou2000@gmail.com` 的 token 请求成功、服务器连接
+    OK、`Updates Downloaded 21 / Successful Commits 33`，但 `Sync Feature Enabled=false`、
+    `Sync Consent=false`、`Local Sync Backend Enabled=false`。这表示**账号登录了，但 Chrome
+    同步本身没有开启**，不是内核/驱动问题。入口在 `设置 → 您与 Google → 同步功能和 Google 服务`
+    （搜索“同步”应能找到；搜索页曾在登录前显示“未找到任何搜索结果”，登录后才会出现）。
+  - 设置页曾出现“您的管理员已停用同步”，但 `chrome://policy` 没有 SyncDisabled；建议先在
+    `chrome://settings/syncSetup`（或上述入口）点“开启同步/登录 Chrome”并同意同步，若仍报管理员
+    禁用，再检查该 Google 账号是否有 Workspace/家庭管理；本机没有要删除的 Chrome 策略文件。

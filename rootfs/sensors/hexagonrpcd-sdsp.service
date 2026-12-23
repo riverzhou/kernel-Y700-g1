@@ -1,0 +1,43 @@
+[Unit]
+Description=Prepare the SSC sensor tree and start the FastRPC daemon
+Documentation=file:/usr/libexec/tb9707f/tb9707f-sensors
+# SLPI hosts the sensor core. Do not pull this into early boot: the display
+# pipeline must finish its first modeset before we attach to the DSP.
+# Order after display-manager rather than graphical.target (which wants this
+# unit) to avoid a systemd ordering cycle. FastRPC is built into the Y700
+# kernel, so no modprobe unit is needed.
+After=display-manager.service
+Wants=display-manager.service
+ConditionPathExists=/dev/fastrpc-sdsp
+ConditionPathExists=/usr/share/qcom/sm8250/Lenovo/tb9707f/sensors/config
+
+[Service]
+Type=simple
+ExecStartPre=/usr/libexec/tb9707f/tb9707f-sensors
+ExecStart=/usr/bin/hexagonrpcd -f /dev/fastrpc-sdsp -d sdsp -s -R /usr/share/qcom/sm8250/Lenovo/tb9707f
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/hexagonrpcd /usr/share/qcom/sm8250/Lenovo/tb9707f/sensors
+DevicePolicy=closed
+DeviceAllow=/dev/fastrpc-sdsp rw
+DeviceAllow=/dev/fastrpc-adsp rw
+# The ExecStartPre helper copies the per-device sensor registry from persist.
+# It mounts persist read-only, copies only sensors/registry into
+# /var/lib/hexagonrpcd and unmounts it; persist itself is never written.
+DeviceAllow=/dev/sda2 r
+DeviceAllow=/dev/disk/by-partlabel/persist r
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+MemoryDenyWriteExecute=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=graphical.target

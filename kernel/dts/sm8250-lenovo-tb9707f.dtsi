@@ -672,10 +672,10 @@
 	status = "disabled";
 };
 
-/* CDSP is unused until FastRPC/audio bring-up. */
+/* CDSP: used by the camera/compute stack; follows the tested Shio Y700 setup. */
 &cdsp {
 	firmware-name = "qcom/sm8250/cdsp.mbn";
-	status = "disabled";
+	status = "okay";
 };
 
 &gmu {
@@ -1003,10 +1003,10 @@
 	status = "okay";
 };
 
-/* SLPI sensors are not brought up yet. */
+/* SLPI hosts the Snapdragon Sensor Core (accelerometer, gyro, ALS, prox). */
 &slpi {
 	firmware-name = "qcom/sm8250/slpi.mbn";
-	status = "disabled";
+	status = "okay";
 };
 
 &tlmm {	bt_en_state: bt-default-state {
@@ -1117,10 +1117,10 @@
 	};
 };
 
-/* Video decode is not brought up yet. */
+/* Venus hardware, driven by the mainline qcom-iris V4L2 decoder. */
 &venus {
 	firmware-name = "qcom/sm8250/venus.mbn";
-	status = "disabled";
+	status = "okay";
 };
 
 /* UFS: disabled for bring-up, it deadlocks in error recovery after devfreq -EBUSY

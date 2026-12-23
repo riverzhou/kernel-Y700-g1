@@ -27,6 +27,13 @@ FIRMWARE = [
     ("qcom/sm8250/a650_zap.mbn", 0o644),
     # Built-in remoteproc loads ADSP before the rootfs is mounted (audio).
     ("qcom/sm8250/adsp.mbn", 0o644),
+    # SLPI hosts the sensor core; CDSP is used by camera/compute. Both are
+    # brought up before switch_root, so their firmware must live here.
+    ("qcom/sm8250/slpi.mbn", 0o644),
+    ("qcom/sm8250/cdsp.mbn", 0o644),
+    # IRIS requests the Venus firmware on first open; keep it here as well so
+    # the decoder also works before (or without) the rootfs copy.
+    ("qcom/sm8250/venus.mbn", 0o644),
     # Built-in hci_qca needs the Bluetooth firmware early.
     ("qca/htbtfw20.tlv", 0o644),
     ("qca/htnv20.bin", 0o644),
@@ -109,6 +116,12 @@ def main() -> int:
          (args.fw_dir / "qcom/sm8250/a650_zap.mbn").read_bytes(), 1),
         ("lib/firmware/qcom/sm8250/adsp.mbn", 0o100644,
          (args.fw_dir / "qcom/sm8250/adsp.mbn").read_bytes(), 1),
+        ("lib/firmware/qcom/sm8250/slpi.mbn", 0o100644,
+         (args.fw_dir / "qcom/sm8250/slpi.mbn").read_bytes(), 1),
+        ("lib/firmware/qcom/sm8250/cdsp.mbn", 0o100644,
+         (args.fw_dir / "qcom/sm8250/cdsp.mbn").read_bytes(), 1),
+        ("lib/firmware/qcom/sm8250/venus.mbn", 0o100644,
+         (args.fw_dir / "qcom/sm8250/venus.mbn").read_bytes(), 1),
         ("lib/firmware/qca", 0o040755, b"", 2),
         ("lib/firmware/qca/htbtfw20.tlv", 0o100644,
          (args.fw_dir / "qca/htbtfw20.tlv").read_bytes(), 1),
