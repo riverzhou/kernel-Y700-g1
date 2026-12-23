@@ -127,6 +127,14 @@ AccelerometerTilt        = 'tilted-up'
 用户目视确认：**横屏恢复、方向正确**。该修改在 `src/drv-ssc-accel.c` 的
 `parse_mount_matrix("0,-1,0;-1,0,0;0,0,1", &fixed)`；参考 patch 0002 原文是 180° 矩阵。
 
+注意 GNOME 的 `MetaOrientationManager` 还有一个 `orientation-lock` GSettings 键
+（schema `org.gnome.settings-daemon.peripherals.touchscreen`，本机为 `false`）。
+2026-12-23 重启后发现一次 D-Bus 已是 `normal` 但 Mutter `DisplayConfig` 的 DSI-1 逻辑显示器
+仍为 `transform=1`（90°）的情况；临时用 `ApplyMonitorsConfig` 设 transform=0 后方向恢复，
+再次重启时日志显示 Mutter 的 `ClaimAccelerometer` 正常触发、orientation 从 undefined 变为
+`normal`，DisplayConfig 保持 DSI 2560x1600@120 + transform 0。若以后再次出现“传感器方向
+正常但屏幕转 90°”，先查这个 transform 和 `orientation-lock`，不要误改传感器矩阵。
+
 ### 3.4 光线传感器与自动亮度
 
 原始 `iio-sensor-proxy` 读数在 4–60 lux 间变化；`LightLevelUnit=lux`，`HasAmbientLight=true`。
