@@ -1161,3 +1161,16 @@
   当前 `DisplayConfig`：DSI-1 2560x1600@120、`transform=0`，DP-1 3840x2160@60、`transform=0`。
   临时调试 drop-in 已删除。传感器矩阵本身仍为 `0,-1,0;-1,0,0;0,0,1`。
 - 用户表示方向已正确，旋转跟随将稍后实测；当前没有“旋转后自动切换”的实机结论，不能夸大。
+
+### 2026-12-23 09:05 更新：相机离线调研（本轮唯一剩余目标）
+
+- 只读提取/检查原厂 `vendor.img` 的相机模块：`/lib64/camera/` 有
+  `com.qti.sensor.qtech_s5k4h7.so`、`com.qti.sensor.TXD_ov13b10.so`（另有 ofilm 变体）、
+  `com.qti.sensormodule.qtech_s5k4h7.bin`（112,440 B）、`TXD_ov13b10.bin`（106,536 B）、
+  `com.qti.eeprom.qtech_s5k4h7.so` 等；只做 `strings`/hex 分析，没有执行 vendor 二进制，
+  没有给相机上电或写寄存器。详细清单与后续步骤见 [camera-bringup.md](camera-bringup.md)。
+- 主线 `ov13b10.c` 仅 ACPI match（无 OF `of_match_table`），且要求 19.2 MHz 外部时钟；
+  本机 DTBO 的 MCLK1/MCLK3 `clock-rates=0x16e3600` = 24 MHz。前摄 S5K4H7 无主线 driver。
+  原厂 DTBO 前后摄均 `cci-master=1`，CSIPHY 1/3、reset GPIO 92/109、MCLK3/MCLK1、
+  共享固定电源 2.8V/GPIO84、1.2V/GPIO99、1.8V/GPIO78；camss/camcc/cci 仍 disabled。
+- 相机未修复；本轮没有在相机硬件上做任何尝试上电。当前目标继续保留为 active。

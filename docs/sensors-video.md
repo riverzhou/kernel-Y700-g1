@@ -296,6 +296,11 @@ SM8250 存在，但 Y700 DTS 目前 `camss/cci0/cci1/camcc` 都 disabled，且 S
 S5K4H7 主线驱动、OV13B10 驱动适配、VCM/EEPROM、CAMSS/CSIPHY/CCI 与 camcc runtime PM、
 按本机 DTBO 核对的电源/时钟/reset 时序，然后才可上电验证。当前保持禁用。
 
+进一步只读核对（见 [camera-bringup.md](camera-bringup.md)）：原厂 `vendor.img` 中有
+`com.qti.sensormodule.qtech_s5k4h7.bin` / `TXD_ov13b10.bin` 等 Chromatix 数据，但
+主线 `ov13b10.c` 还要求 19.2 MHz 外部时钟，而本机 DTBO 配置的是 24 MHz；后续需要先
+解析/审阅原厂寄存器序列并移植 sensor driver，不能只把 CAMSS 状态改成 okay。
+
 ## 7. Bluetooth A2DP（已通过）
 
 - 内核/BlueZ：`CONFIG_BT_HCIUART_QCA=y`、hci0 UP RUNNING；`bluetoothctl show` 的控制器 UUID

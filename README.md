@@ -76,7 +76,7 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 | 桌面软件 | ✅ Google Chrome **159.0.8154.112**（官方 arm64 .deb，非 snap）；snapd 已彻底移除（nosnap pin；保留 gnome-shell 依赖的 gir1.2-snapd-2 / libsnapd-glib-2-1 两个 GLib 库） |
 | 传感器（开发版 #44） | ✅ SLPI Sensor Core：加速度计、陀螺仪、光线、距离、罗盘均实机读到数据；`iio-sensor-proxy` 报 `HasAccelerometer/HasAmbientLight/HasProximity=true`，`ssccli --sensor gyroscope` 读到三轴角速度；加速度计挂载矩阵修正为 90° 旋转，横放支架方向正确（用户确认）；GNOME 原生环境光调节已关闭，改用带平滑的 `tb9707f-als`。详见 [docs/sensors-video.md](docs/sensors-video.md) |
 | 视频硬解（开发版 #44） | ✅ `qcom-iris` + `qcom-va-driver`：FFmpeg VA-API 通过 H.264/HEVC/VP9 720p/1080p/4K 8-bit（90/120 帧 rc=0）及 HEVC Main10/VP9 Profile 2 10-bit；直接 V4L2 H.264 120 帧无内核错误；Chrome 本地 4K H.264/VP9 与 10-bit HEVC/VP9 播放通过，GPU 进程占用 `/dev/video0`；登录后经代理在 YouTube 播放 2160p60（3840×2160）通过，`corruptedVideoFrames=0`。详见 [docs/sensors-video.md](docs/sensors-video.md) |
-| 相机 / GPS（开发版 #44） | ⏳ 相机硬件为后摄 OV13B10 + GT9768、前摄 S5K4H7，但主线无 S5K4H7 驱动、OV13B10 驱动只有 ACPI 匹配、CAMSS/CAMCC 未启用，保持禁用；**GPS/GNSS：本机 APQ 无 GNSS 固件/DT/权限声明，硬件链路不存在，无法修复** |
+| 相机 / GPS（开发版 #44） | ⏳ 相机硬件为后摄 OV13B10 + GT9768、前摄 S5K4H7，但主线无 S5K4H7 驱动、OV13B10 驱动只有 ACPI 匹配、CAMSS/CAMCC 未启用，保持禁用；详见 [camera-bringup.md](docs/camera-bringup.md)。**GPS/GNSS：本机 APQ 无 GNSS 固件/DT/权限声明，硬件链路不存在，无法修复** |
 | Bluetooth A2DP（开发版 #44） | ✅ HUAWEI FreeBuds 4E（`48:05:E2:90:70:6B`）已配对/连接；PipeWire A2DP SBC，默认 sink 为 FreeBuds；`pw-play` 440/660 Hz 立体声测试音，流显示到 FreeBuds 的 `playback_FL/FR [active]`，用户确认双耳听到。HFP/麦克风回传未测 |
 
 > 实机验证：重启后 SSH 重新连入，`uptime` 0 分钟、`systemd is-system-running = running`、
