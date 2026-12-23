@@ -1487,3 +1487,17 @@
   重启，22s 后 bl_power 仍为 0、只有 `idle inhibitor ON` 没有 screen off；恢复
   IDLE_TIMEOUT=180、服务 active、journal 无 PAM 刷屏。假 backlight 目录模拟
   （2s）：无 inhibit → bl_power=1；inhibit true → 仍为 0。屏幕当前 bl_power=0。
+
+### 2026-12-23 15:00–15:12 相机预览性能第一轮
+
+- 基线（helper preview→/dev/null，含启动）：前 12 帧 2047 ms、后 8 帧 1794 ms。
+  helper `powf` 改为 4096 项 gamma LUT；GTK app 用 `Gdk.MemoryTexture.new`
+  （R8G8B8 + GLib.Bytes）代替 GdkPixbuf/弃用 `new_for_pixbuf`，每帧 PIL 解码一次，
+  状态栏加实测 fps。
+- 第一轮 Xvfb 状态栏：前 18.3 fps、后 11.8 fps。再把预览默认改为 4×4 binning
+  （`--preview-bin 2|4` 默认 4；前 816×612、后 1052×780；半幅/全幅 snapshot 不变）：
+  前 28.2 fps、后 18.5 fps（Xvfb 软件渲染值，真实桌面待复测）。
+- 验证：helper 前 16 帧 1191 ms、后 12 帧 1156 ms（含启动）；半幅 snapshot 仍
+  1560×2104。测试用 Xvfb/openbox/xdotool 已卸载，`systemctl --failed` 空，
+  y700-screen-toggle active。目标继续 active；下一项：原厂 tuning 颜色分析/CCM、
+  raw→bin 融合、GPU、录像。

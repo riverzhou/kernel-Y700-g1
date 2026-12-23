@@ -367,3 +367,8 @@
   （`setpriv --reuid/--regid --init-groups`，不要每秒用 runuser，会刷 PAM 日志）。
   GNOME 的 `power-button-action` 没有“只熄背光不挂起”的选项，所以这条刚需只能
   由独立守护实现，并让 GNOME 原生 idle blank/dim 保持关闭。
+- **预览吞吐**：小 C helper 中逐像素 `powf` 是首个瓶颈；4096 项 gamma LUT 后前
+  18.3/后 11.8 fps（Xvfb），再改用 4×4 binning 预览（前 816×612/后 1052×780）
+  达 28.2/18.5 fps。app 的 PIL 二次解码和 GdkPixbuf 拷贝也去掉，用
+  `Gdk.MemoryTexture.new(..., Gdk.MemoryFormat.R8G8B8, GLib.Bytes.new(data), stride)`
+  直接上传纹理。四分之一预览的“拍照”是预览分辨率，高清照片要 `--full`。

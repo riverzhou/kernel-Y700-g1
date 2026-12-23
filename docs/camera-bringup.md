@@ -241,3 +241,26 @@ vendor 二进制。解析结果保存在 `work/*-module-summary.txt` 与
 - 仍有限：全幅双线性去马赛克无 CCM/降噪/LSC；高清拍照期间预览暂停约 4–5 s；
   libcamera helper/tuning 仍未完成。测试用 Xvfb/openbox/xdotool 已卸载，
   `systemctl --failed` 为空、gdm3/NetworkManager active、WiFi 正常。
+
+## 10. 2026-12-23 15:00 性能优化：gamma LUT + 4×4 预览 + MemoryTexture
+
+- 基线：修改前 helper preview 输出 /dev/null，前摄 12 帧合计 2047 ms、后摄 8 帧
+  1794 ms（命令总耗时，含启动）。后摄 4208×3120 raw 的像素量约为前摄 1.64×。
+- 第一轮：
+  - 把每像素 3 次 `powf` 换成 4096 项 gamma LUT，预览/半幅/全幅共用。
+  - GTK 应用改为每帧只解码一次 RGB（不再在 worker 和解码 drain 各做一次）；
+    预览纹理从 `GdkPixbuf`+弃用 `Gdk.Texture.new_for_pixbuf` 改为
+    `Gdk.MemoryTexture.new(..., Gdk.MemoryFormat.R8G8B8, GLib.Bytes, stride)`，
+    去掉一次拷贝；状态栏增加 2 秒窗口实测 fps。
+  - 首轮结果：Xvfb 状态栏前摄 **18.3 fps**、后摄 **11.8 fps**；helper 前 12 帧
+    1199 ms、后 8 帧 1128 ms（均含启动）。
+- 第二轮：预览默认 4×4 binning（`--preview-bin 2|4`，默认 4）：
+  - 前摄 816×612、后摄 1052×780；每 4×4 块均摊 4 R / 8 G / 4 B，再做 AWB/色调/
+    gamma LUT；半幅 snapshot（2×2）和 `--full` 原生仍然保留。
+  - Xvfb 状态栏实测前摄 **28.2 fps**、后摄 **18.5 fps**（前摄提升约 4.8×，
+    后摄约 4.1×，相对最初约 4–7 fps 的报告；Xvfb 软件渲染值，真机待复测）。
+  - 预览 sysfs/实测：`--preview --iters 16` 前摄 16 帧 1191 ms、后摄 12 帧
+    1156 ms（含启动）；snapshot `--focus 512 --iters 1` 仍输出 1560×2104 半幅。
+- 剩余瓶颈：每帧仍把 13M 原始像素 unpack 到 px 数组再由 bin4 读回；下一步可在
+  一次 raw 解码中直接求 4×4 块并同时算 stats，或交 GPU/EGL 去马赛克；颜色/CCM、
+  录像、硬件加速仍在后续目标内。
