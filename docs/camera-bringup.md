@@ -1,7 +1,8 @@
 # 相机专项 bring-up（2026-12-23 起）
 
-状态：**前后摄均已实机 probe、以自动曝光预览并保存 JPEG；用户态是自建软件 ISP
-（无 libcamera），仍有限制，暂不把相机标为“完全修复/已发布”。** 所有上电参数都必须能回到本机
+状态：**前后摄均已实机 probe、以自动曝光预览并保存 JPEG；后摄 GT9768 VCM
+（0x0c）已接入并完成自动对焦初版。用户态是自建软件 ISP（无 libcamera），仍有限制，
+暂不把相机标为“完全修复/已发布”。** 所有上电参数都必须能回到本机
 TB-9707F 的 DTBO / 原厂 vendor 镜像，不能从其它 SM8250 机型复制。
 
 ## 1. 本机硬件链路的权威证据
@@ -157,3 +158,34 @@ vendor 二进制。解析结果保存在 `work/*-module-summary.txt` 与
   - 切换相机偶尔会出现一次 CCI timeout；应用有重试，CLI 需要重跑一次。
 - 回归：同一 boot 下 gdm3/NetworkManager active、WiFi 连接正常、IRIS ready 节点仍
   存在；`systemctl --failed` 为空。未做用户登录后的音频/USB/传感器完整回归。
+
+## 7. GT9768 VCM 与后摄自动对焦（camera10，进行中）
+
+- **VCF/VAF 与地址**：`qcom,actuator0` 的 VAF 对应主线 `vreg_l7c_2p85`
+  （min 2,856,000 / max 3,104,000 µV，DTBO）。驱动 probe 读出启动电压
+  3,008,000 µV，保持 boot 默认不重设。后摄 streaming 期间按 stock 顺序使能
+  VAF；在 `/dev/i2c-23`（CCI1 bus1）上以 I2C 读扫描确认唯一响应地址是 **7-bit
+  0x0c**（0x12/0x18/0x1a/0x1c/0x20 等均 NAK），reg0x00 读回 0xe9。
+- **GT9768 寄存器**：Power-on 默认 regs `06=01,07=20`；按本机 `TXD_ov13b10.bin`
+  的 `actuatorDriver` init 序列写入 `02=00,03=00,04=00,06=00,07=01,08=20,09=00,0a=00`。
+  读回 `06=00,07=01`（`08` 写 0x20 读回 0，可能只读/状态位；按原厂序列照写），
+  未确认寄存器不猜。
+- **DAC 实测**：写 `regs 0x03/0x04`（big-endian 10-bit DAC）。固定焦点扫描
+  （固定曝光/增益的快速连拍）在 0..704 范围内块梯度曲线约在 DAC 416–464 处峰值
+  （例：DAC 0=122、256=147、320=197、384=257、416=279、448=274、512=258、
+  544=247、640=168、704=130）。DAC 512/448 的实拍图片肉眼看清晰；聚焦曲线随场景
+  会移动，不能写死。
+- 驱动实现：在 `y700-camera.c` 内加入 VCM 读写（同一 CCI adapter，addr 0x0c），
+  OV13B10 start_streaming 时先做 GT9768 init，再应用 `V4L2_CID_FOCUS_ABSOLUTE`
+  （0..1023，默认 512）；运行中 focus 控制更改走 s_ctrl 写 DAC。DTS 的
+  camera_rear 节点加 `vaf-supply = <&vreg_l7c_2p85>`。
+- 自动对焦：`y700-cam --camera rear --autofocus` 在稳定曝光后做 9 点粗扫
+  （0..1023 step128）+ 以粗扫峰值中心 ±96 step24 细扫；每个点设 focus 后 sleep
+  85 ms、丢弃 2 帧、取 1 帧，以 16×16 原始块的 2×2-binned luma 平均值计算相邻块
+  梯度平方和。实测室内场景选择 DAC=464（sharpness 10.10，粗扫 512=9.99），
+  最终 PPM 可见清晰网罩/线缆（之前不合焦时模糊）。`--preview --autofocus` 会先做
+  同一扫描再开始预览（约 4 s 启动）。
+- **仍有限制**：AF 是简单对比度扫描，低光/运动/低纹理可能错峰；只做后摄；当前
+  `gt9768` 由 y700-camera 集成，不是独立通用 VCM 驱动；无 EEPROM/OTP 校准、闪光灯、
+  录像、RAW DNG、libcamera/PipeWire。下一步若继续：把 VCM/EEPROM 拆成标准
+  subdev、增加对焦区域/平滑、验证多场景与模式。

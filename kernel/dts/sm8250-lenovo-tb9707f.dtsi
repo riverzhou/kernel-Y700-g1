@@ -791,6 +791,7 @@
 		avdd-supply = <&camera_vana>;
 		dvdd-supply = <&camera_vdig>;
 		dovdd-supply = <&camera_vio>;
+		vaf-supply = <&vreg_l7c_2p85>;
 
 		clocks = <&camcc CAM_CC_MCLK3_CLK>;
 		clock-names = "xvclk";

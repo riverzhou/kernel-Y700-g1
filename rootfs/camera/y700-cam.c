@@ -32,6 +32,7 @@
 
 #define MEDIA_DEV "/dev/media0"
 #define SYS_VIDEO "/sys/class/video4linux"
+#define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 
 enum camera_id {
 	CAM_FRONT = 0,
@@ -630,7 +631,117 @@ struct capture_options {
 	int settle_iterations;
 	int preview;
 	int rotation;
+	int focus;		/* -1: leave driver default */
+	int autofocus;
 };
+
+static double luma_block_mean(const uint16_t *px, unsigned int w,
+			      unsigned int x0, unsigned int y0)
+{
+	double sum = 0.0;
+	int n = 0;
+	/* 16x16 raw pixels -> 8x8 2x2-binned luma samples. */
+	for (unsigned int y = y0; y < y0 + 16; y += 2) {
+		for (unsigned int x = x0; x < x0 + 16; x += 2) {
+			double r = px[(size_t)y * w + x + 1];
+			double gr = px[(size_t)y * w + x];
+			double gb = px[(size_t)(y + 1) * w + x + 1];
+			double b = px[(size_t)(y + 1) * w + x];
+			double g = (gr + gb) * 0.5;
+			if (r >= 995 || g >= 995 || b >= 995)
+				return -1;
+			sum += 0.299 * r + 0.587 * g + 0.114 * b;
+			n++;
+		}
+	}
+	return n ? sum / n : -1;
+}
+
+static double raw_sharpness(const uint16_t *px, unsigned int w, unsigned int h)
+{
+	double sum = 0.0;
+	unsigned long n = 0;
+
+	/*
+	 * Compare 8x8 green block averages instead of adjacent pixels.  The
+	 * rear camera's low-light raw stream is dominated by per-pixel noise;
+	 * block averaging suppresses that noise and leaves scene edges.
+	 */
+	for (unsigned int y = 16; y + 32 < h; y += 16) {
+		for (unsigned int x = 16; x + 32 < w; x += 16) {
+			double a = luma_block_mean(px, w, x, y);
+			double dxp = luma_block_mean(px, w, x + 16, y);
+			double dyp = luma_block_mean(px, w, x, y + 16);
+			if (a < 0 || dxp < 0 || dyp < 0)
+				continue;
+			double dx = dxp - a;
+			double dy = dyp - a;
+			sum += dx * dx + dy * dy;
+			n++;
+		}
+	}
+	return n ? sum / n : 0.0;
+}
+
+/* Set focus, let queued frames drain, then return one measurement frame. */
+static int capture_at_focus(struct v4l2_ctx *ctx, int sfd, int focus,
+			    uint8_t *frame, uint16_t *px, unsigned int w,
+			    unsigned int h, unsigned int stride)
+{
+	if (set_ctrl_value(sfd, V4L2_CID_FOCUS_ABSOLUTE, focus) < 0) {
+		perror("set focus");
+		return -1;
+	}
+	/* Give the VCM time to move and CAMSS time to retire old buffers. */
+	usleep(85000);
+	for (int i = 0; i < 2; i++) {
+		if (v4l2_dequeue_copy(ctx, frame, (size_t)w * h * 2) <= 0)
+			return -1;
+	}
+	if (v4l2_dequeue_copy(ctx, frame, (size_t)w * h * 2) <= 0)
+		return -1;
+	unpack_raw10(frame, w, h, stride, px);
+	return 0;
+}
+
+static int autofocus_sweep(struct v4l2_ctx *ctx, int sfd, uint8_t *frame,
+			   uint16_t *px, unsigned int w, unsigned int h)
+{
+	static const int coarse[] = { 0, 128, 256, 384, 512, 640, 768, 896, 1023 };
+	int best = 512;
+	double best_score = -1.0;
+
+	for (unsigned int i = 0; i < ARRAY_SIZE(coarse); i++) {
+		if (capture_at_focus(ctx, sfd, coarse[i], frame, px, w, h,
+				     ctx->stride))
+			return -1;
+		double score = raw_sharpness(px, w, h);
+		fprintf(stderr, "af coarse: focus=%4d sharpness=%.2f\n",
+			coarse[i], score);
+		if (score > best_score) {
+			best_score = score;
+			best = coarse[i];
+		}
+	}
+
+	int center = best;
+	for (int delta = -96; delta <= 96; delta += 24) {
+		int focus = clamp_int(center + delta, 0, 1023);
+		if (capture_at_focus(ctx, sfd, focus, frame, px, w, h,
+				     ctx->stride))
+			return -1;
+		double score = raw_sharpness(px, w, h);
+		fprintf(stderr, "af fine: focus=%4d sharpness=%.2f\n",
+			focus, score);
+		if (score > best_score) {
+			best_score = score;
+			best = focus;
+		}
+	}
+
+	fprintf(stderr, "af: selected DAC=%d sharpness=%.2f\n", best, best_score);
+	return best;
+}
 
 static int snapshot(struct capture_options *opt)
 {
@@ -663,6 +774,8 @@ static int snapshot(struct capture_options *opt)
 		perror("set exposure");
 	if (gain >= 0 && set_ctrl_value(sfd, V4L2_CID_ANALOGUE_GAIN, gain) < 0)
 		perror("set analogue gain");
+	if (opt->focus >= 0)
+		set_ctrl_value(sfd, V4L2_CID_FOCUS_ABSOLUTE, opt->focus);
 	if (v4l2_open_capture(&ctx, video_node, cam->width, cam->height)) {
 		fprintf(stderr, "open capture failed\n");
 		goto out;
@@ -707,6 +820,15 @@ static int snapshot(struct capture_options *opt)
 			    set_ctrl_value(sfd, V4L2_CID_ANALOGUE_GAIN, gain) < 0)
 				perror("set analogue gain");
 		}
+	}
+	if (opt->autofocus && cam->id == CAM_REAR) {
+		int best = autofocus_sweep(&ctx, sfd, frame, px, cam->width,
+					   cam->height);
+		if (best < 0)
+			goto out;
+		if (capture_at_focus(&ctx, sfd, best, frame, px, cam->width,
+				     cam->height, ctx.stride))
+			goto out;
 	}
 	if (frame_len > (size_t)cam->width * cam->height * 2)
 		frame_len = (size_t)cam->width * cam->height * 2;
@@ -767,9 +889,17 @@ static int preview_frames(struct capture_options *opt)
 		perror("set exposure");
 	if (gain >= 0 && set_ctrl_value(sfd, V4L2_CID_ANALOGUE_GAIN, gain) < 0)
 		perror("set analogue gain");
+	if (opt->focus >= 0)
+		set_ctrl_value(sfd, V4L2_CID_FOCUS_ABSOLUTE, opt->focus);
 	if (v4l2_stream(&ctx, 1)) {
 		perror("VIDIOC_STREAMON");
 		goto out_close;
+	}
+	if (opt->autofocus && cam->id == CAM_REAR) {
+		int best = autofocus_sweep(&ctx, sfd, frame, px, cam->width,
+					   cam->height);
+		if (best >= 0)
+			set_ctrl_value(sfd, V4L2_CID_FOCUS_ABSOLUTE, best);
 	}
 
 	for (;;) {
@@ -832,6 +962,8 @@ int main(int argc, char **argv)
 		.forced_exposure = 0,
 		.forced_gain = -1,
 		.rotation = -1,
+		.focus = -1,
+		.autofocus = 0,
 	};
 	static const struct option opts[] = {
 		{ "camera", required_argument, 0, 'c' },
@@ -843,11 +975,13 @@ int main(int argc, char **argv)
 		{ "no-ae", no_argument, 0, 'N' },
 		{ "preview", no_argument, 0, 'p' },
 		{ "rotation", required_argument, 0, 'R' },
+		{ "focus", required_argument, 0, 'f' },
+		{ "autofocus", no_argument, 0, 'F' },
 		{ "help", no_argument, 0, 'h' },
 		{ 0, 0, 0, 0 }
 	};
 	int c;
-	while ((c = getopt_long(argc, argv, "c:o:r:e:g:n:NpR:h", opts, NULL)) != -1) {
+	while ((c = getopt_long(argc, argv, "c:o:r:e:g:n:NpR:f:Fh", opts, NULL)) != -1) {
 		switch (c) {
 		case 'c':
 			if (!strcmp(optarg, "front")) o.cam = CAM_FRONT;
@@ -862,6 +996,8 @@ int main(int argc, char **argv)
 		case 'N': o.ae = 0; break;
 		case 'p': o.preview = 1; break;
 		case 'R': o.rotation = atoi(optarg); break;
+		case 'f': o.focus = atoi(optarg); break;
+		case 'F': o.autofocus = 1; break;
 		default: usage(argv[0]); return 2;
 		}
 	}
