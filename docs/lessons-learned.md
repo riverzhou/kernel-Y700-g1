@@ -376,3 +376,7 @@
   融合成一次 pass 后，前/后预览从 28.2/18.5 提到 30.0/29.8 fps（Xvfb）。extract
   finish 共用函数时别忘了里面依赖的全局初始化（`init_gamma_lut()`）也要移进去，
   否则所有输出为黑。
+- **IRIS 编码器**：`/dev/video15` 的 `h264_v4l2m2m` 在 ffmpeg 中可实时 30fps 硬件
+  H.264。直接喂 816×612 或 832×640 会花屏，pad 到宽高均为 128 倍数
+  （front 896×640 / rear 1152×896）后正常；不要误以为是 DTS/首包警告。ffmpeg 解码
+  首包仍会报一次 `missing picture in access unit with size 27`，完整解码返回 0。

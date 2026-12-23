@@ -301,3 +301,26 @@ vendor 二进制。解析结果保存在 `work/*-module-summary.txt` 与
   两次拍照后预览进程都自动恢复；界面只剩“切换前后摄像头 / 旋转画面 /
   重新对焦 / 拍照”。拍照期间预览暂停数秒（后摄含 AF），这期间按钮切换会被忽略。
 - 未完成仍是颜色（CCM/AWB/降噪）、录像、GPU/硬件加速；但拍照输出已统一为全幅。
+
+## 13. 2026-12-23 15:22 硬件 H.264 录像（IRIS encoder）
+
+- 设备本来就枚举出 `/dev/video15`：`qcom-iris-encoder`（iris_driver），V4L2 M2M，
+  输入 NV12，输出 H264/HEVC（128×128–8192×8192）。以前只验证了 `qcom-iris-decoder`
+  的硬解；现在用 ffmpeg 的 `h264_v4l2m2m` 做硬件编码。
+- 关键实测：ffmpeg testsrc 在 1024×768/896×768/1024×640 正常；在 816×612/832×640
+  输出是横向花屏（不是 DTS 警告，是图像损坏）。把输入 pad 到宽高都 128 的倍数
+  （`pad=ceil(iw/128)*128:ceil(ih/128)*128:0:0:black`）后 camera PPM 流正常解码。
+  结论：iris 编码器至少要求宽度 128 对齐（是否全部高度要求尚未细分）；不改相机硬件。
+- 应用新增“开始录像/停止录像”：预览线程把每帧组件 PPM 写入 ffmpeg stdin，
+  ffmpeg 参数 `-f image2pipe -vcodec ppm -framerate 30 -i - -an -vf pad... -pix_fmt nv12
+  -c:v h264_v4l2m2m -b:v 6M`，输出 `~/Pictures/Y700 Camera/VID_*.mp4`。
+  录时禁止切换摄像头/旋转/对焦/拍照（先停止录像），异常/关闭会关 stdin 收尾。
+  当前无音频轨。`/tmp/y700-camera-ffmpeg.log` 存 ffmpeg stderr。
+- Xvfb 实测：
+  - 前摄 5.7s 录像：H.264 896×640，30/1 fps，172 帧，约 23.2 MB；停止后预览恢复。
+  - 后摄（先 AF）5.53s 录像：H.264 1152×896，30/1 fps，167 帧；停止后预览恢复。
+  - 解码出的画面内容正确（右侧/下方为 pad 黑边）；ffmpeg 解码开始会报一次
+    `missing picture in access unit with size 27`（小 SPS 包），完整解码
+    `ffmpeg -v error -i file -f null -` 返回 0；后续可再优化封装/首包。
+- 当前仍为“软件 ISP 预览 + 硬件 H.264 编码”，GPU 去马赛克/缩放、硬件 ISP、
+  DSP/FastRPC 未接；音频、录时变焦/分辨率切换、HEVC、码率是否生效待完善。
