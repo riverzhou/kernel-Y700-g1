@@ -200,3 +200,25 @@ ibus-gtk4
 - 电源键亮/熄屏、任意输入唤醒和挂起恢复的代码路径未改（之前已验证）；仍需在
   用户实际暂停视频后观察一次“无 inhibitor → 180 s 自动熄屏”。测试结束当前屏幕
   `bl_power=0`、brightness=1926，守护 active。
+
+## 8. 2026-12-24 更新：s2idle 恢复黑屏（r4 / kernel #59）
+
+- 现象：GNOME 手点挂起；按电源键后背光亮但屏黑。上一 boot journal 根因链：
+  `ibb: Enabled check timed out` → `panel-novatek-nt36523 ... failed to enable
+  ibb regulator: -110` → `[NVT-ts-spi] ... download firmware failed`。系统实际
+  已 `PM: suspend exit` 并可 SSH；只是 `nt36523_prepare()` 在 IBB regulator_enable
+  失败时提前返回，未做 panel reset/init 所以屏黑；触摸 resume 依赖该 reset，
+  也一起失败。daemon 设置 `bl_power=0` 所以背光亮。
+- **修复（patch 0063，DTS-only）**：`display_panel` 删除 `lab-supply`/`ibb-supply`，
+  `&pm8150l { labibb { status = "disabled"; }; };`；保留 bootloader 已配置的
+  LAB/IBB，不让 unprepare 关闭后再 re-enable。无电压/时序/寄存器值改动。
+  这与 0049 之前 (#14) 挂起/唤醒及触摸正常的验证一致。
+- **验证**：`rtcwake -m mem -s 12` 自动唤醒，`suspend_stats success=1 fail=0`、
+  `PM: suspend exit`；恢复后无 IBB/panel/NVT 错误；taint=0。RTC 唤醒已自动
+  验证，GNOME 内“挂起 + 物理电源键”仍需用户手测确认（同一 resume 路径）。
+- 恢复后仍有既有 SLPI `sensor_process` crash→remoteproc 自动恢复、
+  `geni_i2c 884000`/bq27xxx 温度瞬时读错；不影响屏/触摸恢复，本轮未修。
+- r4 使用 kernel **#59**，镜像 `artifacts/boot/boot-y700-7.3.10-r4.img`
+  （SHA-256 `c3152170199cd0eafd1275f28a1871d9e69796d63278482910ab2ce728901aa7`）。
+- Vulkan：仅 GTK4 应用设 `GSK_RENDERER=vulkan`（Turnip ICD）；GNOME Shell/Mutter
+  50.1 没有 Vulkan compositor，详见 docs/status.md 同日记录。

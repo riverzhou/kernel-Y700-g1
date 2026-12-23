@@ -1,0 +1,48 @@
+From 77c9b5d40ae02cf309be55d2adbb25071d8ca6ff Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Thu, 24 Dec 2026 07:31:11 +0800
+Subject: [PATCH] arm64: dts: qcom: y700: keep PM8150L LAB/IBB out of panel
+ power cycle
+
+---
+ arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi | 13 ++++++++++---
+ 1 file changed, 10 insertions(+), 3 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+index 58b0d7d8c..4d80737d1 100755
+--- a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+@@ -933,8 +933,6 @@ display_panel: panel@0 {
+ 		 */
+ 		vddio-supply = <&vreg_l14a_1p88>;
+ 		vdd-supply = <&vreg_l11c_3p0>;
+-		lab-supply = <&lab>;
+-		ibb-supply = <&ibb>;
+ 		reset-gpios = <&tlmm 75 GPIO_ACTIVE_LOW>;
+ 		backlight = <&backlight>;
+ 		rotation = <90>;
+@@ -1291,11 +1289,20 @@ &venus {
+  * Register bases verified on hardware: LAB @0xde00, IBB @0xdc00,
+  * PERPH_TYPE reads 0x24 (LAB) / 0x20 (IBB) on SPMI USID 5.
+  * Interrupt spec mirrors upstream pmi8998.dtsi, translated to USID 5.
++ *
++ * 2026-12-24: keep them out of the panel's regulator_enable/disable path.
++ * Applying the vendor panel sequence through this upstream labibb driver
++ * makes nt36523_prepare() fail on s2idle resume with:
++ *   "ibb: Enabled check timed out" / "failed to enable ibb regulator: -110"
++ * -> panel init is skipped, backlight still toggles, display stays black.
++ * The bootloader leaves LAB/IBB configured and the panel worked through
++ * suspend/resume before these two supply references were added.  Leave the
++ * PM8150L block disabled so the kernel does not turn them off on unprepare.
+  */
+ &pm8150l {
+ 	labibb {
+ 		compatible = "qcom,pmi8998-lab-ibb";
+-		status = "okay";
++		status = "disabled";
+ 
+ 		ibb: ibb {
+ 			interrupts = <0x5 0xdc 0x2 IRQ_TYPE_EDGE_RISING>,
+-- 
+2.43.0
+

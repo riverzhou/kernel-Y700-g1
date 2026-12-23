@@ -473,3 +473,53 @@
 - 不夸大：Spectra IPE/BPS/ICP/DSP 仍未接入主线；硬件 ISP 调研/移植风险文档保留。
   颜色/AWB 保持“rough enough”，不要再碰稳定默认；任何新改动都要保留 va6/camera13
   回退镜像和技术边界。
+
+## 18. 2026-12-24 复盘：s2idle 恢复黑屏 / Vulkan 边界
+
+### 18.1 背光亮但屏黑：先把 IBB enable 失败和 UI/背光分开
+
+- 看到“按电源键背光亮、屏黑”，不要先重装 GNOME 或换 GNOME；先取上一 boot
+  journal：`journalctl -b -1 | grep -iE "suspend exit|panel|ibb|nvt"`。本次关键
+  错误是 `ibb: Enabled check timed out` → `panel-novatek-nt36523 ... failed to
+  enable ibb regulator: -110` → `NVT-ts-spi ... download firmware failed`。
+- 面板 `nt36523_prepare()` 顺序：vddio→vdd→lab→ibb→reset→init；`regulator_enable`
+  返回错误就 return，不执行 reset/init。`bl_power` daemon 只会写背光，所以仍
+  会“亮背光”。触摸 resume 依赖 panel reset/init，所以 NVT download failure 是
+  第二级症状，不需要单独修触摸。
+- 根因回归：0049 增加 panel `lab-supply`/`ibb-supply` 并启用 qcom-labibb；boot 时
+  bootloader 已配置 LAB/IBB，所以 boot 看似正常；挂起 unprepare 关闭后，resume
+  的 re-enable on PM8150L 一直等不到 VREG_OK/ENABLE。之前 #14 没有 kernel 管这
+  两条 rail，挂起/触摸验证正常。**删掉 supply 引用并 disable labibb 节点**后，
+  回到 bootloader 配置状态即可；不改电压、时序、寄存器值。
+- 进程教训：DTS 里“按 vendor 顺序加齐 supply”不一定更好；每加一个 regulator
+  消费者都要测 **boot→挂起→唤醒**。boot 通过不代表 resume 通过；bootloader 留下
+  的 regulator 状态可能掩盖 enable 路径 bug。对无法验证 re-enable 的 regulator
+  先不要纳入 kernel 生命周期（或标记好备选回退）。
+- 验证约定：`rtcwake -m mem -s 12` 可无人值守触发 `/sys/power/suspend_stats`
+  并核 `success/fail`、`PM: suspend exit`、错误是否消失；这验证内核 resume，
+  但仍要用户手测物理电源键 + GNOME 挂起入口。恢复后 `PDM: sensor_process crash`
+  → SLPI remoteproc recover、geni_i2c/bq27xxx 温度读错仍存在（既往，另一问题），
+  不要在文档宣称“恢复后 dmesg 完全干净”。不要把 SLPI crash 误认为本次屏黑的
+  原因；panel error 才是直接阻断。
+- 构建：仅改 DTS 不会自动增加 uname build 号。要区分发布内核，可 touch
+  `init/version-timestamp.c` 强制 version.o 重建/relink，让 `scripts/build-version`
+  将 `.version` 从58→59；最终 `boot-y700-7.3.10-r4.img` = #59。记录 SHA，
+  保留上一版 r3 image。
+
+### 18.2 “GNOME 完全 Vulkan”不是环境变量能实现的
+
+- 先验证技术事实：`strings /usr/lib/aarch64-linux-gnu/libmutter-18.so.0` 无
+  `vulkan`；gnome-shell ldd 只链接 libmutter-clutter/cogl/mtk，不链接 libgtk4；
+  Mutter 50.1 无 Vulkan compositor（只有 GTK4 的 GSK 有 Vulkan renderer）。
+  不要设置一个 `GSK_RENDERER=vulkan` 就宣称“整个 GNOME 已 Vulkan”。
+- 能做的最好准备：GTK4 应用（Files/Settings 等）设置
+  `GSK_RENDERER=vulkan` + `VK_DRIVER_FILES=/usr/share/vulkan/icd.d/freedreno_icd.json`。
+  写入 `/etc/environment`、`/etc/environment.d/*.conf`、用户
+  `~/.config/environment.d/*.conf`，下次登录生效。
+- 验证方式：`gtk4-rendernode-tool render --renderer=vulkan` 在临时 Xvfb 下成功，
+  强制 `VK_DRIVER_FILES=freedreno_icd.json` 仍成功，输出与 GL 输出逐像素一致；
+  `vulkaninfo --summary` = Turnip Adreno (TM) 650/Mesa 26.2.4。测试完 purge Xvfb。
+  `runuser -l` 不走 systemd user environment generator，不能用它断言登录环境为空；
+  真实验证用用户登录后的 `systemctl --user show-environment | grep GSK_RENDERER`。
+- 如果用户要“整个 GNOME Shell 也 Vulkan”，唯一诚实答复是目前未实现/需要
+  新的 Mutter Vulkan 后端，属于大工程，不是配置项；不要重写或冒险改 GNOME 包。

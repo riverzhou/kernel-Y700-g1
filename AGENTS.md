@@ -14,19 +14,19 @@
 > 必须逐项与**本机**原厂 DTBO / 官方固件 / 实测证据核对后才能写入；不能从其它 SM8250
 > 机型猜参数；不确定就保持原厂状态或不启用驱动。详见 [docs/safety.md](docs/safety.md)。
 
-## 1. 当前状态（2026-12-23，最终正式版 r3 / camera14）
+## 1. 当前状态（2026-12-24，最终正式版 r4 / kernel #59）
 
 - 设备：Lenovo Legion Y700 Gen1，**TB-9707F**，SM8250-AC（Snapdragon 870），12 GB RAM，
   256 GB UFS。Bootloader 已解锁；**不要再上锁**。
-- 内核：Linux **7.3.10-y700**；当前 boot_a 为**最终相机版内核 #58**，
-  `artifacts/boot/boot-y700-7.3.10-camera14.img`（SHA-256
-  `4f9a5250a588d5f33736d642fc271c0c44cecd63ee9b3ea11e41324490cc0e9d`）。
-  WSL 源码树 HEAD `0bfcc8236`，分支 `y700-7.3.10`；46 个 ShioUmiusi patch +
-  14 个 Y700 patch（`0049`–`0062`），详见 [patches/README.md](patches/README.md)。
-- **最终正式版 tag：`y700-7.3.10-r3`**，同一提交的相机发布别名
-  `y700-7.3.10-camera14-final`（kernel #58 / camera14）。
-- 前一发布 tag：`y700-7.3.10-r2`；回退镜像 `boot-y700-7.3.10-va6.img` 与 camera13
-  继续保留。
+- 内核：Linux **7.3.10-y700 #59**；当前 boot_a 为**最终 r4**，
+  `artifacts/boot/boot-y700-7.3.10-r4.img`（SHA-256
+  `c3152170199cd0eafd1275f28a1871d9e69796d63278482910ab2ce728901aa7`）。
+  WSL 源码树 HEAD `77c9b5d40`，分支 `y700-7.3.10`；46 个 ShioUmiusi patch +
+  15 个 Y700 patch（`0049`–`0063`），详见 [patches/README.md](patches/README.md)。
+- **最终正式版 tag：`y700-7.3.10-r4`**（kernel #59）。上一版
+  `y700-7.3.10-r3` / `y700-7.3.10-camera14-final`（kernel #58 / camera14）。
+- 更早发布 tag：`y700-7.3.10-r2`、`y700-7.3.10-r1`；回退镜像
+  `boot-y700-7.3.10-va6.img`、camera13、camera14 继续保留。
 - 历史发布：`y700-7.3.10-r1`（build #39，tag `y700-7.3.10-r1`）保留作回退参考。
 - 运行环境：Ubuntu 26.04.1 ARM64，GNOME 50.1/Wayland + Vulkan Turnip，Chrome 159，
   IBus 中文输入；已关闭 GDM 自动登录，开机后手动登录。旧登录 keyring 已备份并重置，
@@ -35,7 +35,7 @@
   s2idle、电源键/息屏、中文输入、SLPI 传感器（重力/陀螺/光线/距离/罗盘）、
   Bluetooth A2DP、视频硬解（H.264/HEVC/VP9 8/10-bit）及 Chrome 经用户指定代理的
   YouTube 2160p60。
-- 相机（最终正式版 camera14，kernel #58）：前摄 S5K4H7 与后摄 OV13B10 经
+- 相机（最终正式版 camera14，kernel #59）：前摄 S5K4H7 与后摄 OV13B10 经
   `CONFIG_VIDEO_Y700_CAMERA=y` + `camss`/`camcc`/`cci0`/`cci1` 采 RAW10。
   “Y700 相机” GTK4 应用：前后摄切换、旋转、AE、软件 AWB、对焦、保存 JPEG；
   拍照始终全幅（前 3264×2448 / 后 4208×3120）；全幅拍照优先 EGL/GLES GPU
@@ -132,7 +132,7 @@
 - **V4L2 停流**：预览 helper 必须收到 SIGTERM/SIGINT 后正常 `v4l2_stream(0)`；
   `v4l2_dequeue_copy` 必须保留 3 s poll 超时。直接杀进程会触发
   `v4l2-subdev.c:484 call_s_stream` WARNING、CCI timeout 或卡死 DQBUF。
-- **最终内核 #58 / dmesg**：WSL HEAD `0bfcc8236`（patch 0062 补
+- **内核 #59 / dmesg**：WSL HEAD `77c9b5d40`（patch 0063 仅 DTS LAB/IBB 生命周期；0062 补
   `POWER_SUPPLY_ATTR(GAUGE_VOLTAGE)`，消除 `Property 76 skipped` 并暴露
   `gauge_voltage`）。最终干净启动：tainted=0，无 `WARNING:`/Call trace；
   仍有 11 条既有 err/warn 提示（DSI PHY deferred、fastrpc DMA range、BT HCI_IBS×2、
@@ -147,9 +147,42 @@
 - **发布流程**：改内核后只提交到 `patches/NNNN-*.patch` 并登记；构建
   `work/build_final.sh` → `work/pack_stage.sh <name>` → `work/camera/flash_camera.py`；
   仅写 boot_a、回读 SHA、重启确认 `uname`；保留 va6/camera13 回退。最终正式版
-  tag `y700-7.3.10-r3`，提交后 push 到 `origin` 与 `github`（含 tag）。
+  tag `y700-7.3.10-r4`，提交后 push 到 `origin` 与 `github`（含 tag）。
 - 证据/细节：`docs/status.md` 最后几节、`docs/camera-bringup.md` §20–21、
   `docs/charging.md` §11、`docs/lessons-learned.md` §17。
+
+### 挂起 / 唤醒 / Vulkan 边界（r4，不要回退）
+
+- **resume 黑屏根因（2026-12-24）**：GNOME 挂起后按电源键，背光亮但屏黑；上一
+  boot journal 有 `ibb: Enabled check timed out`、`panel-novatek-nt36523 ...
+  failed to enable ibb regulator: -110`，随后 `nvt_ts_resume ... download firmware
+  failed`。面板 `nt36523_prepare()` 在 IBB regulator_enable 失败即 return，没有
+  做 reset/init；触摸 resume 又需要面板 reset 完成后才能起。daemon 只是强制
+  `bl_power=0`，所以“背光亮、屏黑”。
+- **修复**：patch 0063 在 DTS 移除 `display_panel` 的 `lab-supply`/`ibb-supply`，
+  并 `&pm8150l { labibb { status = "disabled"; }; };`，让 bootloader 配置的
+  LAB/IBB 保持（与 0049 前已验证的挂起行为一致）；不改电压/时序/寄存器值。
+  **不要重新添加这两个 supply 引用或再次启用 labibb 节点**，除非先完全解决
+  qcom-labibb 在本板 resume 的 re-enable（当前 `enable_ctl`/VREG_OK 永远等不到）。
+- **验证**：`rtcwake -m mem -s 12`（RTC alarm）在 suspend1 与 r4 上各使
+  `/sys/power/suspend_stats/success` +1、fail=0，`PM: suspend exit`，恢复正常，
+  `dmesg` 无 `Enabled check timed out`/`failed to enable ibb`/NVT download 错误，
+  `tainted=0`。**待用户手测**：GDM 登录后 GNOME 内“挂起”，按一次物理电源键
+  （RTC 只验证了同一内核 resume 路径，不代替电源键 IRQ 验证）。
+- **恢复后的既有残留**：SLPI `sensor_process` fatal crash/remoteproc recover；
+  `geni_i2c 884000.i2c: error turning SE resources:-13` + bq27xxx temp 读错
+  （suspend/resume 时序，瞬时）。它们不阻止显示/触摸恢复，本轮未修，不要宣称
+  “恢复后 dmesg 完全干净”。s2idle 非 S4；`CanHibernate=na`。
+- **Vulkan**：GNOME Shell / Mutter 50.1 没有 Vulkan compositor（libmutter/clutter/
+  cogl 使用 EGL/GLES；`strings` 无 Vulkan，ldd 不链接 libgtk4）；不要对用户
+  声称“整个 GNOME 完全 Vulkan”已实现。已设置的只是 GTK4 应用环境：
+  `/etc/environment`、`/etc/environment.d/90-gsk-vulkan.conf`、
+  `/home/<user>/.config/environment.d/90-gsk-vulkan.conf` 中
+  `GSK_RENDERER=vulkan` + `VK_DRIVER_FILES=/usr/share/vulkan/icd.d/freedreno_icd.json`；
+  Xvfb 下 `gtk4-rendernode-tool render --renderer=vulkan`（仅 Turnip ICD）成功且与
+  GL 输出逐像素一致。用户登录后验证：`systemctl --user show-environment | grep GSK_RENDERER`。
+  恢复旧行为：删除这些 environment.d 配置并重启会话。`runuser` 不走 systemd user
+  environment generator，不能拿它验证登录环境。
 
 ## 3. 环境与路径（占位符）
 
@@ -203,7 +236,7 @@
   `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1` 才启用 stock 写路径；
   **不要开 `set_float_voltage=1`**，不要写 9.2 A（需先移植泵）。
 - 补丁：`patches/0001`–`0048` 为 ShioUmiusi 原始 patch（0019/0027 未应用，理由见
-  patches/README）；`patches/0049`–`0062` 为 Y700 补丁；用户态补丁在
+  patches/README）；`patches/0049`–`0063` 为 Y700 补丁；用户态补丁在
   `patches/userspace/`；相机用户态源码在 `rootfs/camera/`。
 - 内核/用户态镜像、完整原厂镜像、dump、私钥不提交 Git。
 
