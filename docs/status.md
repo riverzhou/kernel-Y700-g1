@@ -1135,3 +1135,14 @@
   - 设置页曾出现“您的管理员已停用同步”，但 `chrome://policy` 没有 SyncDisabled；建议先在
     `chrome://settings/syncSetup`（或上述入口）点“开启同步/登录 Chrome”并同意同步，若仍报管理员
     禁用，再检查该 Google 账号是否有 Workspace/家庭管理；本机没有要删除的 Chrome 策略文件。
+
+### 2026-12-23 08:50 更新：Bluetooth A2DP 已通过（HUAWEI FreeBuds 4E）
+
+- 用户配对并连接 **HUAWEI FreeBuds 4E**（`48:05:E2:90:70:6B`，`audio-headset`）；
+  `bluetoothctl info` 显示 Paired/Bonded/Trusted/Connected=yes，UUID 含 Audio Sink 0x110b。
+- `wpctl inspect 67`：`api.bluez5.profile=a2dp-sink`、`api.bluez5.codec=sbc`；
+  默认 sink 68 为 `bluez_output.48:05:E2:90:70:6B`（HUAWEI FreeBuds 4E）。
+- 生成 48k 立体声 WAV（左 440 Hz、右 660 Hz），`pw-play /tmp/a2dp-test.wav` 播放 3 秒：
+  rc=0；播放期间 `wpctl status` 显示 `pw-play` 的 `output_FL/FR > HUAWEI FreeBuds 4E:
+  playback_FL/FR [active]`。
+- 用户确认双耳都听到了测试音。**A2DP 端到端验证通过**（SBC）；HFP/麦克风回传未测。

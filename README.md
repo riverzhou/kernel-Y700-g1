@@ -17,7 +17,7 @@ GNOME/Vulkan (Turnip), Google Chrome (official ARM64 deb), SLPI sensors (acceler
 gyroscope, light, proximity, compass via libssc/iio-sensor-proxy) and hardware video
 decode (H.264/HEVC/VP9, 8/10-bit via qcom-iris + VA-API/V4L2).
 **Not yet:** 45 W PPS charging (needs 2× SMB1396 charge pump), camera bring-up,
-Bluetooth A2DP end-to-end validation, and GPS (no GNSS hardware/firmware on this APQ model).
+and GPS (no GNSS hardware/firmware on this APQ model).
 
 **Keywords:** Lenovo Legion Y700 · TB-9707F · Snapdragon 870 · SM8250 · Qualcomm ·
 mainline Linux · Ubuntu ARM64 · device tree · kernel patches · postmarketOS-style port ·
@@ -66,7 +66,7 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 | 访问 | ✅ **生产启动不再创建 RNDIS/ACM gadget**；USB-C 默认 host，hub 下键鼠/有线网卡正常。systemd-networkd 管理 `enx0826ae3a0ccf`，DHCP 固定 **192.168.3.109**；SSH `root@192.168.3.109`（key `artifacts/rootfs/y700-root-ed25519`）。`artifacts/boot/boot-y700-abl-mem.img` 保留 RNDIS/ACM 调试 initramfs 作为 PC USB 救援镜像（`169.254.42.1` / COM8） |
 | GPU 固件 | ✅ initramfs 仅带 4 个必需固件：`a650_sqe.fw`、`a650_gmu.bin`、`qcom/sm8250/a650_zap.mbn`（缺失会 GPU 初始化失败）、`novatek/nt36523.bin`；GMU v2.1.8、GPU devfreq 正常 |
 | A/B slot 成功标记 | ✅ qbootctl 已装 + `tb9707f-boot-successful.service` 已启用；slot a `Successful: 1`，重启已实测不会耗尽 retry |
-| WiFi / 蓝牙 | ✅ QCA6390：`ath11k_pci`（PCIe Gen2 x1，fw 0x10121492）+ `hci_qca`（hci0 UP RUNNING，HCI 5.2）；已连 `ttslow5G` 并上网；蓝牙扫描正常。已配对 BLE 键盘 `QingLong 4.0` 与鼠标 `Logi M196`；**`CONFIG_UHID=y` + `CONFIG_INPUT_UINPUT=y` 后**系统生成 `QingLong 4.0 Keyboard`/`Logi M196 Mouse` 输入设备，用户实测键盘鼠标均能操作。A2DP/音频蓝牙未测 |
+| WiFi / 蓝牙 | ✅ QCA6390：`ath11k_pci`（PCIe Gen2 x1，fw 0x10121492）+ `hci_qca`（hci0 UP RUNNING，HCI 5.2）；已连 `ttslow5G` 并上网；蓝牙扫描正常。已配对 BLE 键盘 `QingLong 4.0` 与鼠标 `Logi M196`；**`CONFIG_UHID=y` + `CONFIG_INPUT_UINPUT=y` 后**系统生成 `QingLong 4.0 Keyboard`/`Logi M196 Mouse` 输入设备，用户实测键盘鼠标均能操作。A2DP 已用 HUAWEI FreeBuds 4E 验证（SBC，双耳测试音） |
 | 音频（扬声器/麦克风） | ✅ QDSP6 ADSP、WCD9385 SoundWire、双 CS35L45 保护 DSP 已工作；`tb9707f-jack` 用 stock 路由（DSP_RX1=ASP_RX1、DSP_RX2=ASP_RX2）和默认 ASPRX 槽位；PipeWire 允许 44.1/48/88.2/96k，播放 S24LE、采集固定 48k S16LE（实测 48k）。440Hz 左/660Hz 右测试音经扬声器→麦克风回环两通道均检出；PipeWire `pw-play`/`pw-record` 48k 桌面路径正常。**GNOME 默认 sink 曾为 MUTE；取消静音并设 100% 后用户确认音量明显变大/正常**（硬件数字 409、模拟 3，未超 stock 增益） |
 | 网络管理 | ✅ NetworkManager 同时管理 WiFi 与有线；`/etc/NetworkManager/conf.d/10-globally-managed-devices.conf` 将 ethernet 加入 managed，`y700-ethernet` 静态 profile 固定 192.168.3.109/24，networkd 的 `20-ethernet.network` 已 disable。GNOME 设置里能看到并连接有线；重启后自动恢复 |
 | USB3 / USB-C DP | ✅ USB 根 hub 10000M（USB 3.1 Gen2 控制器），外接 USB3.1 Hub 与 AX88179A 网卡均 5000M / version 3.20（SuperSpeed，未退 480M）。✅ **外接显示器 4K60 已实机确认**：4-lane HBR2（rate 540000、num_lanes=4），DP active 3840×2160@60、pixel clock 533.28MHz、bpp 30；`modetest` 列出 3840×2160@60.00，GNOME 会话正常。2-lane 配置曾验证 4K30；4K60 使用 4 条高速 lane（Pin Assignment C/E），因此**同一端口不能同时跑 USB3**（USB3 5Gbps 是在不接 DP 时单独验证的）。无 USB hub 的 4-lane 冷启动也已恢复：GNOME 正常、Page flip failed=0（修正 NetworkManager 管理后） |
@@ -76,7 +76,8 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 | 桌面软件 | ✅ Google Chrome **159.0.8154.112**（官方 arm64 .deb，非 snap）；snapd 已彻底移除（nosnap pin；保留 gnome-shell 依赖的 gir1.2-snapd-2 / libsnapd-glib-2-1 两个 GLib 库） |
 | 传感器（开发版 #44） | ✅ SLPI Sensor Core：加速度计、陀螺仪、光线、距离、罗盘均实机读到数据；`iio-sensor-proxy` 报 `HasAccelerometer/HasAmbientLight/HasProximity=true`，`ssccli --sensor gyroscope` 读到三轴角速度；加速度计挂载矩阵修正为 90° 旋转，横放支架方向正确（用户确认）；GNOME 原生环境光调节已关闭，改用带平滑的 `tb9707f-als`。详见 [docs/sensors-video.md](docs/sensors-video.md) |
 | 视频硬解（开发版 #44） | ✅ `qcom-iris` + `qcom-va-driver`：FFmpeg VA-API 通过 H.264/HEVC/VP9 720p/1080p/4K 8-bit（90/120 帧 rc=0）及 HEVC Main10/VP9 Profile 2 10-bit；直接 V4L2 H.264 120 帧无内核错误；Chrome 本地 4K H.264/VP9 与 10-bit HEVC/VP9 播放通过，GPU 进程占用 `/dev/video0`；登录后经代理在 YouTube 播放 2160p60（3840×2160）通过，`corruptedVideoFrames=0`。详见 [docs/sensors-video.md](docs/sensors-video.md) |
-| 相机 / GPS / A2DP（开发版 #44） | ⏳ 相机硬件为后摄 OV13B10 + GT9768、前摄 S5K4H7，但主线无 S5K4H7 驱动、CAMSS/CAMCC 未启用，保持禁用；**GPS/GNSS：本机 APQ 无 GNSS 固件/DT/权限声明，硬件链路不存在，无法修复**；Bluetooth A2DP：BlueZ/PipeWire/`libspa-0.2-bluetooth` 已就绪，待真实蓝牙音频设备端到端验收 |
+| 相机 / GPS（开发版 #44） | ⏳ 相机硬件为后摄 OV13B10 + GT9768、前摄 S5K4H7，但主线无 S5K4H7 驱动、OV13B10 驱动只有 ACPI 匹配、CAMSS/CAMCC 未启用，保持禁用；**GPS/GNSS：本机 APQ 无 GNSS 固件/DT/权限声明，硬件链路不存在，无法修复** |
+| Bluetooth A2DP（开发版 #44） | ✅ HUAWEI FreeBuds 4E（`48:05:E2:90:70:6B`）已配对/连接；PipeWire A2DP SBC，默认 sink 为 FreeBuds；`pw-play` 440/660 Hz 立体声测试音，流显示到 FreeBuds 的 `playback_FL/FR [active]`，用户确认双耳听到。HFP/麦克风回传未测 |
 
 > 实机验证：重启后 SSH 重新连入，`uptime` 0 分钟、`systemd is-system-running = running`、
 > 根文件系统 224G、`qbootctl` 显示 slot _a Successful:1。详细实验/失败记录见
@@ -85,7 +86,7 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 > [docs/power-suspend-chinese.md](docs/power-suspend-chinese.md)，充电/电池保护见
 > [docs/charging.md](docs/charging.md)，经验/踩坑见 [docs/lessons-learned.md](docs/lessons-learned.md)。
 > 传感器/视频修复与剩余目标见 [docs/sensors-video.md](docs/sensors-video.md)。
-> 未完成：45 W（PPS + SMB1396）、摄像头、Bluetooth A2DP 端到端验收；GPS 在本机无 GNSS 硬件链路。
+> 未完成：45 W（PPS + SMB1396）、摄像头；GPS 在本机无 GNSS 硬件链路。
 
 ## 设备事实（已从参考工程与实机核对）
 

@@ -13,7 +13,7 @@
 | 电子罗盘 | ✅ 工作 | `monitor-sensor` 能看到 heading 连续变化（约 137–142°） |
 | GPS/GNSS | ❌ 本机无此硬件/固件 | `androidboot.baseband=apq`；原厂权限无 `android.hardware.location.gps.xml`；base DTB/DTBO 无 GNSS/Modem 节点；`modem_image` 无 `modem.mdt`/GNSS 固件；只有通用 `tloc_daemon`/`liblocation` 残留 |
 | 相机 | ⏳ 未修复 | 硬件存在：后摄 OV13B10 + GT9768 + EEPROM，前摄 S5K4H7；mainline 有 OV13B10 与 GT9769 驱动但**没有 S5K4H7 驱动**，CAMSS/CAMCC 未启用/未验证；保持禁用，不冒险上电 |
-| Bluetooth A2DP | ⏳ 软件栈就绪，待真实音频设备验证 | BlueZ 5.85 + PipeWire 1.6.2 + `libspa-0.2-bluetooth`；控制器有 Audio Source/Sink UUID；等待用户配对耳机/音箱 |
+| Bluetooth A2DP | ✅ 工作 | 已配对/连接 HUAWEI FreeBuds 4E（`48:05:E2:90:70:6B`）；PipeWire 节点 `bluez_output.48:05:E2:90:70:6B`，codec `sbc`；通过默认 sink 播放 3 秒 440/660Hz 测试音，流显示 `playback_FL/FR -> HUAWEI FreeBuds 4E [active]`；用户确认双耳都听到 |
 | 视频硬解（V4L2/IRIS） | ✅ 工作 | H.264、HEVC、VP9 的 720p/1080p/4K 8-bit，HEVC Main10、VP9 Profile 2 10-bit；FFmpeg VA-API 与直接 V4L2 均实机通过 |
 | Chrome 本地 4K 硬解 | ✅ 工作 | Chrome 159 播放 4K H.264/VP9、720p 10-bit HEVC/VP9，GPU 进程打开 `/dev/video0`，`corruptedVideoFrames=0` |
 | Chrome YouTube 4K | ✅ 工作 | 用户登录后，Chrome 159 在 YouTube 将 `Gran Turismo 7 PC 4K (Early Release)` 切到 **2160p60**，实测 3840×2160、连续播放、`corruptedVideoFrames=0`；GPU 进程持有 `/dev/video0`，`dmesg` 无 IRIS 错误 |
@@ -280,21 +280,30 @@ H.264/HEVC/VP9 解码范围到 8192×8192。通过 CDP 让页面 `<video>` 播�
   后摄 VAF 来自 PM8150A L7（原厂 DTBO phandle 需在 base DTB 中解析）。
 
 主线 7.3.10 有 `ov13b10.c` 和 `dw9768.c`（compatible `giantec,gt9769`），但**没有 S5K4H7
-驱动**；Shio 配置里的 `CONFIG_VIDEO_GT97XX` 在本树不存在。CAMSS/CAMCC 节点/驱动在主线
+驱动**；`ov13b10.c` 目前只有 ACPI `acpi_match_table`（OVTIDB10/OVTI13B1/OMNI13B1），
+**没有设备树 `of_match_table`**，不能直接用 DT 实例化；Shio 配置里的 `CONFIG_VIDEO_GT97XX`
+在本树不存在。CAMSS/CAMCC 节点/驱动在主线
 SM8250 存在，但 Y700 DTS 目前 `camss/cci0/cci1/camcc` 都 disabled，且 Shio/Nioctris 均把
 摄像头列为未支持/开发中。未做任何相机上电/寄存器写入。要完成需要：
 S5K4H7 主线驱动、OV13B10 驱动适配、VCM/EEPROM、CAMSS/CSIPHY/CCI 与 camcc runtime PM、
 按本机 DTBO 核对的电源/时钟/reset 时序，然后才可上电验证。当前保持禁用。
 
-## 7. Bluetooth A2DP
+## 7. Bluetooth A2DP（已通过）
 
 - 内核/BlueZ：`CONFIG_BT_HCIUART_QCA=y`、hci0 UP RUNNING；`bluetoothctl show` 的控制器 UUID
   包含 `Audio Source (0000110a)`、`Audio Sink (0000110b)`；BlueZ 5.85。
-- 用户态：PipeWire 1.6.2、WirePlumber 0.5.13、`libspa-0.2-bluetooth` 已安装；PipeWire 当前
-  只有内置音频 sink，没有蓝牙音频设备。已配对的只有 BLE 键鼠。
-- 用户确认有蓝牙耳机/音箱并将配对；待设备出现在 `bluetoothctl devices` 后，检查
-  `wpctl status` 的蓝牙 sink、`bluetoothctl info` 的 A2DP profile、以及 440/660 Hz 播放回环
-  或耳听确认。当前**不宣称 A2DP 端到端通过**。
+- 用户态：PipeWire 1.6.2、WirePlumber 0.5.13、`libspa-0.2-bluetooth` 已安装；BlueZ 注册了
+  A2DPSource/Sink 的 SBC、AAC、aptX、LDAC 等 endpoint（本机日志可见）。
+- 用户配对并连接 **HUAWEI FreeBuds 4E**（`48:05:E2:90:70:6B`，`audio-headset`，
+  `Paired/Bonded/Trusted/Connected=yes`，UUID 含 Audio Sink 0x110b 与 Handsfree 0x111e）。
+- `wpctl inspect 67`：`api.bluez5.profile=a2dp-sink`、`api.bluez5.codec=sbc`、
+  `node.name=bluez_output_internal.48_05_E2_90_70_6B.1`；默认 sink 为公开节点 68
+  `bluez_output.48:05:E2:90:70:6B`（`HUAWEI FreeBuds 4E`）。
+- 生成 48k/16-bit 立体声 3 秒 WAV（左 440 Hz、右 660 Hz），`wpctl set-mute @DEFAULT_AUDIO_SINK@ 0`
+  后 `pw-play /tmp/a2dp-test.wav`：`PW_PLAY_RC=0`，播放期间 `wpctl status` 显示
+  `pw-play` 的 `output_FL/output_FR > HUAWEI FreeBuds 4E:playback_FL/FR [active]`。
+- 用户确认：**双耳都听到了测试音**。因此 A2DP 端到端（配对、profile、SBC 编码、播放到耳机）
+  已验证通过。HFP/麦克风回传未测，不在此结论内。
 
 ## 8. 构建与复现要点
 

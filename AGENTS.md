@@ -22,8 +22,9 @@
 > 改用带平滑的 `tb9707f-als`。视频：IRIS + qcom-va-driver，H.264/HEVC/VP9 8/10-bit 在 FFmpeg
 > VA-API、直接 V4L2、Chrome 本地 4K 均通过；登录后经代理在 YouTube 播放 2160p60 也通过
 > （3840×2160、`corruptedVideoFrames=0`、GPU 进程占用 `/dev/video0`）。
-> GPS 本机无 GNSS 硬件/固件；相机仍未 bring-up（camss/camcc/cci 保持 disabled）；A2DP 待真实
-> 蓝牙音频设备。完整细节见 **docs/sensors-video.md**。
+> A2DP 已用 HUAWEI FreeBuds 4E（SBC）验证，双耳听到 440/660 Hz 测试音。
+> GPS 本机无 GNSS 硬件/固件；相机仍未 bring-up（camss/camcc/cci 保持 disabled）。
+> 完整细节见 **docs/sensors-video.md**。
 
 - 设备：Lenovo Legion Y700 Gen1，**TB-9707F**，SM8250-AC（Snapdragon 870），**12GB RAM**，
   256 GB UFS。本机 `MemTotal` ≈ 11.8 GB（11.53 GiB）。
@@ -57,7 +58,7 @@
   `subsystems15`（#28）、`subsystems13`（#24）、`abl-lean`（#14）。
 - 其余状态（WiFi/BT/音频/DP/中文化/息屏/挂起等）保持：WiFi 连 ttslow5G，BT 键鼠可用，
   音频双向正常，DP 4K60 已确认（4-lane 时不能同时 USB3）。未完成：45W、摄像头、
-  蓝牙 A2DP 端到端；GPS 无 GNSS 硬件链路。传感器与视频硬解（含 Chrome YouTube 4K）已在
+  GPS（无 GNSS 硬件链路）。传感器、视频硬解（含 Chrome YouTube 4K）与 A2DP 已在
   开发版 #44 实机验证（见 docs/sensors-video.md）。
 - 访问：WiFi SSH 转发 `192.168.3.2:2222`（y700/y700）；有线 `192.168.3.109`（key
   `artifacts/rootfs/y700-root-ed25519`，需要插网线）。生产 initramfs 无 RNDIS/ACM；
