@@ -1146,3 +1146,18 @@
   rc=0；播放期间 `wpctl status` 显示 `pw-play` 的 `output_FL/FR > HUAWEI FreeBuds 4E:
   playback_FL/FR [active]`。
 - 用户确认双耳都听到了测试音。**A2DP 端到端验证通过**（SBC）；HFP/麦克风回传未测。
+
+### 2026-12-23 09:02 更新：GNOME 方向 transform 复核
+
+- 用户反馈重启后方向差 90°。排查：`iio-sensor-proxy` 的 D-Bus 为 `normal`，但 Mutter
+  `DisplayConfig.GetCurrentState` 的 DSI-1 逻辑显示器 `transform=1`（90°），不是传感器矩阵问题。
+  用 `ApplyMonitorsConfig`（临时）将 DSI-1 的 transform 改为 0；用户确认方向正确。
+- 进一步检查发现 Mutter 的 `MetaOrientationManager` 使用 schema
+  `org.gnome.settings-daemon.peripherals.touchscreen` 的 `orientation-lock` 键；本机为
+  `false`，不是方向锁定。`MetaOrientationManager` 把 `normal` 映射为 transform 0，
+  `right-up` 映射为 270，`left-up` 映射为 90。
+- 为诊断短暂打开 `iio-sensor-proxy` 的 `G_MESSAGES_DEBUG=all`，重启后日志确认
+  `ClaimAccelerometer`（Mutter）→ `Emitted orientation changed: from undefined to normal`；
+  当前 `DisplayConfig`：DSI-1 2560x1600@120、`transform=0`，DP-1 3840x2160@60、`transform=0`。
+  临时调试 drop-in 已删除。传感器矩阵本身仍为 `0,-1,0;-1,0,0;0,0,1`。
+- 用户表示方向已正确，旋转跟随将稍后实测；当前没有“旋转后自动切换”的实机结论，不能夸大。
