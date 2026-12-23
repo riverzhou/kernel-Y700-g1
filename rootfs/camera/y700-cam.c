@@ -19,6 +19,8 @@
 #include <limits.h>
 #include <linux/videodev2.h>
 #include <math.h>
+#include <poll.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -33,6 +35,13 @@
 #define MEDIA_DEV "/dev/media0"
 #define SYS_VIDEO "/sys/class/video4linux"
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
+
+static volatile sig_atomic_t stop_requested;
+static void on_stop_signal(int sig)
+{
+	(void)sig;
+	stop_requested = 1;
+}
 
 enum camera_id {
 	CAM_FRONT = 0,
@@ -352,6 +361,15 @@ static int v4l2_dequeue_copy(struct v4l2_ctx *ctx, uint8_t *out, size_t out_len)
 {
 	struct v4l2_buffer b;
 	struct v4l2_plane planes[1];
+	/* Never sleep forever in DQBUF: a killed preview process used to leave
+	 * a subdev half-streaming and a later snapshot could hang here. */
+	struct pollfd pfd = { .fd = ctx->fd, .events = POLLIN };
+	int pr = poll(&pfd, 1, 3000);
+	if (pr <= 0) {
+		if (pr == 0)
+			errno = ETIMEDOUT;
+		return -1;
+	}
 	memset(&b, 0, sizeof(b));
 	memset(planes, 0, sizeof(planes));
 	b.type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
@@ -1134,6 +1152,8 @@ out:
 static int preview_frames(struct capture_options *opt)
 {
 	const struct camera_desc *cam = &cameras[opt->cam];
+	signal(SIGTERM, on_stop_signal);
+	signal(SIGINT, on_stop_signal);
 	char sensor_name[128], video_node[64], sensor_node[64];
 	uint8_t *frame = NULL;
 	uint16_t *px = NULL;
@@ -1173,6 +1193,8 @@ static int preview_frames(struct capture_options *opt)
 	}
 
 	for (;;) {
+		if (stop_requested)
+			break;
 		int n = v4l2_dequeue_copy(&ctx, frame, (size_t)cam->width * cam->height * 2);
 		if (n <= 0)
 			break;
