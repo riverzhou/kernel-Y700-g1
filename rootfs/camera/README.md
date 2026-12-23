@@ -19,6 +19,8 @@ libcamera 0.7 已可枚举/出流，但缺 sensor helper 和调优文件，后�
   “拍照”始终暂停预览 → 原生分辨率全幅拍照（前 3264×2448、后 4208×3120，
   后摄自动对焦）→ 保存最高画质 JPEG → 恢复预览；没有单独的“高清拍照”按钮。
   照片保存到 `~/Pictures/Y700 Camera/`。
+- `cam_icp_depcheck.py`：只读扫描下游 `techpack/camera` 相对当前主线内核的
+  header 依赖缺口（cam_icp/cam_isp 移植可行性证据）。
 - `y700-camera.desktop`：GNOME 应用列表中的“Y700 相机”。
 
 ## 构建（在 WSL/Linux aarch64 交叉编译）
