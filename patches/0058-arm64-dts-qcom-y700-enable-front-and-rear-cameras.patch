@@ -1,0 +1,219 @@
+From ea094649a24af90000be694c53dbf47c23d969bb Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Wed, 23 Dec 2026 13:10:13 +0800
+Subject: [PATCH] arm64: dts: qcom: y700: enable front and rear cameras
+
+---
+ .../boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi  | 170 ++++++++++++++++--
+ 1 file changed, 159 insertions(+), 11 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+index 74de61b6b..6f07dc370 100755
+--- a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+@@ -4,6 +4,7 @@
+  */
+ 
+ #include <dt-bindings/arm/qcom,ids.h>
++#include <dt-bindings/clock/qcom,camcc-sm8250.h>
+ #include <dt-bindings/media/video-interfaces.h>
+ #include <dt-bindings/phy/phy.h>
+ #include <dt-bindings/regulator/qcom,rpmh-regulator.h>
+@@ -640,36 +641,183 @@ vreg_l11c_3p0: ldo11 {
+ 
+ };
+ 
+-/* Cameras have no verified sensor description on this board. */
++/*
++ * Camera bring-up.  The regulator voltages, enables and GPIO numbers are
++ * taken verbatim from TB-9707F DTBO fragment@43 (board-id 0x2010008).
++ * They are shared by both sensors.
++ */
++/ {
++	camera_vana: regulator-camera-vana {
++		compatible = "regulator-fixed";
++		regulator-name = "camera_vana";
++		regulator-min-microvolt = <2800000>;
++		regulator-max-microvolt = <2800000>;
++		gpios = <&tlmm 84 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++	};
++
++	camera_vdig: regulator-camera-vdig {
++		compatible = "regulator-fixed";
++		regulator-name = "camera_vdig";
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++		gpios = <&tlmm 99 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++	};
++
++	camera_vio: regulator-camera-vio {
++		compatible = "regulator-fixed";
++		regulator-name = "camera_vio";
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		gpios = <&tlmm 78 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++	};
++};
++
+ &camss {
+-	status = "disabled";
++	status = "okay";
+ 
+ 	vdda-phy-supply = <&vreg_l5a_0p88>;
+ 	vdda-pll-supply = <&vreg_l9a_1p2>;
+ 
++	ports {
++		port@1 {
++			csiphy1_ep: endpoint {
++				clock-lanes = <7>;
++				data-lanes = <0 1 2 3>;
++				bus-type = <MEDIA_BUS_TYPE_CSI2_DPHY>;
++				remote-endpoint = <&ov13b10_ep>;
++			};
++		};
++
++		port@3 {
++			csiphy3_ep: endpoint {
++				clock-lanes = <7>;
++				data-lanes = <0 1 2 3>;
++				bus-type = <MEDIA_BUS_TYPE_CSI2_DPHY>;
++				remote-endpoint = <&s5k4h7_ep>;
++			};
++		};
++	};
+ };
+ 
+ /*
+- * No camera node: the vendor DT has zero ov8856 hits. The previous ov8856 node
+- * came from the Xiaomi Pad 5 Pro together with its MCLK3 clock, tlmm 109 reset
+- * line and pm8008 rails. Add a camera only after confirming the sensor on this
+- * board.
++ * Front camera: stock qcom,cam-sensor1 (cell-index 1), attached to cam_cci0
++ * I2C master 1, CSIPHY3, MCLK1 (GPIO95) and reset GPIO109.  The stock
++ * qtech_s5k4h7 module uses 8-bit slave address 0x20 (= 7-bit 0x10), four
++ * data lanes and 24 MHz MCLK.  The rear OV13B10 is added after this path
++ * has been verified on hardware.
+  */
++&cci0 {
++	status = "okay";
++};
++
++&cci0_i2c1 {
++	camera_front: camera@10 {
++		compatible = "samsung,s5k4h7";
++		reg = <0x10>;
++
++		avdd-supply = <&camera_vana>;
++		dvdd-supply = <&camera_vdig>;
++		dovdd-supply = <&camera_vio>;
++
++		clocks = <&camcc CAM_CC_MCLK1_CLK>;
++		clock-names = "xvclk";
++		assigned-clocks = <&camcc CAM_CC_MCLK1_CLK>;
++		assigned-clock-rates = <24000000>;
++
++		reset-gpios = <&tlmm 109 GPIO_ACTIVE_LOW>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&cam_mclk1_default &cam_front_reset_default>;
++
++		orientation = <0>;
++		rotation = <270>;
++
++		port {
++			s5k4h7_ep: endpoint {
++				clock-lanes = <7>;
++				data-lanes = <1 2 3 4>;
++				bus-type = <MEDIA_BUS_TYPE_CSI2_DPHY>;
++				link-frequencies = /bits/ 64 <356000000>;
++				remote-endpoint = <&csiphy3_ep>;
++			};
++		};
++	};
++};
++
++&tlmm {
++	cam_mclk1_default: cam-mclk1-default-state {
++		pins = "gpio95";
++		function = "cam_mclk";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cam_front_reset_default: camera-front-reset-default-state {
++		pins = "gpio109";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cam_rear_reset_default: camera-rear-reset-default-state {
++		pins = "gpio92";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++};
++
+ /* QCE crypto engine driver is not built; do not leave its clocks pending. */
+ &crypto {
+ 	status = "disabled";
+ };
+ 
+-&cci0 {
+-	status = "disabled";
++&cci1 {
++	status = "okay";
+ };
+ 
+-&cci1 {
+-	status = "disabled";
++/*
++ * Rear camera: stock qcom,cam-sensor0 (cell-index 0), attached to cam_cci1
++ * I2C master 1, CSIPHY1, MCLK3 (GPIO97) and reset GPIO92.  The I2C address
++ * 0x36 is a candidate for the first test; chip ID 0x560d42 must confirm it.
++ */
++&cci1_i2c1 {
++	camera_rear: camera@36 {
++		compatible = "ovti,ov13b10";
++		reg = <0x36>;
++
++		avdd-supply = <&camera_vana>;
++		dvdd-supply = <&camera_vdig>;
++		dovdd-supply = <&camera_vio>;
++
++		clocks = <&camcc CAM_CC_MCLK3_CLK>;
++		clock-names = "xvclk";
++		assigned-clocks = <&camcc CAM_CC_MCLK3_CLK>;
++		assigned-clock-rates = <24000000>;
++
++		reset-gpios = <&tlmm 92 GPIO_ACTIVE_LOW>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&cam_mclk3_default &cam_rear_reset_default>;
++
++		orientation = <1>;
++		rotation = <90>;
++
++		port {
++			ov13b10_ep: endpoint {
++				clock-lanes = <7>;
++				data-lanes = <1 2 3 4>;
++				bus-type = <MEDIA_BUS_TYPE_CSI2_DPHY>;
++				link-frequencies = /bits/ 64 <528000000>;
++				remote-endpoint = <&csiphy1_ep>;
++			};
++		};
++	};
+ };
+ 
+ &camcc {
+-	status = "disabled";
++	status = "okay";
+ };
+ 
+ /* CDSP: used by the camera/compute stack; follows the tested Shio Y700 setup. */
+-- 
+2.43.0
+

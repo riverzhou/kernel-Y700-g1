@@ -1350,3 +1350,51 @@
   `AccelerometerOrientation=right-up`、`iio-sensor-proxy`/`tb9707f-als` active；
   helper 进程与文件均不存在；`systemd-analyze time` 为 kernel 1.746s + userspace
   3.893s = 5.640s，graphical.target 3.850s。发布 tag：`y700-7.3.10-r2`。
+
+### 2026-12-23 12:15–12:30 相机专项：前后摄 probe + RAW10 首帧
+
+- 按本机 DTBO `board-id 0x2010008` 的 `fragment@43/44/45` 与 `__fixups__` 纠正：
+  前摄 S5K4H7 在 `cam_cci0` bus1、CSIPHY3、MCLK1/GPIO95、reset GPIO109、7-bit
+  0x10；后摄 OV13B10 在 `cam_cci1` bus1、CSIPHY1、MCLK3/GPIO97、reset GPIO92，
+  实机确认 7-bit 地址 **0x36**。共享电源 GPIO84/99/78 分别 2.8/1.2/1.8 V，
+  active-high，全部来自 DTBO（不得改动数值）。
+- 新增 `y700-camera.c`（`CONFIG_VIDEO_Y700_CAMERA`）使用从本机 vendor sensor
+  module 解析的原厂寄存器表（前摄跳过两条未明语义的 0x0000 模板项），开启
+  CAMSS/CAMCC/CCI 内建；未改其它硬件参数。
+- `camera1`（kernel #45）：前摄 probe 成功，chip ID 0x00487b；配置媒体链路后
+  通过 `/dev/video0` 得到 3264×2448 RAW10（9,987,840 B），离线解码出真实画面。
+- `camera2`（kernel #46）：S5K4H7 增加 `V4L2_CID_EXPOSURE`，写 0x0202/0x0203
+  2000 行后画面明显变亮；默认 2 行很暗，验证该寄存器对语义。
+- `camera3`（kernel #47）：后摄 probe 成功（ID 0x560d42），采到 4208×3120
+  RAW10（16,423,680 B，stride 5264）；两摄的 probe/CSI/CCI/电源均已用实机验证，
+  但还没有用户态 AE/AWB/去马赛克/自动对焦，不能写成“修复完成”。细节见
+  [docs/camera-bringup.md](camera-bringup.md)。
+
+### 2026-12-23 13:00 更新：相机用户态、全内建相机内核与回归
+
+- 新增 `rootfs/camera/`：静态 V4L2 helper `y700-cam.c`（media pipeline 配置、曝光/
+  增益控制、软件 AWB/2×2 binning 去马赛克/色调/gamma、PPM 输出）与 GTK4
+  “Y700 相机”（前后摄切换、预览、旋转、拍照保存 JPEG）。已安装到设备
+  `/usr/local/bin/y700-cam`、`/usr/local/bin/y700-camera` 与
+  `/usr/local/share/applications/y700-camera.desktop`。
+- 前摄 S5K4H7 实测：`0x0202/0x0203` 曝光行数（2–2520）生效；`0x0204/0x0205`
+  在 0x40–0x200 范围内能线性改变画面亮度（0x100 约中性，0x200 后不再继续增益），
+  故驱动把控制上限限制为 0x200；曾测试 0x0200/0x0201 与该范围外值，确认它们不是
+  可用增益控制，未作为最终配置。默认自动曝光可从 1800 行/0x100 增益收敛到
+  2520 行/0x200 增益；室内画面正常（预览截图可见人物/书架）。
+- 后摄 OV13B10 实测：曝光 `0x3500..0x3502`、模拟增益 `0x3508/0x3509` 由自建驱动
+  控制；但本机室内本征信号很低（原始 10-bit 中位数约 65、黑电平约 60），自动化
+  曝光/增益到达上限后仍偏暗；用户态用亮度归一化 + 低色度混合显示，画面偏软/噪点
+  较多，后摄 VCM（GT9768）尚未接驱动，不能称为完全修复。
+- 最终相机测试内核：`camera8`，kernel **#52**（2026-12-23 13:01:13 CST），
+  `boot-y700-7.3.10-camera8.img` SHA-256 `6a027b21…0d3d5`，写 boot_a 后回读校验。
+  源码：WSL `ea094649a`，新 patch `0057`（Y700 camera driver）与 `0058`（DTS 启用
+  两摄/CAMSS/CAMCC/CCI）。
+- 实机验证：`media0` 拓扑存在两个 sensor（y700-camera 21-0010 前、23-0036 后）；
+  helper 以前/后摄各采多帧并成功写出 PPM；GTK 应用在 Xvfb+openbox 下分别显示
+  前摄、后摄，xdotool 点击“切换前后摄像头”和“拍照”成功，保存的 JPEG 2104×1560
+  可正常打开（自动化验证用 Xvfb/openbox/xdotool 已卸载）。
+- 回归检查（同一 boot）：`systemctl --failed` 为空，gdm3 与 NetworkManager active，
+  WiFi 已连接；`qcom-iris-decoder` video 节点仍在；dmesg err/warn 与 r2 baseline
+  同类别（DSI PHY probe 警告、SoundWire 端口告警等，无新增相机错误）。登录会话
+  在 GDM 登录屏时 pipewire/wireplumber 为 inactive（无用户会话），不据此判断音频回归。

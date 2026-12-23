@@ -1,0 +1,309 @@
+#!/usr/bin/env python3
+"""Y700 相机 — a small GTK4 front-end for the home-grown V4L2 helper."""
+
+import io
+import os
+import select
+import subprocess
+import threading
+import time
+from datetime import datetime
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
+from PIL import Image  # noqa: E402
+
+
+HELPER = "/usr/local/bin/y700-cam"
+ROTATIONS = (0, 90, 180, 270)
+
+CSS = b"""
+window, .camera-root { background: #0d0d0f; color: #f5f5f5; }
+.camera-bar { padding: 12px; background: #19191d; }
+.camera-button { min-height: 38px; padding: 4px 16px; border-radius: 20px; }
+.shutter-button { background: #e5484d; color: white; font-weight: 700; }
+.camera-status { color: #c8c8cf; padding: 6px 14px; font-size: 13px; }
+.camera-preview { background: #000; }
+"""
+
+
+def read_exact(stream, n):
+    out = bytearray()
+    while len(out) < n:
+        chunk = stream.read(n - len(out))
+        if not chunk:
+            return None
+        out += chunk
+    return bytes(out)
+
+
+def read_ppm(stream):
+    """Read one P6 frame; None on EOF or malformed data."""
+    header = stream.readline()
+    if not header:
+        return None
+    if header.strip() != b"P6":
+        return None
+    dims = stream.readline().split()
+    if len(dims) != 2:
+        return None
+    w, h = map(int, dims)
+    maxval = stream.readline().strip()
+    if maxval != b"255":
+        return None
+    raw = read_exact(stream, w * h * 3)
+    if raw is None:
+        return None
+    return w, h, raw
+
+
+class CameraWindow(Gtk.Window):
+    def __init__(self, loop):
+        super().__init__(
+            title="Y700 相机",
+            default_width=1100,
+            default_height=740,
+        )
+        self.main_loop = loop
+        self.set_size_request(640, 480)
+        css = Gtk.CssProvider()
+        css.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_display(
+            self.get_display(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+
+        self.camera = "front"
+        self.rotation_index = 0
+        self.run_id = 0
+        self.proc = None
+        self.thread = None
+        self.latest_image = None
+        self.latest_lock = threading.Lock()
+        self.pending_frame = None
+        self.idle_scheduled = False
+        self.closing = False
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        root.set_hexpand(True)
+        root.set_vexpand(True)
+        self.set_child(root)
+
+        self.preview = Gtk.Picture()
+        self.preview.set_hexpand(True)
+        self.preview.set_vexpand(True)
+        self.preview.set_content_fit(Gtk.ContentFit.CONTAIN)
+        self.preview.set_can_shrink(True)
+        self.preview.add_css_class("camera-preview")
+        root.append(self.preview)
+
+        self.status = Gtk.Label(label="正在启动相机…")
+        self.status.set_xalign(0)
+        self.status.add_css_class("camera-status")
+        self.status.set_hexpand(True)
+        root.append(self.status)
+
+        bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        bar.add_css_class("camera-bar")
+        root.append(bar)
+
+        self.switch_button = Gtk.Button(label="切换前后摄像头")
+        self.switch_button.add_css_class("camera-button")
+        self.switch_button.connect("clicked", self.on_switch_clicked)
+        bar.append(self.switch_button)
+
+        self.rotate_button = Gtk.Button(label="旋转画面")
+        self.rotate_button.add_css_class("camera-button")
+        self.rotate_button.connect("clicked", self.on_rotate_clicked)
+        bar.append(self.rotate_button)
+
+        spacer = Gtk.Box()
+        spacer.set_hexpand(True)
+        bar.append(spacer)
+
+        self.shutter = Gtk.Button(label="拍照")
+        self.shutter.add_css_class("camera-button")
+        self.shutter.add_css_class("shutter-button")
+        self.shutter.connect("clicked", self.on_shutter_clicked)
+        bar.append(self.shutter)
+
+        self.connect("close-request", self.on_close)
+        self.start_preview()
+
+    # ---------- preview process management ----------
+    def _camera_label(self):
+        return "前摄 S5K4H7" if self.camera == "front" else "后摄 OV13B10"
+
+    def _stop_preview(self):
+        self.run_id += 1
+        proc, self.proc = self.proc, None
+        if proc is not None:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+            try:
+                proc.wait(timeout=1.0)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+
+    def _spawn_preview(self, run_id):
+        rotation = ROTATIONS[self.rotation_index]
+        attempts = 0
+        while not self.closing and self.run_id == run_id:
+            attempts += 1
+            try:
+                proc = subprocess.Popen(
+                    [
+                        HELPER,
+                        "--camera",
+                        self.camera,
+                        "--preview",
+                        "--iters",
+                        "0",
+                        "--rotation",
+                        str(rotation),
+                        "--out",
+                        "-",
+                    ],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                )
+            except OSError as ex:
+                GLib.idle_add(self._set_status, f"无法启动相机：{ex}")
+                return
+            self.proc = proc
+            first = True
+            while not self.closing and self.run_id == run_id:
+                try:
+                    ready, _, _ = select.select([proc.stdout], [], [], 8.0 if first else 15.0)
+                except Exception:
+                    ready = []
+                if not ready:
+                    break
+                frame = read_ppm(proc.stdout)
+                if frame is None:
+                    break
+                first = False
+                w, h, raw = frame
+                img = Image.frombytes("RGB", (w, h), raw)
+                with self.latest_lock:
+                    self.latest_image = img
+                self._queue_ui_frame(w, h, raw)
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+            try:
+                proc.wait(timeout=1.0)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+            if self.proc is proc:
+                self.proc = None
+            if self.closing or self.run_id != run_id:
+                return
+            if attempts >= 3:
+                GLib.idle_add(
+                    self._set_status,
+                    f"{self._camera_label()} 启动失败，请查看 /usr/local/bin/y700-cam",
+                )
+                return
+            time.sleep(0.6)
+            GLib.idle_add(self._set_status, f"正在重试 {self._camera_label()}…")
+
+    def start_preview(self):
+        self._stop_preview()
+        run_id = self.run_id
+        self._set_status(f"正在启动 {self._camera_label()}…")
+        self.thread = threading.Thread(
+            target=self._spawn_preview, args=(run_id,), daemon=True
+        )
+        self.thread.start()
+
+    def _set_status(self, text):
+        self.status.set_label(text)
+        return False
+
+    def _queue_ui_frame(self, w, h, raw):
+        with self.latest_lock:
+            self.pending_frame = (w, h, raw)
+            if self.idle_scheduled:
+                return
+            self.idle_scheduled = True
+        GLib.idle_add(self._drain_frame)
+
+    def _drain_frame(self):
+        with self.latest_lock:
+            pending = self.pending_frame
+            self.pending_frame = None
+            self.idle_scheduled = False
+        if pending is None or self.closing:
+            return False
+        w, h, raw = pending
+        img = Image.frombytes("RGB", (w, h), raw)
+        # Fit into a ~960x600 box for cheap texture uploads and scrolling-free UI.
+        img.thumbnail((960, 600), Image.Resampling.BILINEAR)
+        pixbuf = GdkPixbuf.Pixbuf.new_from_bytes(
+            GLib.Bytes.new(img.tobytes()),
+            GdkPixbuf.Colorspace.RGB,
+            False,
+            8,
+            img.width,
+            img.height,
+            img.width * 3,
+        )
+        texture = Gdk.Texture.new_for_pixbuf(pixbuf)
+        self.preview.set_paintable(texture)
+        self._set_status(
+            f"{self._camera_label()}  ·  {w}×{h}  ·  旋转 {ROTATIONS[self.rotation_index]}°"
+        )
+        return False
+
+    # ---------- buttons ----------
+    def on_switch_clicked(self, _button):
+        self.camera = "rear" if self.camera == "front" else "front"
+        self.start_preview()
+
+    def on_rotate_clicked(self, _button):
+        self.rotation_index = (self.rotation_index + 1) % len(ROTATIONS)
+        self.start_preview()
+
+    def on_shutter_clicked(self, _button):
+        with self.latest_lock:
+            img = self.latest_image
+        if img is None:
+            self._set_status("还没有收到画面，请稍等")
+            return
+        pictures = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
+        out_dir = os.path.join(pictures or os.path.expanduser("~"), "Y700 Camera")
+        try:
+            os.makedirs(out_dir, exist_ok=True)
+            name = datetime.now().strftime("IMG_%Y%m%d_%H%M%S.jpg")
+            path = os.path.join(out_dir, name)
+            img.save(path, "JPEG", quality=92, optimize=True)
+            self._set_status(f"已保存：{path}")
+        except Exception as ex:
+            self._set_status(f"保存失败：{ex}")
+
+    def on_close(self, _window):
+        self.closing = True
+        self._stop_preview()
+        self.main_loop.quit()
+        return False
+
+
+if __name__ == "__main__":
+    Gtk.init()
+    loop = GLib.MainLoop()
+    window = CameraWindow(loop)
+    window.present()
+    loop.run()

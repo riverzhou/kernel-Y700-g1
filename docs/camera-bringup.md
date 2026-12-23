@@ -1,70 +1,159 @@
-# 相机 bring-up 调研（2026-12-23，未上电）
+# 相机专项 bring-up（2026-12-23 起）
 
-状态：**未修复、未上电、未写相机寄存器**。本文只记录本机可核实的硬件/软件事实，供后续
-driver 移植使用；任何参数在写入前仍须回到本机原厂 DTBO/固件核对。
+状态：**前后摄均已实机 probe、以自动曝光预览并保存 JPEG；用户态是自建软件 ISP
+（无 libcamera），仍有限制，暂不把相机标为“完全修复/已发布”。** 所有上电参数都必须能回到本机
+TB-9707F 的 DTBO / 原厂 vendor 镜像，不能从其它 SM8250 机型复制。
 
-## 1. 本机硬件证据
+## 1. 本机硬件链路的权威证据
 
-来源：`downloads/ota361/extracted/vendor.img`、`downloads/ota361/extracted/dtbo.img`
-（`.361` 与 `.418` DTBO 内容相同，见 `docs/status.md`）以及 ShioUmiusi 的 Y700 文档。
+来源：本机 `downloads/ota361/extracted/dtbo.img` 与 `.418` DTBO（两者内容相同）按
+`qcom,board-id = <0x2010008 0x00>` 解析出的 `fragment@43`、`fragment@44`、
+`fragment@45`；不是其它机型的 camera DTS 示例。
 
-- 后摄：`qcom,cam-sensor0`（`cell-index=0`、`reg=0x03`、`csiphy-sd-index=1`、
-  `cci-master=1`），reset `TLMM 0x5c=92`、MCLK3（原厂 `clock-rates=0x16e3600=24 MHz`）；
-  带 `actuator0`（GT9768）与 `eeprom0`。Shio 文档标为 **OV13B10**。
-- 前摄：`qcom,cam-sensor1`（`cell-index=1`、`reg=0x01`、`csiphy-sd-index=3`、
-  `cci-master=1`），reset `TLMM 0x6d=109`、MCLK1（同样 24 MHz）；带 `eeprom1`。
-  Shio 文档标为 **S5K4H7**。
-- 共享 GPIO 固定电源（原厂 `fragment@43`）：
-  - `camera_vana_ldo`: 2,800,000 µV，GPIO 84（0x54），enable-active-high；
-  - `camera_vdig_ldo`: 1,200,000 µV，GPIO 99（0x63）；
-  - `camera_vio_ldo`: 1,800,000 µV，GPIO 78（0x4e）。
-  - 后摄 VAF（actuator）原厂由 PM8150A L7 供电（DTBO phandle 需在 base DTB 解析）。
-- 原厂 `vendor.img` 的 `/lib64/camera/` 存在本机传感器/EEPROM 模块与配置：
-  - `com.qti.sensor.qtech_s5k4h7.so`、`com.qti.sensor.TXD_ov13b10.so`（另有 ofilm OV13B10）；
-  - `com.qti.sensormodule.qtech_s5k4h7.bin`（112,440 B）、
-    `com.qti.sensormodule.TXD_ov13b10.bin`（106,536 B）：QTI Chromatix “Parameter Parser”
-    数据，包含 `sensorName`、`powerSetting`、`regSetting`、`slaveAddr`、`resolutionInfo`、
-    `streamConfiguration` 等；只做了 `strings`/hex 只读分析，**没有执行或写入硬件**。
-  - 原厂 `/etc/permissions` 有 `android.hardware.camera.front.xml`、`camera.full.xml`、
-    `camera.raw.xml`、`camera.flash-autofocus.xml`，确认产品具备前后摄/RAW/闪光灯特性。
-- 本机没有公开可得的 Lenovo TB-9707F 原厂 kernel source；`y700-ref-lwz-kernel` 是
-  TB-Q706F 的 4.19 源码，其 techpack 只有 `cam_sensor_core.c` 中的型号字符串，
-  **没有** S5K4H7/OV13B10 的完整 sensor driver 源码。
-- 2026-12-23 的 lore.kernel.org 搜索 `s5k4h7` 只有 2026-04 的 Gaokun3 前置摄像头 DTS
-  讨论（其中提到某些版本用 S5K4H7@2d，但该系列使用的是 hi846 驱动，没有 S5K4H7 驱动）。
-  主线 7.3.10 树里也只有 `sdm632-fairphone-fp3.dts` 的注释，没有对应 driver。
+| 项目 | 前摄 | 后摄 |
+|---|---|---|
+| DTBO 节点 | `qcom,cam-sensor1` | `qcom,cam-sensor0` |
+| Sensor / EEPROM | S5K4H7 / `qtech_s5k4h7` | OV13B10 + GT9768 VCM / `TXD_gt9768_ov13b10` |
+| DTBO 所在 fragment | `fragment@44` | `fragment@45` |
+| DTBO `__fixups__` target | `cam_cci0` | `cam_cci1` |
+| `cci-master` | 1 → `cci0_i2c1` | 1 → `cci1_i2c1` |
+| `csiphy-sd-index` | 3 → CAMSS port 3 | 1 → CAMSS port 1 |
+| MCLK / DTBO 时钟 | MCLK1，camcc `CAM_CC_MCLK1_CLK`，24 MHz | MCLK3，camcc `CAM_CC_MCLK3_CLK`，24 MHz |
+| MCLK GPIO / reset GPIO | GPIO95 / GPIO109 | GPIO97 / GPIO92 |
+| 8-bit I2C 写地址 | 0x20（7-bit 0x10，qtech 模块 `slaveAddr` 数组 12 次均为 0x20） | **尚未从本机资料确定**（候选不可猜写） |
+| sensor-position-roll / yaw | 270° / 0° | 90° / 180° |
 
-## 2. 主线 7.3.10 缺口
+`fragment@44` 与 `fragment@45` 分别 target `cam_cci0`、`cam_cci1`，两者
+`cci-master = <1>`；因此前摄必须放在主线的 `&cci0_i2c1`，后摄在 `&cci1_i2c1`。
+先前“前后摄都在 CCI1”的记录不准确，本文按 DTBO `__fixups__` 纠正。
 
-- `CAMSS`（SM8250）、`CAMCC`（`camcc-sm8250.c`）、CCI/CSIPHY 驱动在主线存在；
-  elish 的 `sm8250-xiaomi-elish-common.dtsi` 有 CAMSS + CCI + OV8856 的可用写法参考。
-- 当前 Y700 DTS：`&camss`、`&camcc`、`&cci0`、`&cci1` 均 `disabled`；**没有相机 sensor 节点**。
-- 前摄 S5K4H7：主线没有 `s5k4h7` driver（全树搜索只有 `sdm632-fairphone-fp3.dts` 的注释）。
-- 后摄 OV13B10：主线有 `drivers/media/i2c/ov13b10.c`，但它
-  - 只有 ACPI `acpi_match_table`，**没有 OF compatible / of_match_table**；
-  - 要求外部时钟 `OV13B10_EXT_CLK=19,200,000 Hz`，而本机 DTBO 为 24 MHz；
-  - 需要 `dovdd/avdd/dvdd` supplies、reset GPIO、2/4-lane CSI2 endpoint 和
-    560 MHz link frequency；这些都需要按本机核对后写 DTS。
-- VCM GT9768：主线 `dw9768.c` 有 `giantec,gt9769`，不等于 GT9768；先做静态拍照可暂不启用
-  VCM，但不能猜寄存器。
-- Nioctris/Shio 都明确把 Y700 相机列为“未支持/开发中”，没有可借用的已验证 DTS。
+### 共享固定电源（DTBO `fragment@43`）
 
-## 3. 安全边界与下一步（顺序不能跳）
+三个 `regulator-fixed` 都是 `enable-active-high`：
 
-1. **保持 `camss`/`camcc`/`cci*` 与相机电源 GPIO 全部 disabled/不操作**。
-2. 先静态核对原厂 DTBO 的 `qcom,cam-sensor0/1`、`qcom,eeprom*`、`qcom,actuator0`、
-   共享 regulator 及 `camcc` 的时钟/电源域；不要从 elish/其它 SM8250 设备复制电压/时钟值。
-3. 从本机 vendor 的 `sensormodule.qtech_s5k4h7.bin` 解析出该板的寄存器序列和
-   `sensorSlaveAddress`；先在离线文档中审阅，不直接执行 vendor 二进制。
-4. 在主线新增/适配 S5K4H7 驱动（或先只做后摄 OV13B10：给 `ov13b10.c` 加 OF match，
-   并按本机 24 MHz 时钟核对/修改 driver 的 EXT_CLK 约束）。
-5. DTS 中只先接一个 sensor（建议先用已知型号的 OV13B10 后摄，减少变量），
-   配置 `csiphy1`/`cci1_i2c1`、reset、supplies、pinctrl、endpoint；先不接 VCM/EEPROM。
-6. 用最小 `media-ctl`/`v4l2-ctl`/`libcamera` 做只读 probe；确认 sensor ID 后才允许流式
-   读图。任何发烫/异常立即断电并恢复 disabled。
+- `camera_vana_ldo`：GPIO84，2,800,000 µV；
+- `camera_vdig_ldo`：GPIO99（0x63），1,200,000 µV；
+- `camera_vio_ldo`：GPIO78，1,800,000 µV。
 
-## 4. 本轮结论
+后摄 VAF 由 PM8150A L7 供电（DTBO 节点 `qcom,actuator0`），前期不启用
+VCM/自动对焦，避免增加变量；VAF 电压待做 VCM 时再逐项解析。
 
-相机是本目标中**唯一仍未修复且可继续推进**的项目；原因不是 DTS 少一个 `status=okay`，
-而是缺少可用的主线 sensor driver 与时钟/电源核对。硬件、原厂配置和待办已记录，但当前
-不会把相机标成已支持，也不会在未核对前给相机上电。
+## 2. 原厂 sensor module 的离线解析
+
+本机 `vendor.img` 的原厂 `com.qti.sensormodule.qtech_s5k4h7.bin`（112,440 B）与
+`com.qti.sensormodule.TXD_ov13b10.bin`（106,536 B）用公开的
+`qti-chromatix-parser`（Parameter Parser V2.0.0）离线解析。只解析文件，不执行
+vendor 二进制。解析结果保存在 `work/*-module-summary.txt` 与
+`work/*-module.json`（不入库）。
+
+- 两个模块的 `streamConfiguration` 都是 RAW10（MIPI DT 0x2b）、4 条数据 lane。
+- 前摄 qtech_s5k4h7：37 条 init、5 个模式；各模式：
+  3264×2448@30（原生 `pixel_clock_hz=284.8 MHz`，换算 4-lane RAW10 link
+  frequency = 284.8×10/(2×4) = 356 MHz）、1920×1080@30（200 MHz）、
+  1632×1224@60 与 1280×720@60 与 656×496@120（350 MHz）。
+- 后摄 TXD_ov13b10：130 条 init、3 个模式：
+  4208×3120@30（422.4 MHz → 528 MHz link）、2104×1560@60（211.2 MHz → 264 MHz）、
+  1280×720@120（211.2 MHz → 264 MHz）。
+- 模块里的原厂电源序列（按 downstream
+  `enum msm_camera_power_seq_type`：0=MCLK、1=VANA、2=VDIG、3=VIO、4=VAF、
+  8=RESET、9=STANDBY；每项为 `(type, config, delay)`）：
+  - 前摄上电：`VIO→VANA→VDIG→RESET 0→RESET 1→MCLK 24 MHz`；
+    下电：`MCLK 0→RESET 1→RESET 0→VDIG→VANA→VIO`（STANDBY 在本机没有
+    对应 GPIO，downstream 会忽略）。
+  - 后摄上电：`RESET 0→VANA→VDIG→VIO→MCLK 24 MHz→VAF→RESET 1`；
+    下电：`RESET 0→MCLK 0→VAF→VIO→VDIG→VANA`。
+  - 前摄 qtech 模块 `slaveAddr` 数组 12 次全为 0x20（8-bit），对应 7-bit 0x10。
+  - 后摄模块没有给出明确的 sensor I2C 地址（`slaveAddr` 数组的 0xb0 仅两处，
+    不能据此认定，需要实机 CCI 只读探测/原厂更权威证据确认）。前摄先验成功后
+    再做后摄。
+- 前摄 init 表开头有两条 `addr=0x0000` 的模板项（数据 0x12、0x48）；未确认其
+  语义前不写入硬件，生成的驱动表明确跳过这两项。其它 init/mode 表保持原值。
+
+### 与主线驱动的差异
+
+- 主线 CAMSS、CAMCC、CCI 驱动都有 SM8250 支持；需要把 `camss`、`camcc`、`cci0`
+  和使能后的 sensor 驱动从 `=m` 改成内建 `=y`。
+- 主线 `ov13b10.c` 只有 ACPI 匹配、要求 19.2 MHz 外部时钟（本机为 24 MHz），
+  且寄存器表是通用模式。为避免猜测，新增了一个很小的
+  `y700-camera.c`（Kconfig `VIDEO_Y700_CAMERA`），使用本机模块的原始寄存器表，
+  只先接前摄 qtech S5K4H7 + CAMSS/CAMCC/CCI0 完整链路。
+- 前摄先采用 `&cci0_i2c1`、`camss` port@3（CSIPHY3）、MCLK1、reset GPIO109。
+  传感器节点使用 `samsung,s5k4h7`，由新驱动处理本机电源顺序、24 MHz MCLK、
+  4-lane RAW10 和 356 MHz link frequency。
+
+## 3. 安全边界与阶段门
+
+1. 只使用本机 DTBO 已核对的电压、GPIO 有效电平、MCLK 频率和电源顺序；不改变
+   任何充电/电池/显示屏/其它外设参数。
+2. 第一张测试镜像只接前摄；后摄节点、VCM、EEPROM、flash 暂不接。前后摄共享
+   的 2.8/1.2/1.8 V GPIO 电源在驱动 runtime resume 时才打开。
+3. 先确认内核 probe/ID 和 `media-ctl` 拓扑，再允许流式读图；若 I2C 无 ACK、
+   ID 不符或任何异常，保持驱动 disabled 并回退，不继续“试寄存器”。
+4. 出现发烫、异味、屏幕/供电异常立即停止并回退 `boot_a`；每次刷机只写 `boot_a`，
+   写前校验大小与 SHA-256，写后回读。
+5. 实机验证照片、曝光、前后摄切换和既有功能回归后再更新 README/AGENTS 的
+   “可用”状态；未验证前只写“测试镜像/未验证”。
+
+## 4. 待办
+
+- [x] 构建前摄测试内核（完成 DTS/config/驱动编译与 DTB 检查）。
+- [x] 实机启动，记录 probe 日志、`media-ctl -p`、V4L2 格式与首帧。
+- [x] 后摄 `0x36`（7-bit）实机读到 ID `0x560d42`，`cci1_i2c1` / CSIPHY1 /
+  MCLK3 / GPIO92 成功产出一帧 RAW10（4208x3120，输出 stride 5264）。
+- [ ] 完成曝光/增益/自动曝光、双摄统一用户态、照片验证与回归测试。
+
+## 5. 实机首帧（2026-12-23，进行中）
+
+- `boot-y700-7.3.10-camera1.img`（SHA-256 `fba02326…c735`，kernel #45）只接前摄。
+  dmesg：`y700-camera 21-0010: S5K4H7 chip ID 0x00487b`，
+  `registered S5K4H7 (3264x2448@356000000 link)`。`media0` 为 `qcom-camss`，
+  传感器 `/dev/v4l-subdev24` → `msm_csiphy3` → `msm_csid0` → `msm_vfe0_rdi0`
+  → `/dev/video0`。设置链路和 `SGRBG10_1X10/3264x2448` 后，用
+  `v4l2-ctl --stream-mmap --stream-count=1 --stream-to=/root/front1.raw` 得到
+  9,987,840 字节 RAW10（stride 4080），无新增 CAMSS/I2C 错误，并离线解码成功。
+  图像主要是很暗的房间/天花板（默认曝光仅 2 行），确认传感器有真实图像而不是
+  测试图案或全黑。
+- `camera2`（kernel #46）加 `V4L2_CID_EXPOSURE`，验证向 S5K4H7 的
+  `0x0202=高字节 / 0x0203=低字节` 写入 2000 行后，图像明显变亮（天花板灯、
+  书架可见）；确认该寄存器对是 coarse integration time，且把曝光限制在
+  VTS 2530 行以内。当前增益仍保持原厂 `0x0200/0x0201=0x0dd8`，增益编码待做 AE
+  时继续核实。
+- `camera3`（kernel #47）加入后摄节点：`OV13B10 @ 0x36` 读到 ID `0x560d42`，
+  经 `msm_csiphy1` → `msm_csid0` → `msm_vfe0_rdi0` 采到 4208×3120 的 RAW10
+  （16,423,680 字节，stride 5264，末尾 4 字节填充），离线解码出真实室内图像；
+  无新增 CAMSS/I2C 错误。VCM 还未驱动，后摄画面可能未合焦；仍只算 bring-up
+  证据，不写成“相机完成”。
+- 两个 sensor 的 raw 图像仍需用户态 ISP/AE/AWB/去马赛克/方向校正；下一步做实机
+  用户态和回归。
+
+## 6. 最终相机专项测试版（2026-12-23 晚）
+
+- 内核：`boot-y700-7.3.10-camera8.img`（kernel #52，SHA-256
+  `6a027b21e156f7858b04b27475aead2809bf69d494930b864b1a515a9400d3d5`），
+  当前 boot_a；WSL HEAD `ea094649a`；patch 0057（`y700-camera.c` + 寄存器表）、
+  0058（DTS 启用 CAMSS/CAMCC/CCI0/CCI1、共享电源与两摄节点）。
+- 前摄曝光/增益：`0x0202/0x0203` 曝光行数、`0x0204/0x0205` 在 0x40–0x200
+  范围内实测可改变亮度（0x0200/0x0201 试验无合适增益响应，最终未使用）；
+  AE 在室内收敛到 2520 行 / 0x200 增益，实拍画面能正常看到人物、书架。
+- 后摄曝光/增益：`0x3500..0x3502` / `0x3508/0x3509` 已由自建驱动在 start_streaming
+  与运行时控制路径写入。室内暗景在曝光 3180 行 + 增益 0x7c0 仍仅原始中位约 65
+  （黑电平约 60），软件通路会按亮度拉伸并降低低光色度；画面偏软/噪点多。GT9768
+  VCM 尚未接驱动；模块中有 `actuatorDriver` 和 VAF（PM8150A L7，min 2.856V /
+  max 3.104V）数据，但未贸然启用。
+- 用户态：`rootfs/camera/y700-cam.c`（静态 aarch64 helper）配置 media-ctl 链路和
+  V4L2 格式、自动曝光、2×2 binning 去马赛克、灰度世界白平衡、低光去饱和、gamma
+  和 PPM 输出；`y700_camera.py` GTK4 应用支持前/后摄切换、旋转、实时预览（约
+  4–7 fps）与保存 JPEG（半分辨率：前 1224×1632、后 1560×2104）。app 的
+  desktop 入口是“Y700 相机”。
+- 已实机验证的路径：`media0` → sensor（21-0010 / 23-0036）→ `msm_csiphy3/1`
+  → `msm_csid0/1` → `msm_vfe0/1_rdi0` → `/dev/video0` 或 `/dev/video3`；
+  前后摄各自 auto snapshot `RC=0`，GTK 预览分别在 Xvfb+openbox 截到正确前后摄
+  画面，点击“切换前后摄像头”/“拍照”均生效并生成可打开 JPEG。
+- 已知限制/未完成（必须同时告知用户）：
+  - 无 libcamera/硬件 ISP；标准 Chrome、PipeWire 摄像头源尚不可用，仅自带
+    “Y700 相机”应用和 `y700-cam` CLI 可用。
+  - 预览/拍照为半分辨率；预览 4–7 fps；暗光噪点、后摄偏软；没有闪光灯、录像、
+    RAW DNG、曝光锁定、对焦/GT9768 自动对焦、更多分辨率（每摄只加载 mode0）。
+  - 切换相机偶尔会出现一次 CCI timeout；应用有重试，CLI 需要重跑一次。
+- 回归：同一 boot 下 gdm3/NetworkManager active、WiFi 连接正常、IRIS ready 节点仍
+  存在；`systemctl --failed` 为空。未做用户登录后的音频/USB/传感器完整回归。
