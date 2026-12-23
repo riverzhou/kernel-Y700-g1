@@ -341,3 +341,14 @@
 - **用户态验收要看证据**：Xvfb+openbox 可截 GTK 窗口（Pillow `ImageGrab.grab(xdisplay=...)`），
   xdotool 可点按钮；只启动进程或看到 window 对象不代表预览正常。要检查状态栏、
   实际前后摄画面和保存的 JPEG 文件。测试完应卸载 Xvfb/openbox/xdotool。
+- **GT9768 VCM**：i2c 扫描时 rear sensor streaming 才会把 VAF 拉高；本机唯一响应
+  地址是 7-bit **0x0c**（不是 actuatorDriver 数据里第一眼看到的 0x12/0x18）。
+  VAF 在主线是 `vreg_l7c_2p85`（boot 3.008V，DTBO 2.856–3.104V）。GT9768 上电
+  默认 `06=01,07=20`；按 vendor `actuatorDriver` 写 init 后读回 `06=00,07=01`
+  （`08=20` 写后读回 0，可能为只读/状态位）。DAC 是 `0x03/0x04` big-endian
+  10-bit；本机场景焦点峰值约 DAC 416–464，512/448 清晰、再大/小变虚。
+  `v4l2_ctrl` 的默认值并不保证在我们的 `start_streaming` 前已写入（实测未显式
+  set focus 时 DAC=0），所以应显式设 `focus_absolute` 或 `--focus N`。
+  自动对焦用 16×16 原始块 2×2-binned luma 的相邻块梯度；早期只用 8×8 green
+  像素块会被暗光噪声带偏，选了 568 结果虚焦。设 focus 后要等 VCM 稳定并丢旧 buffer
+  （helper 等 85ms + 丢 2 帧）。

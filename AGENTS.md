@@ -18,11 +18,11 @@
 
 - 设备：Lenovo Legion Y700 Gen1，**TB-9707F**，SM8250-AC（Snapdragon 870），12 GB RAM，
   256 GB UFS。Bootloader 已解锁；**不要再上锁**。
-- 内核：Linux **7.3.10-y700**；当前 boot_a 为相机专项测试内核 **#52**，
-  `artifacts/boot/boot-y700-7.3.10-camera8.img`（SHA-256
-  `6a027b21e156f7858b04b27475aead2809bf69d494930b864b1a515a9400d3d5`）。
-  WSL 源码树 HEAD `ea094649a`，分支 `y700-7.3.10`；46 个 ShioUmiusi patch +
-  10 个 Y700 patch（`0049`–`0058`），详见 [patches/README.md](patches/README.md)。
+- 内核：Linux **7.3.10-y700**；当前 boot_a 为相机专项测试内核 **#54**，
+  `artifacts/boot/boot-y700-7.3.10-camera10.img`（SHA-256
+  `29272db53fba1e4d8c4aee2e4f97f8b2dc8db93819c89ab446fc733e0e1b8cc1`）。
+  WSL 源码树 HEAD `7eb9629e6`，分支 `y700-7.3.10`；46 个 ShioUmiusi patch +
+  12 个 Y700 patch（`0049`–`0060`），详见 [patches/README.md](patches/README.md)。
 - 当前发布 tag：`y700-7.3.10-r2`（clean rebuild，源码与 #44 相同，boot 仍为
   `artifacts/boot/boot-y700-7.3.10-va6.img`，SHA-256 `c7378ed0…34dd531`）。
 - 历史发布：`y700-7.3.10-r1`（build #39，tag `y700-7.3.10-r1`）保留作回退参考。
@@ -36,9 +36,10 @@
 - 相机（专项进行中，未发布）：前摄 S5K4H7 与后摄 OV13B10 已由
   `CONFIG_VIDEO_Y700_CAMERA=y` 驱动 probe、实机采集 RAW10；新增
   `camss`/`camcc`/`cci0`/`cci1` 内建启用与 `&cci0_i2c1`/`&cci1_i2c1` 节点。
-  “Y700 相机” GTK4 应用可切换前后摄、自动曝光/软件白平衡并保存 JPEG。
-  当前是软件 ISP、半分辨率、约 4–7 fps 预览，GT9768 VCM 自动对焦未接入；
-  不得写成“相机完全修复”。上电参数均已回到本机 DTBO/vendor module 证据，
+  “Y700 相机” GTK4 应用可切换前后摄、自动曝光/软件白平衡、对焦并保存 JPEG；
+  GT9768 VCM 在 7-bit 0x0c，经同 CCI 总线写入（VAF=PM8150A L7 3.008V）并做
+  粗/细 DAC 扫描的梯度自动对焦。当前仍是软件 ISP、半分辨率、约 4–7 fps 预览，
+  尚未接入 libcamera/PipeWire；不得写成“发布完成”。上电参数均已回到本机 DTBO/vendor module 证据，
   后续仍须遵守最高原则，详见 [docs/camera-bringup.md](docs/camera-bringup.md)。
 - 未完成/暂缓：
   - GPS/GNSS：本机 APQ 无 GNSS 固件/DT/权限声明，硬件链路不存在，不能通过驱动修复。
@@ -148,7 +149,7 @@
   `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1` 才启用 stock 写路径；
   **不要开 `set_float_voltage=1`**，不要写 9.2 A（需先移植泵）。
 - 补丁：`patches/0001`–`0048` 为 ShioUmiusi 原始 patch（0019/0027 未应用，理由见
-  patches/README）；`patches/0049`–`0058` 为 Y700 补丁；用户态补丁在
+  patches/README）；`patches/0049`–`0060` 为 Y700 补丁；用户态补丁在
   `patches/userspace/`；相机用户态源码在 `rootfs/camera/`。
 - 内核/用户态镜像、完整原厂镜像、dump、私钥不提交 Git。
 

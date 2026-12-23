@@ -1398,3 +1398,25 @@
   WiFi 已连接；`qcom-iris-decoder` video 节点仍在；dmesg err/warn 与 r2 baseline
   同类别（DSI PHY probe 警告、SoundWire 端口告警等，无新增相机错误）。登录会话
   在 GDM 登录屏时 pipewire/wireplumber 为 inactive（无用户会话），不据此判断音频回归。
+
+### 2026-12-23 13:25–13:35 更新：GT9768 VCM + 自动对焦（camera10 #54）
+
+- 加入后摄 VAF：`camera_rear` 使用 `vaf-supply = <&vreg_l7c_2p85>`（DTBO
+  qcom,actuator0：2.856–3.104V；实测启动值 3.008V）；stock OV13 上电序列
+  （reset0 → VANA→VDIG→VIO→MCLK→VAF → reset1）在 `y700-camera.c` 实现。
+- CCI1 bus1 `/dev/i2c-23` 扫描确认 GT9768 7-bit 地址 **0x0c**（reg0x00→0xe9；
+  其他常见地址 NAK）。Power-on 默认 06=01/07=20；写入本机 vendor
+  `TXD_ov13b10.bin` `actuatorDriver` init 后读回 06=00/07=01/09=00/0a=00。
+- DAC 0x03/0x04 有效；`V4L2_CID_FOCUS_ABSOLUTE`（0..1023）由自建驱动在
+  start_streaming 与运行中 s_ctrl 写入。曝光/增益与 VCM 共用 CCI；VCM init
+  只在 OV13 start_streaming 后执行。
+- 对比度 AF：helper 新增 `--focus`、`--autofocus`；稳定 AE 后 9 点粗扫 + 粗峰
+  中心 ±96 步进 24 细扫，每点 85ms 稳定、丢 2 帧、1 帧采样；用 16×16 原始块
+  2×2-binned luma 的相邻块梯度平方和。室内场景粗扫峰值 512（9.99），细扫选
+  DAC=464（10.10）；最终帧清晰。`--preview --autofocus` 可在约 4s 内启动对焦
+  预览。前/后摄固定焦点/曝光测试与 GUI 切换仍可；详细的接口/限制写
+  [docs/camera-bringup.md](camera-bringup.md)。
+- 当前 boot_a：`artifacts/boot/boot-y700-7.3.10-camera10.img`（kernel #54，
+  SHA-256 `29272db53fba1e4d8c4aee2e4f97f8b2dc8db93819c89ab446fc733e0e1b8cc1`）。
+  源码 WSL HEAD `7eb9629e6`，新增 patch `0059`（GT9768/VAF 驱动）与 `0060`
+  （DTS vaf-supply）；仍待最终软件回归与完整文档收尾。

@@ -120,6 +120,11 @@ class CameraWindow(Gtk.Window):
         self.rotate_button.connect("clicked", self.on_rotate_clicked)
         bar.append(self.rotate_button)
 
+        self.refocus_button = Gtk.Button(label="重新对焦")
+        self.refocus_button.add_css_class("camera-button")
+        self.refocus_button.connect("clicked", self.on_refocus_clicked)
+        bar.append(self.refocus_button)
+
         spacer = Gtk.Box()
         spacer.set_hexpand(True)
         bar.append(spacer)
@@ -158,20 +163,23 @@ class CameraWindow(Gtk.Window):
         attempts = 0
         while not self.closing and self.run_id == run_id:
             attempts += 1
+            args = [
+                HELPER,
+                "--camera",
+                self.camera,
+                "--preview",
+                "--iters",
+                "0",
+                "--rotation",
+                str(rotation),
+                "--out",
+                "-",
+            ]
+            if self.camera == "rear":
+                args.append("--autofocus")
             try:
                 proc = subprocess.Popen(
-                    [
-                        HELPER,
-                        "--camera",
-                        self.camera,
-                        "--preview",
-                        "--iters",
-                        "0",
-                        "--rotation",
-                        str(rotation),
-                        "--out",
-                        "-",
-                    ],
+                    args,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.DEVNULL,
                 )
@@ -275,6 +283,9 @@ class CameraWindow(Gtk.Window):
 
     def on_rotate_clicked(self, _button):
         self.rotation_index = (self.rotation_index + 1) % len(ROTATIONS)
+        self.start_preview()
+
+    def on_refocus_clicked(self, _button):
         self.start_preview()
 
     def on_shutter_clicked(self, _button):
