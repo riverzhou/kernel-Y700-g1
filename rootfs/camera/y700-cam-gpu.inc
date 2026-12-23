@@ -68,7 +68,7 @@ struct y700_gpu {
 	void (*glPixelStorei)(GLenum, GLint);
 
 	GLuint program, vao, vbo;
-	GLint u_raw, u_w, u_h, u_rot, u_gain_r, u_gain_b, u_low, u_high, u_sat;
+	GLint u_raw, u_w, u_h, u_rot, u_gain_r, u_gain_b, u_low, u_high, u_sat, u_bggr;
 	int failed;
 };
 
@@ -85,7 +85,7 @@ static const char *y700_gpu_fs =
 	"precision highp int;\n"
 	"precision highp usampler2D;\n"
 	"uniform usampler2D u_raw;\n"
-	"uniform int u_w, u_h, u_rot;\n"
+	"uniform int u_w, u_h, u_rot, u_bggr;\n"
 	"uniform float u_gain_r, u_gain_b, u_low, u_high, u_sat;\n"
 	"out vec4 fragColor;\n"
 	"float rawAt(int x, int y) {\n"
@@ -100,15 +100,30 @@ static const char *y700_gpu_fs =
 	"  else if (u_rot == 270) { x = u_w - 1 - dy; y = dx; }\n"
 	"  else { x = dx; y = dy; }\n"
 	"  float r, g, b;\n"
-	"  if ((y & 1) == 0 && (x & 1) == 0) {\n"
+	"  int py = y & 1, px = x & 1;\n"
+	"  if (u_bggr != 0) {\n"
+	"    if (py == 0 && px == 1) {\n"
+	"      g = rawAt(x, y); r = 0.5 * (rawAt(x, y - 1) + rawAt(x, y + 1)); b = 0.5 * (rawAt(x - 1, y) + rawAt(x + 1, y));\n"
+	"    } else if (py == 1 && px == 0) {\n"
+	"      g = rawAt(x, y); r = 0.5 * (rawAt(x - 1, y) + rawAt(x + 1, y)); b = 0.5 * (rawAt(x, y - 1) + rawAt(x, y + 1));\n"
+	"    } else if (py == 0) {\n"
+	"      b = rawAt(x, y);\n"
+	"      g = 0.25 * (rawAt(x - 1, y) + rawAt(x + 1, y) + rawAt(x, y - 1) + rawAt(x, y + 1));\n"
+	"      r = 0.25 * (rawAt(x - 1, y - 1) + rawAt(x + 1, y - 1) + rawAt(x - 1, y + 1) + rawAt(x + 1, y + 1));\n"
+	"    } else {\n"
+	"      r = rawAt(x, y);\n"
+	"      g = 0.25 * (rawAt(x - 1, y) + rawAt(x + 1, y) + rawAt(x, y - 1) + rawAt(x, y + 1));\n"
+	"      b = 0.25 * (rawAt(x - 1, y - 1) + rawAt(x + 1, y - 1) + rawAt(x - 1, y + 1) + rawAt(x + 1, y + 1));\n"
+	"    }\n"
+	"  } else if (py == 0 && px == 0) {\n"
 	"    g = rawAt(x, y);\n"
 	"    r = 0.5 * (rawAt(x - 1, y) + rawAt(x + 1, y));\n"
 	"    b = 0.5 * (rawAt(x, y - 1) + rawAt(x, y + 1));\n"
-	"  } else if ((y & 1) == 0) {\n"
+	"  } else if (py == 0) {\n"
 	"    r = rawAt(x, y);\n"
 	"    g = 0.25 * (rawAt(x - 1, y) + rawAt(x + 1, y) + rawAt(x, y - 1) + rawAt(x, y + 1));\n"
 	"    b = 0.25 * (rawAt(x - 1, y - 1) + rawAt(x + 1, y - 1) + rawAt(x - 1, y + 1) + rawAt(x + 1, y + 1));\n"
-	"  } else if ((x & 1) == 0) {\n"
+	"  } else if (px == 0) {\n"
 	"    b = rawAt(x, y);\n"
 	"    g = 0.25 * (rawAt(x - 1, y) + rawAt(x + 1, y) + rawAt(x, y - 1) + rawAt(x, y + 1));\n"
 	"    r = 0.25 * (rawAt(x - 1, y - 1) + rawAt(x + 1, y - 1) + rawAt(x - 1, y + 1) + rawAt(x + 1, y + 1));\n"
@@ -322,6 +337,7 @@ static int y700_gpu_init(void)
 	g->u_low = g->glGetUniformLocation(g->program, "u_low");
 	g->u_high = g->glGetUniformLocation(g->program, "u_high");
 	g->u_sat = g->glGetUniformLocation(g->program, "u_sat");
+	g->u_bggr = g->glGetUniformLocation(g->program, "u_bggr");
 
 	static const GLfloat quad[8] = { -1, -1, 1, -1, -1, 1, 1, 1 };
 	g->glGenVertexArrays(1, &g->vao);
@@ -381,7 +397,7 @@ static int y700_gpu_full_stats(const uint16_t *px, unsigned int w, unsigned int 
 }
 
 static int demosaic_full_gpu(const uint16_t *px, unsigned int w, unsigned int h,
-			     unsigned int rotation, struct rgb_image *out)
+			     unsigned int rotation, struct rgb_image *out, int bggr)
 {
 	struct y700_gpu *g = &y700_gpu;
 	if (y700_gpu_init())
@@ -437,6 +453,7 @@ static int demosaic_full_gpu(const uint16_t *px, unsigned int w, unsigned int h,
 	g->glUniform1f(g->u_low, low);
 	g->glUniform1f(g->u_high, high);
 	g->glUniform1f(g->u_sat, sat);
+	g->glUniform1i(g->u_bggr, bggr);
 	g->glViewport(0, 0, (GLsizei)rw, (GLsizei)rh);
 	g->glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 	g->glFinish();
