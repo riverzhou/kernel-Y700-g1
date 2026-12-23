@@ -62,9 +62,16 @@
 
 ## 4. 显示 / 背光
 
-- 面板电源轨顺序（Shio 文档，已实测）：vddio 1.85 V (vreg_l14a_1p88, 20 ms) →
+- 面板电源轨原始顺序（Shio 文档，已实测）：vddio 1.85 V (vreg_l14a_1p88, 20 ms) →
   vdd 3.3 V (vreg_l11c_3p0) → lab 4.6 V / ibb 3.8 V (pmi8998-lab-ibb, 20 ms) →
   复位 5 脉冲 <1 10><0 10><1 10><0 10><1 20> → 背光。
+- **2026-12-24 修正**：最终 r4 DTS 不再把 `lab-supply`/`ibb-supply` 挂到
+  `display_panel`，并禁用 `pm8150l/labibb` 节点，保持 bootloader 已配置的
+  LAB/IBB（不写电压/时序/寄存器）。原因：上游 qcom-labibb re-enable 在 s2idle
+  resume 时 `ibb: Enabled check timed out`，导致 panel prepare -110、屏黑。
+  **不要重新加回这两个 supply 引用**，除非先解决 qcom-labibb 在本板上的
+  re-enable；也不要改 LAB/IBB 电压或 soft-start 参数。详见 docs/status.md
+  的 2026-12-24 节和 docs/power-suspend-chinese.md §8。
 - 不要改 panel 的电压/时序，不要从 Xiaomi Pad 5 Pro 等设备复制 KTZ8866 的
   `kinetic,current-num-sinks`、`kinetic,enable-lcd-bias` 等属性（Shio DTS 注释：
   写 LCD_BIAS_CFG1 固定 0x9f 会把 bootloader 的 bias 冲掉）。

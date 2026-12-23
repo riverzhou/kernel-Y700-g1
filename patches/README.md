@@ -2,7 +2,7 @@
 
 基线：上游 Linux v7.3.10（`ea5adf2e9e93`），WSL 源码树 `/home/<user>/y700/linux`，分支 `y700-7.3.10`。
 在 v7.3.10 之上共 60 个提交：ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027），
-再叠加我们整理后的 **14 个**提交（`0049`–`0062`，线性、每提交一个逻辑主题）。
+再叠加我们整理后的 **15 个**提交（`0049`–`0063`，线性、每提交一个逻辑主题）。
 
 发布 r1 的源码 HEAD 为 `da6fa913f`，tag `y700-7.3.10-r1`，build **#39**，
 镜像 `artifacts/boot/boot-y700-7.3.10-y700.img`。2026-12-23 的传感器/视频开发版
@@ -10,12 +10,14 @@ HEAD 为 `0934a0ed2`（增加 0055/0056）；发布 r2 从当前源码做 clean 
 当前 boot_a 为 `artifacts/boot/boot-y700-7.3.10-va6.img`
 （SHA-256 `c7378ed0…34dd531`）。
 
-**最终正式版（2026-12-23 晚，tag `y700-7.3.10-r3` / `y700-7.3.10-camera14-final`）**：
-WSL HEAD 为 `0bfcc8236`（0062，电源供应 gauge sysfs 告警修复），在其下为
+**最终正式版（2026-12-24，tag `y700-7.3.10-r4`）**：WSL HEAD 为 `77c9b5d40`
+（0063，DTS 修复挂起恢复面板 LAB/IBB 生命周期），其下为 `0bfcc8236`（0062），
 `ecf2f366c`（0061）及 0057–0060 相机提交；当前 boot_a 为
-`artifacts/boot/boot-y700-7.3.10-camera14.img`（kernel **#58**，SHA-256
-`4f9a5250a588d5f33736d642fc271c0c44cecd63ee9b3ea11e41324490cc0e9d`）。
-历史相机测试内核：`artifacts/boot/boot-y700-7.3.10-camera13.img`（kernel #57，
+`artifacts/boot/boot-y700-7.3.10-r4.img`（kernel **#59**，SHA-256
+`c3152170199cd0eafd1275f28a1871d9e69796d63278482910ab2ce728901aa7`）。
+上一版：`y700-7.3.10-r3` / `y700-7.3.10-camera14-final`，camera14 镜像（kernel #58，
+SHA-256 `4f9a5250a588d5f33736d642fc271c0c44cecd63ee9b3ea11e41324490cc0e9d`）；
+历史相机测试内核：camera13（kernel #57，
 SHA-256 `ac6182d9ff7b682f5e00cc52a72fb43495545dea1feed2416fa3e5277cef6d42`）。
 
 ## 状态汇总
@@ -26,19 +28,20 @@ SHA-256 `ac6182d9ff7b682f5e00cc52a72fb43495545dea1feed2416fa3e5277cef6d42`）。
   - **0027 不应用**：v7.3.10 上游已包含等价修复；
   - **0004 部分被取代**：其“内嵌 DTB 交换”方案已由我们的 0049 删除，改为 ABL-DTB；
     0004 其余效果保留在源码树历史中。
-- `patches/0049`–`0062`：我们自己的 14 个 patch（`git format-patch` 生成，含 commit
-  message），对应当前 WSL 分支顶部 14 个提交；0055/0056 为传感器/视频修复，
+- `patches/0049`–`0063`：我们自己的 15 个 patch（`git format-patch` 生成，含 commit
+  message），对应当前 WSL 分支顶部 15 个提交；0055/0056 为传感器/视频修复，
   0057–0061 为相机驱动、设备树、GT9768/VAF 与 libcamera 接口，0062 补上
-  `GAUGE_VOLTAGE` sysfs 属性（消掉启动 `Property 76 skipped` 告警）。
-- 本目录共 62 个 `.patch` = 48 个 Shio 编号 patch + 14 个我们的 patch；另有 README 与
+  `GAUGE_VOLTAGE` sysfs 属性（消掉启动 `Property 76 skipped` 告警），0063 移除
+  panel 的 LAB/IBB supply 并禁用 labibb 节点（修 s2idle resume 的 IBB enable timeout）。
+- 本目录共 63 个 `.patch` = 48 个 Shio 编号 patch + 15 个我们的 patch；另有 README 与
   `userspace/`。没有未审计文件。
-- **2026-12-23 最终审计（HEAD `0bfcc8236`）**：WSL `git log` 共 61 条 =
-  上游 v7.3.10 基线 1 + 46 个 Shio 已应用提交 + 14 个我们的提交（0049–0062）；
-  `ea5adf2e9e93..HEAD` 共 60 个提交。0019、0027 未应用。
-  - 14 个我们的 patch 文件逐项解析 `From <sha>`，对每个 commit 运行
+- **2026-12-24 最终审计（HEAD `77c9b5d40`）**：WSL `git log` 共 62 条 =
+  上游 v7.3.10 基线 1 + 46 个 Shio 已应用提交 + 15 个我们的提交（0049–0063）；
+  `ea5adf2e9e93..HEAD` 共 61 个提交。0019、0027 未应用。
+  - 15 个我们的 patch 文件逐项解析 `From <sha>`，对每个 commit 运行
     `git show | git patch-id --stable` 与 patch 文件的 `git patch-id --stable` 比较：
-    **14/14 哈希存在且 patch-id 完全一致**；提交顺序与 0049→0062 一致。
-  - 总文件数：62 个 `.patch` = 48 个 Shio 编号 patch + 14 个我们的 patch；
+    **15/15 哈希存在且 patch-id 完全一致**；提交顺序与 0049→0063 一致。
+  - 总文件数：63 个 `.patch` = 48 个 Shio 编号 patch + 15 个我们的 patch；
     另有 `userspace/` 的 2 个用户态补丁（0003/0005）与 README，无未审计文件。
   - 历史 Shio 审计备注（保留）：0025 的提交 Subject 为
     `usb: dwc3: disable for USB_ROLE_NONE`（文件 Subject 带 `[RFC/PATCH 1/2]`，
@@ -60,7 +63,7 @@ SHA-256 `ac6182d9ff7b682f5e00cc52a72fb43495545dea1feed2416fa3e5277cef6d42`）。
   - `0005-iio-sensor-proxy-broadcast-orientation.patch`：把 orientation/tilt 属性变化也
     广播给未 claim 的客户端；最终原生方案与 Shio 180° 矩阵 + DTS rotation=90 一起使用。
 
-## 我们的 patch（0049–0062）
+## 我们的 patch（0049–0063）
 
 | Patch | Subject | 提交 | 状态/说明 |
 |---|---|---|---|
@@ -78,6 +81,7 @@ SHA-256 `ac6182d9ff7b682f5e00cc52a72fb43495545dea1feed2416fa3e5277cef6d42`）。
 | `0060` | arm64: dts: qcom: y700: add rear camera VAF supply | `7eb9629e6` | `camera_rear` 加 `vaf-supply = <&vreg_l7c_2p85>`（DTBO 2.856–3.104V；实测启动 3.008V） |
 | `0061` | media: i2c: y700-camera: add hblank/vblank controls and selection rectangles | `ecf2f366c` | libcamera CameraSensor 要求 V4L2_CID_HBLANK/VBLANK 和 pad0 get_selection（CROP等）；前摄 HBLANK424/VBLANK82（HTS3688/VTS2530），后摄 HBLANK197/VBLANK76（由 pixel clock/fps/VTS 推导） |
 | `0062` | power: supply: add the missing GAUGE_VOLTAGE sysfs attribute | `0bfcc8236` | `power_supply_sysfs.c` 的 `power_supply_attrs[]` 加上 `POWER_SUPPLY_ATTR(GAUGE_VOLTAGE)`；修复启动告警 `Property 76 skipped because it is missing from power_supply_attrs`，并让 `gauge_voltage` 出现在 sysfs；不改充电参数/逻辑。 |
+| `0063` | arm64: dts: qcom: y700: keep PM8150L LAB/IBB out of panel power cycle | `77c9b5d40` | 删除 `display_panel` 的 `lab-supply`/`ibb-supply`，并把 `&pm8150l { labibb { status = "disabled"; }; };`；保留 bootloader 设置的 LAB/IBB，不修改电压/时序/寄存器写入；修复 s2idle resume `ibb: Enabled check timed out` → `nt36523_prepare()` 失败导致的黑屏，并让触摸 resume 所需的 panel reset/init 正常执行。 |
 
 ### 0053 覆盖的充电策略（原 0051–0058 已合并，旧文件删除）
 
@@ -159,7 +163,7 @@ SHA-256 `ac6182d9ff7b682f5e00cc52a72fb43495545dea1feed2416fa3e5277cef6d42`）。
 
 ## 复现
 
-1. WSL 源码树 `git log --oneline` 顶部应为 `0bfcc8236`（0062）、`ecf2f366c`（0061）、`7eb9629e6`（0060）、`03ca85ed0`（0059）、`ea094649a`（0058），
+1. WSL 源码树 `git log --oneline` 顶部应为 `77c9b5d40`（0063）、`0bfcc8236`（0062）、`ecf2f366c`（0061）、`7eb9629e6`（0060）、`03ca85ed0`（0059）、`ea094649a`（0058），
    其下 `0934a0ed2`（0056）→ … → Shio 的 46 个提交 → v7.3.10；
 2. 复制 `kernel/config/y700-abl-lean.config` 为 `build-next/.config`，`make olddefconfig`；
 3. 构建：`bash work/build_final.sh`（ARCH=arm64 LLVM=1，O=build-next，`LOCALVERSION` 由 config 给）；
