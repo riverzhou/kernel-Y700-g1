@@ -100,5 +100,7 @@ VAF 来自 PM8150A L7（实测启动值 3.008V，DTBO 范围 2.856–3.104V）�
   黑边（居中 pad）。
   ffmpeg 软件解码可能对首个 SPS 包报一次 “missing picture”，画面随后可正常解码。
 - 切换相机时若遇到偶发 CCI timeout，helper/应用程序会自动重试。
+- 预览 helper 收到 SIGTERM/SIGINT 会优雅停止 V4L2 流；DQBUF 有 3 秒 poll
+  超时，防止 preview→snapshot 切换时卡死。
 - 用户需在 `video` 组访问 `/dev/video*`/`/dev/v4l-subdev*`；本机已满足，
   普通用户运行 `y700-cam` 已验证。

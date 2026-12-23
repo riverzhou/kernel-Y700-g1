@@ -415,3 +415,21 @@ vendor 二进制。解析结果保存在 `work/*-module-summary.txt` 与
   helper 在 `v4l2_stream` 触发 kernel WARNING `v4l2-subdev.c:484 call_s_stream`
   并睡在 `vb2_core_dqbuf`，还没有走到 GPU；这是已有的 preview→snapshot 时序竞态，
   本次未修复，需下一轮处理（不要把它误判成 GPU 问题）。测试 photos / Xvfb 包已清理。
+
+## 18. 2026-12-23 16:35–16:37 preview→snapshot V4L2 竞态修复
+
+- 复现：Xvfb 以用户运行，切到后摄预览（`--autofocus`）等 16s，点击拍照；app
+  `_stop_preview` 直接 SIGTERM 预览 helper，新 full helper 在
+  `v4l2_stream(1)` 触发 `v4l2-subdev.c:484 call_s_stream` WARNING（某个 subdev
+  的 `s_stream_enabled` 仍为 true），随后 `VIDIOC_DQBUF` 永久阻塞。
+- 根因方向：预览 helper 被 SIGTERM 直接杀死，没有走正常的 streamoff/close 路径；
+  仅靠进程退出释放 V4L2 fd 不足以保证每个 subdev 的 streaming 状态清零。
+- 修复（用户态、无硬件参数改动）：
+  - `preview_frames()` 安装 `SIGTERM`/`SIGINT` handler，只置 `stop_requested`；
+    预览循环检查该标志，退出后照常调用 `v4l2_stream(&ctx,0)` 和 `v4l2_close()`。
+  - `v4l2_dequeue_copy()` 在 `VIDIOC_DQBUF` 前先 `poll(fd,POLLIN,3000ms)`；
+    超时返回 -1，不再无限睡在 `vb2_core_dqbuf`。
+- 同样流程复测（Xvfb 用户；启动→切到后摄预览等 16s→点拍照）：
+  - 日志：`photo: gpu demosaic, 4208x3120 -> .../IMG_20261223_083640.jpg`
+  - JPEG 6,952,483 B；新预览 helper 正常运行；没有再出现新的 call_s_stream
+    WARNING（dmesg 末尾仍是修复前的旧 trace）。测试照片/Xvfb 包已清理。

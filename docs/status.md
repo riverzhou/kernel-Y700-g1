@@ -1595,3 +1595,11 @@
   2,039,100 B，预览恢复。后摄 app 实点遇到已有 kernel WARNING
   `v4l2-subdev.c:484 call_s_stream` / 卡在 `vb2_core_dqbuf`（preview 被杀后立刻
   full capture 的竞态，还没到 GPU）；未解决，记录待修。测试文件/依赖已清理。
+
+### 2026-12-23 16:35–16:37 修复 preview→snapshot V4L2 竞态
+
+- y700-cam preview 安装 SIGTERM/SIGINT handler，置 stop_requested 后走正常
+  streamoff/close；v4l2_dequeue_copy 用 poll(3s) 防永久阻塞。
+- Xvfb 用户完整复测：前端 app→切后摄预览 16s→拍照，日志
+  `photo: gpu demosaic, 4208x3120`，JPEG 6,952,483 B，新预览正常；无新
+  call_s_stream WARNING（dmesg 末尾仍是修复前旧 trace）。测试文件/包已清理。
