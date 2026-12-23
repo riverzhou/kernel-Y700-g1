@@ -15,16 +15,44 @@
 - 另外 `tb9707f-fastrpc.service` 已 disable；GNOME 环境光调节
   `gsettings set org.gnome.settings-daemon.plugins.power ambient-enabled false`，
   使用 `tb9707f-als.service` 的平滑自动亮度。
+- **iio-sensor-proxy 广播修复**：3.9 的 `send_dbus_event()` 只向已经 claim 的客户端发
+  `PropertiesChanged`，但 Mutter 要先看到 `HasAccelerometer=true` 才会 claim，形成死锁
+  （Mutter `PanelOrientationManaged` 一直为 false，自动旋转不跟随）。应用
+  `patches/userspace/0003-iio-sensor-proxy-broadcast-presence.patch`（基于已应用 Shio
+  0001/0002 并做了 90° 矩阵替换的源码）：初始 `PROP_ALL` 与驱动变化都向总线广播
+  `Has*` 属性。必须用 `meson configure -Dssc-support=enabled` 构建；默认 `auto`
+  不会启用 SSC 驱动。iio 服务加 `ExecStartPre=/bin/sleep 8` 和 `Restart=always`，
+  等 SLPI 传感器发现完成；早期版本会先以 "No sensors" 退出，Mutter 错过后续实例。
+- `y700-autorotate.py`（用户服务 `y700-autorotate.service`）：Mutter 接管方向时
+  helper 自动让路；若 `PanelOrientationManaged=false`（例如连接蓝牙鼠标导致
+  touch-mode=false）则自己 claim 加速度计，并通过 Mutter `DisplayConfig` 给 DSI-1
+  应用 0/90/180/270° transform，同时尊重 GNOME `orientation-lock`。
+- `y700-als-toggle` + `y700-als-toggle.desktop` + `50-y700-als.rules`：在 GNOME
+  应用列表提供“Y700 自动亮度”开关，允许用户 `y700` 无密码启停 `tb9707f-als.service`。
+  已实测 active→inactive→active。
+- `y700-rotate-toggle` + `y700-rotate-toggle.desktop`：在 GNOME 应用列表提供
+  “Y700 屏幕旋转”开关，直接切换 `orientation-lock` GSetting；即使连接蓝牙鼠标导致
+  GNOME 隐藏内置“自动旋转”快速开关，也能手动锁定/恢复自动旋转。辅助服务启动后会
+  每 2 秒重试 `ClaimAccelerometer`，即使它比 iio-sensor-proxy 先启动也能在服务出现后
+  正常 claim。
 
 安装位置（设备）：
 
 | 文件 | 目标 |
 |---|---|
 | `hexagonrpcd-sdsp.service`、`iio-sensor-proxy.service`、`tb9707f-als.service` | `/usr/lib/systemd/system/` |
+| `y700-autorotate.service` | `/home/y700/.config/systemd/user/`（`systemctl --user enable --now`） |
+| `y700-autorotate.py` | `/usr/local/bin/` |
+| `y700-als-toggle` | `/usr/local/bin/` |
+| `y700-als-toggle.desktop` | `/usr/share/applications/` |
+| `y700-rotate-toggle` | `/usr/local/bin/` |
+| `y700-rotate-toggle.desktop` | `/usr/share/applications/` |
+| `50-y700-als.rules` | `/etc/polkit-1/rules.d/` |
 | `60-iio-sensor-proxy.rules` | `/usr/lib/udev/rules.d/` |
 | `net.hadess.SensorProxy.conf` | `/usr/share/dbus-1/system.d/` |
 | `tb9707f-sensors` | `/usr/libexec/tb9707f/tb9707f-sensors` |
 
 还需从 Shio 参考仓库/本机编译安装 `hexagonrpcd` 0.5.0（7 个 SSC 补丁）、`libssc` 0.4.4、
-`iio-sensor-proxy` 3.9 SSC 版本和 `tb9707f-als`。详细步骤与测试证据见
+`iio-sensor-proxy` 3.9（Shio 0001/0002 + 本仓库 0003 + 90° 矩阵，`-Dssc-support=enabled`）
+和 `tb9707f-als`。详细步骤与测试证据见
 [`docs/sensors-video.md`](../../docs/sensors-video.md)。

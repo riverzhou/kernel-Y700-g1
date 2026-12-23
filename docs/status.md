@@ -1174,3 +1174,51 @@
   原厂 DTBO 前后摄均 `cci-master=1`，CSIPHY 1/3、reset GPIO 92/109、MCLK3/MCLK1、
   共享固定电源 2.8V/GPIO84、1.2V/GPIO99、1.8V/GPIO78；camss/camcc/cci 仍 disabled。
 - 相机未修复；本轮没有在相机硬件上做任何尝试上电。当前目标继续保留为 active。
+
+### 2026-12-23 09:30 更新：自动旋转真正根因与 GNOME 开关修复
+
+- 用户反馈“重力旋转还是不跟随，前面有过反应现在好像被关掉了”。用 gdb 读 Mutter 运行时：
+  `clutter_seat_get_touch_mode=1`、`clutter_seat_has_touchscreen=1`，但
+  `DisplayConfig.PanelOrientationManaged=false`；因此 Mutter 不 claim 加速度计，D-Bus
+  `AccelerometerOrientation=undefined`。
+- 根因：iio-sensor-proxy 3.9 的 `send_dbus_event()` 只给已 claim 的客户端发
+  `PropertiesChanged`；Mutter 要先看到 `HasAccelerometer=true` 才 claim，而 iio 启动时
+  `name_acquired_handler()` 只调用 `send_dbus_event(PROP_ALL)`，没有广播给尚未 claim 的
+  Mutter。形成死锁：Mutter 的 `has_accel` 缓存一直为 false，不 claim，iio 就永不发更新。
+- 修复（本机编译安装，源码已保存补丁）：
+  - `patches/userspace/0003-iio-sensor-proxy-broadcast-presence.patch`：允许
+    `send_dbus_event_for_client(data, NULL, mask)` 广播；初始 `PROP_ALL/PROP_ALL_COMPASS`
+    和 `send_driver_changed_dbus_event()` 都广播 `Has*` 属性。
+  - 构建必须 `meson configure -Dssc-support=enabled`（默认 auto 不启用 SSC 驱动）。
+  - `iio-sensor-proxy.service` 加 `ExecStartPre=/bin/sleep 8` 与 `Restart=always`，等待
+    SLPI 发现完成。
+  - 修复后重启 iio，`DisplayConfig.PanelOrientationManaged=true`，Mutter 自己 claim
+    并管理方向；GNOME 快速设置中的“自动旋转”开关恢复可见。
+- 另加 `y700-autorotate.service`（用户服务）：当 Mutter 接管时让路；若
+  `PanelOrientationManaged=false`（如连接蓝牙鼠标/键盘使 touch-mode=false）则自行 claim
+  加速度计并通过 Mutter `DisplayConfig` 给 DSI-1 应用 0/90/180/270° transform，尊重
+  GNOME `orientation-lock`。已验证辅助脚本可把 DSI-1 transform 临时设为 3 再恢复 0。
+- 自动亮度开关：新增 GNOME 应用列表中的“Y700 自动亮度”
+  （`/usr/local/bin/y700-als-toggle` + `.desktop` + polkit 规则，允许 y700 无密码启停
+  `tb9707f-als.service`），已实测 active→inactive→active。GNOME 原生
+  `ambient-enabled` 仍是 false（避免线性曲线忽明忽暗）；原生 Settings→Power 的
+  Automatic Screen Brightness 开关控制的是原生处理，不控制这个平滑 ALS。
+- Chrome 密码截图：是 **GNOME login keyring 解锁**，不是 Chrome 密码/Google 密码。
+  GDM 自动登录绕过 PAM 的 keyring 解锁，所以会弹窗。当前 `login.keyring` 仍是 locked；
+  尝试用 `y700` 通过 `gnome-keyring-daemon --unlock` 没有解锁（不能据此断定密码是什么），
+  没有删除 keyring 文件。需用户输入登录密码，或在用户同意后重置 keyring（会丢失已保存
+  密码）或关闭 GDM 自动登录。
+
+### 2026-12-23 09:32 更新：重启验证与 GNOME 手动开关
+
+- 最终重启后（#44）：`iio-sensor-proxy` 只启动一次、`Restart=always` 与 8 秒等待生效；
+  `DisplayConfig.PanelOrientationManaged=true`、`AccelerometerOrientation=normal`、
+  `AccelerometerTilt=tilted-up`；`y700-autorotate.service` 在 iio 出现后 2 秒重试 claim
+  成功并检测到 Mutter 已接管，自动让路。`tb9707f-als.service`、`iio-sensor-proxy.service`
+  和用户辅助服务均 active。
+- GNOME 快速设置中的“自动旋转”开关现在可见（因为 PanelOrientationManaged=true）。
+  另在 GNOME 应用列表新增“Y700 屏幕旋转”切换器（`y700-rotate-toggle`，切换
+  `orientation-lock` GSetting），即使连接蓝牙鼠标使快速设置开关隐藏也可手动锁定/恢复；
+  已实测 false→true→false。
+- “Y700 自动亮度”应用切换器已实测 active→inactive→active；原生
+  `ambient-enabled=false` 保持不变。

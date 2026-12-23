@@ -1,0 +1,11 @@
+#!/bin/bash
+# Toggle the smooth Y700 ambient-light handler from a GNOME launcher.
+set -u
+if systemctl is-active --quiet tb9707f-als.service; then
+    systemctl stop tb9707f-als.service
+    state="关闭（使用手动亮度）"
+else
+    systemctl start tb9707f-als.service
+    state="开启（平滑自动亮度）"
+fi
+notify-send "Y700 自动亮度" "$state" 2>/dev/null || true

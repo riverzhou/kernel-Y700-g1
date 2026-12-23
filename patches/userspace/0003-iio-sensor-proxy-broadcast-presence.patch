@@ -1,0 +1,56 @@
+diff -ruN a/src/iio-sensor-proxy.c b/src/iio-sensor-proxy.c
+--- a/src/iio-sensor-proxy.c	2026-12-23 09:28:31.116721400 +0800
++++ b/src/iio-sensor-proxy.c	2026-12-23 09:28:31.100909500 +0800
+@@ -240,8 +240,10 @@
+ 	GVariantBuilder props_builder;
+ 	GVariant *props_changed = NULL;
+ 
+-	g_return_if_fail (destination_bus_name != NULL);
+-
++	/* destination_bus_name == NULL broadcasts to all clients. Sensor
++	 * presence changes must reach clients that have not claimed the sensor
++	 * yet: otherwise a client that sees HasAccelerometer=false never claims
++	 * and never learns that the driver appeared. */
+ 	g_variant_builder_init (&props_builder, G_VARIANT_TYPE ("a{sv}"));
+ 
+ 	if (mask & PROP_HAS_ACCELEROMETER) {
+@@ -377,16 +379,24 @@
+ send_driver_changed_dbus_event (SensorData   *data,
+ 				DriverType    driver_type)
+ {
++	PropertiesMask mask;
++
+ 	if (driver_type == DRIVER_TYPE_ACCEL)
+-		send_dbus_event (data, PROP_HAS_ACCELEROMETER);
++		mask = PROP_HAS_ACCELEROMETER;
+ 	else if (driver_type == DRIVER_TYPE_LIGHT)
+-		send_dbus_event (data, PROP_HAS_AMBIENT_LIGHT);
++		mask = PROP_HAS_AMBIENT_LIGHT;
+ 	else if (driver_type == DRIVER_TYPE_PROXIMITY)
+-		send_dbus_event (data, PROP_HAS_PROXIMITY);
++		mask = PROP_HAS_PROXIMITY;
+ 	else if (driver_type == DRIVER_TYPE_COMPASS)
+-		send_dbus_event (data, PROP_HAS_COMPASS);
++		mask = PROP_HAS_COMPASS;
+ 	else
+ 		g_assert_not_reached ();
++
++	send_dbus_event (data, mask);
++	/* Presence/removal is not sensor data and is not subject to the
++	 * per-client claim filter: broadcast it so newly appearing drivers are
++	 * visible to clients such as Mutter that have not claimed yet. */
++	send_dbus_event_for_client (data, NULL, mask);
+ }
+ 
+ static gboolean
+@@ -797,6 +807,10 @@
+ 
+ 	send_dbus_event (data, PROP_ALL);
+ 	send_dbus_event (data, PROP_ALL_COMPASS);
++	/* Clients that have not claimed anything yet (Mutter) need the initial
++	 * Has* properties too; otherwise the claim/observe deadlock is permanent. */
++	send_dbus_event_for_client (data, NULL, PROP_ALL);
++	send_dbus_event_for_client (data, NULL, PROP_ALL_COMPASS);
+ 	return;
+ 
+ bail:

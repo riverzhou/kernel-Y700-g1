@@ -12,8 +12,13 @@ ConditionPathExists=/usr/share/qcom/sm8250/Lenovo/tb9707f/sensors/config
 [Service]
 Type=dbus
 BusName=net.hadess.SensorProxy
+# hexagonrpcd can be active several seconds before the SLPI finishes sensor
+# discovery. Starting immediately makes iio-sensor-proxy exit with "No
+# sensors", and Mutter can miss the later instance (leaving auto-rotation
+# disabled until a reboot). Wait for discovery, and retry if it still races.
+ExecStartPre=/bin/sleep 8
 ExecStart=/usr/libexec/iio-sensor-proxy
-Restart=on-failure
+Restart=always
 RestartSec=2
 #Uncomment this to enable debug
 #Environment="G_MESSAGES_DEBUG=all"

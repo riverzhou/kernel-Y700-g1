@@ -1,0 +1,16 @@
+#!/bin/bash
+# Toggle GNOME's orientation-lock from a GNOME app-grid launcher. This works
+# even when the built-in Auto Rotate quick toggle is hidden because a mouse
+# made Mutter drop panel orientation management.
+set -u
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/1000}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user/1000/bus}"
+key="org.gnome.settings-daemon.peripherals.touchscreen orientation-lock"
+if [ "$(gsettings get $key 2>/dev/null)" = "true" ]; then
+    gsettings set $key false
+    state="自动旋转已开启"
+else
+    gsettings set $key true
+    state="旋转已锁定"
+fi
+notify-send "Y700 屏幕旋转" "$state" 2>/dev/null || true

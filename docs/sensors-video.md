@@ -135,6 +135,20 @@ AccelerometerTilt        = 'tilted-up'
 `normal`，DisplayConfig 保持 DSI 2560x1600@120 + transform 0。若以后再次出现“传感器方向
 正常但屏幕转 90°”，先查这个 transform 和 `orientation-lock`，不要误改传感器矩阵。
 
+**最终根因（2026-12-23 09:30）**：Mutter 的 `PanelOrientationManaged` 一直为 false，
+所以它没有 claim 加速度计。iio-sensor-proxy 3.9 只把 `PropertiesChanged` 发给已 claim 的
+客户端，而 Mutter 需要先看到 `HasAccelerometer=true` 才 claim；iio 初始的
+`send_dbus_event(PROP_ALL)` 没有广播，形成死锁。应用
+`patches/userspace/0003-iio-sensor-proxy-broadcast-presence.patch` 并启用
+`-Dssc-support=enabled` 重新构建后，iio 在初始与驱动变化时广播 `Has*` 属性，Mutter 的
+`PanelOrientationManaged` 变为 true，Mutter 自己 claim 并管理方向，GNOME 快速设置中的
+“自动旋转”开关恢复可见。另有用户服务 `y700-autorotate.service` 作为
+`PanelOrientationManaged=false` 时的后备（例如连接鼠标使 touch-mode=false），它通过
+Mutter `DisplayConfig` 应用 DSI-1 transform，并在 Mutter 接管时让路。自动亮度新增
+GNOME 应用列表的“Y700 自动亮度”切换器（控制 `tb9707f-als.service`）；原生
+`ambient-enabled` 仍为 false，原生 Settings 中的 Automatic Screen Brightness 不控制
+该平滑 ALS。
+
 ### 3.4 光线传感器与自动亮度
 
 原始 `iio-sensor-proxy` 读数在 4–60 lux 间变化；`LightLevelUnit=lux`，`HasAmbientLight=true`。
