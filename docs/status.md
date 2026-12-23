@@ -1563,3 +1563,22 @@
   再均衡也无法恢复；仍不接入。录像音频与 full still 的更新已在上一次提交。
 - 低光饱和度原型（rear 0.23→0.41 + gamma 域均值对齐）：三通道均值更均衡但
   出现品红/绿色彩噪点，视觉未确定改善，未改默认值。颜色仍以稳定优先。
+
+### 2026-12-23 16:10 原厂 ISP/DSP 架构调研（只读）
+
+- 新增 [camera-isp-dsp-research.md](camera-isp-dsp-research.md)：从 stock DTB、
+  CAMERA_ICP.elf、camera.qcom.so、reference SM8250 techpack/camera 源码与公开资料
+  研究原厂 ISP/DSP 路径。
+- 原厂本机 DTB 有 `qcom,cam-icp`（A5/IPE0/BPS，fw_name CAMERA_ICP.elf）、
+  `qcom,ipe0@ac9a000`、`qcom,bps@ac7a000`、`qcom,cam-isp`/vfe480、jpeg 与
+  cam-cpas/smmu/GDSC 节点；下游源码有 cam_icp（HFI + a5/ipe/bps 硬件管理）、
+  cam_isp 等；camera.qcom.so NEEDED 有 libcdsprpc/libcvp2 并导入 remote_handle64_*、
+  cvp* 符号。CAMERA_ICP.elf 含 BPS_CDM/IPE0_CDM/Ipe*/Bps* 调度字符串。
+- 当前主线设备只枚举 CAMSS CSID/VFE0-3 的 RDI0-2 raw output，无 PIX 节点，
+  也没有 a5/ipe/bps/cam_icp 设备与驱动；主线 CAMSS 文档/代码也没有 SM8250
+  IPE/BPS 支持。结论：要真用原厂 ISP/DSP 需移植 downstream cam_icp/cam_isp 等
+  整套驱动+DT+HFI/固件接口，不是打开 Kconfig；不可直接假设使用主线 FastRPC。
+- 调研了公开方案：libcamera simple pipeline/GPU EGL software ISP、RPi PiSP、
+  RKISP1/i.MX8MP 的 params/stats meta 3A 用户态方案、MediaTek ISP7.x 上游 patch
+  系列；已写入报告并附链接。建议下一步先做低风险 GPU 去马赛克/缩放，同时只读/
+  off-tree 评估 cam_icp 移植可行性；未写新硬件寄存器、未刷机。
