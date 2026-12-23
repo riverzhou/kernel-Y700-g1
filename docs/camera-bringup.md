@@ -30,6 +30,9 @@ driver 移植使用；任何参数在写入前仍须回到本机原厂 DTBO/固�
 - 本机没有公开可得的 Lenovo TB-9707F 原厂 kernel source；`y700-ref-lwz-kernel` 是
   TB-Q706F 的 4.19 源码，其 techpack 只有 `cam_sensor_core.c` 中的型号字符串，
   **没有** S5K4H7/OV13B10 的完整 sensor driver 源码。
+- 2026-12-23 的 lore.kernel.org 搜索 `s5k4h7` 只有 2026-04 的 Gaokun3 前置摄像头 DTS
+  讨论（其中提到某些版本用 S5K4H7@2d，但该系列使用的是 hi846 驱动，没有 S5K4H7 驱动）。
+  主线 7.3.10 树里也只有 `sdm632-fairphone-fp3.dts` 的注释，没有对应 driver。
 
 ## 2. 主线 7.3.10 缺口
 
