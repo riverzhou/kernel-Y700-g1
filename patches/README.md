@@ -2,7 +2,7 @@
 
 基线：上游 Linux v7.3.10（`ea5adf2e9e93`），WSL 源码树 `/home/<user>/y700/linux`，分支 `y700-7.3.10`。
 在 v7.3.10 之上共 55 个提交：ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027），
-再叠加我们整理后的 **12 个**提交（`0049`–`0060`，线性、每提交一个逻辑主题）。
+再叠加我们整理后的 **13 个**提交（`0049`–`0061`，线性、每提交一个逻辑主题）。
 
 发布 r1 的源码 HEAD 为 `da6fa913f`，tag `y700-7.3.10-r1`，build **#39**，
 镜像 `artifacts/boot/boot-y700-7.3.10-y700.img`。2026-12-23 的传感器/视频开发版
@@ -10,9 +10,9 @@ HEAD 为 `0934a0ed2`（增加 0055/0056）；发布 r2 从当前源码做 clean 
 当前 boot_a 为 `artifacts/boot/boot-y700-7.3.10-va6.img`
 （SHA-256 `c7378ed0…34dd531`）。
 
-相机专项开发版（2026-12-23 晚）HEAD 为 `7eb9629e6`，增加 0057–0060；当前
-boot_a 为 `artifacts/boot/boot-y700-7.3.10-camera10.img`（kernel #54，SHA-256
-`29272db53fba1e4d8c4aee2e4f97f8b2dc8db93819c89ab446fc733e0e1b8cc1`）。
+相机专项开发版（2026-12-23 晚）HEAD 为 `ecf2f366c`，增加 0057–0061；当前
+boot_a 为 `artifacts/boot/boot-y700-7.3.10-camera13.img`（kernel #57，SHA-256
+`ac6182d9ff7b682f5e00cc52a72fb43495545dea1feed2416fa3e5277cef6d42`）。
 
 ## 状态汇总
 
@@ -22,18 +22,18 @@ boot_a 为 `artifacts/boot/boot-y700-7.3.10-camera10.img`（kernel #54，SHA-256
   - **0027 不应用**：v7.3.10 上游已包含等价修复；
   - **0004 部分被取代**：其“内嵌 DTB 交换”方案已由我们的 0049 删除，改为 ABL-DTB；
     0004 其余效果保留在源码树历史中。
-- `patches/0049`–`0060`：我们自己的 12 个 patch（`git format-patch` 生成，含 commit
-  message），对应当前 WSL 分支顶部 12 个提交；0055/0056 为传感器/视频修复，
-  0057–0060 为相机驱动、设备树与 GT9768/VAF。
-- 本目录共 60 个 `.patch` = 48 个 Shio 编号 patch + 12 个我们的 patch；另有 README 与
+- `patches/0049`–`0061`：我们自己的 13 个 patch（`git format-patch` 生成，含 commit
+  message），对应当前 WSL 分支顶部 13 个提交；0055/0056 为传感器/视频修复，
+  0057–0061 为相机驱动、设备树、GT9768/VAF 与 libcamera 接口。
+- 本目录共 61 个 `.patch` = 48 个 Shio 编号 patch + 13 个我们的 patch；另有 README 与
   `userspace/`。没有未审计文件。
 - **2026-12-23 终审**：WSL `v7.3.10..HEAD` 共 54 个提交 = 46 个 Shio 已应用提交 +
   8 个我们的提交（0049–0056）；0019、0027 未应用。补丁文件按 Subject 对照 53/56 命中，
   0025 的提交 Subject 为 `usb: dwc3: disable for USB_ROLE_NONE`（文件 Subject 带
   `[RFC/PATCH 1/2]`，内容对应提交 `33945948b`）。0049–0056 的提交哈希与上表一致。
   用户态 0003/0005 已在 Shio 0001/0002 之上做过顺序 `patch --dry-run` 验证。
-- **2026-12-23 相机专项追加**：WSL `ea5adf2e9e93..HEAD` 共 58 个提交 = 46 个 Shio
-  已应用提交 + 12 个我们的提交（0049–0060），HEAD `7eb9629e6`。0057–0060 新增
+- **2026-12-23 相机专项追加**：WSL `ea5adf2e9e93..HEAD` 共 59 个提交 = 46 个 Shio
+  已应用提交 + 13 个我们的提交（0049–0061），HEAD `ecf2f366c`。0057–0061 新增
   `drivers/media/i2c/y700-camera.c` / `y700-camera-regs.h`（S5K4H7 + OV13B10，
   寄存器表来自本机原厂 sensor module），0058 启用 CAMSS/CAMCC/CCI 与两摄节点。
 - `patches/userspace/` 另存用户态补丁（不属于内核补丁计数）：
@@ -46,7 +46,7 @@ boot_a 为 `artifacts/boot/boot-y700-7.3.10-camera10.img`（kernel #54，SHA-256
   - `0005-iio-sensor-proxy-broadcast-orientation.patch`：把 orientation/tilt 属性变化也
     广播给未 claim 的客户端；最终原生方案与 Shio 180° 矩阵 + DTS rotation=90 一起使用。
 
-## 我们的 patch（0049–0060）
+## 我们的 patch（0049–0061）
 
 | Patch | Subject | 提交 | 状态/说明 |
 |---|---|---|---|
@@ -62,6 +62,7 @@ boot_a 为 `artifacts/boot/boot-y700-7.3.10-camera10.img`（kernel #54，SHA-256
 | `0058` | arm64: dts: qcom: y700: enable front and rear cameras | `ea094649a` | CAMSS/CAMCC/CCI0/CCI1、3 路共享固定电源、前摄 `cci0_i2c1`（0x10, csiphy3, MCLK1, reset 109）、后摄 `cci1_i2c1`（0x36, csiphy1, MCLK3, reset 92） |
 | `0059` | media: i2c: y700-camera: add GT9768 VCM power and focus control | `03ca85ed0` | 后摄 OV13 start_streaming 时在同 CCI 上对 7-bit 0x0c 做 GT9768 init（本机 vendor `actuatorDriver` 表）并写 DAC 0x03/0x04；`V4L2_CID_FOCUS_ABSOLUTE` 0..1023，默认 512；VAF 使能/禁用按 stock OV13 序列 |
 | `0060` | arm64: dts: qcom: y700: add rear camera VAF supply | `7eb9629e6` | `camera_rear` 加 `vaf-supply = <&vreg_l7c_2p85>`（DTBO 2.856–3.104V；实测启动 3.008V） |
+| `0061` | media: i2c: y700-camera: add hblank/vblank controls and selection rectangles | `ecf2f366c` | libcamera CameraSensor 要求 V4L2_CID_HBLANK/VBLANK 和 pad0 get_selection（CROP等）；前摄 HBLANK424/VBLANK82（HTS3688/VTS2530），后摄 HBLANK197/VBLANK76（由 pixel clock/fps/VTS 推导） |
 
 ### 0053 覆盖的充电策略（原 0051–0058 已合并，旧文件删除）
 
@@ -143,7 +144,7 @@ boot_a 为 `artifacts/boot/boot-y700-7.3.10-camera10.img`（kernel #54，SHA-256
 
 ## 复现
 
-1. WSL 源码树 `git log --oneline` 顶部应为 `7eb9629e6`（0060）、`03ca85ed0`（0059）、`ea094649a`（0058），
+1. WSL 源码树 `git log --oneline` 顶部应为 `ecf2f366c`（0061）、`7eb9629e6`（0060）、`03ca85ed0`（0059）、`ea094649a`（0058），
    其下 `0934a0ed2`（0056）→ … → Shio 的 46 个提交 → v7.3.10；
 2. 复制 `kernel/config/y700-abl-lean.config` 为 `build-next/.config`，`make olddefconfig`；
 3. 构建：`bash work/build_final.sh`（ARCH=arm64 LLVM=1，O=build-next，`LOCALVERSION` 由 config 给）；

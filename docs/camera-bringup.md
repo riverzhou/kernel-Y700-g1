@@ -129,9 +129,9 @@ vendor 二进制。解析结果保存在 `work/*-module-summary.txt` 与
 
 ## 6. 最终相机专项测试版（2026-12-23 晚）
 
-- 内核：`boot-y700-7.3.10-camera8.img`（kernel #52，SHA-256
+- （历史节点）内核：`boot-y700-7.3.10-camera8.img`（kernel #52，SHA-256
   `6a027b21e156f7858b04b27475aead2809bf69d494930b864b1a515a9400d3d5`），
-  当前 boot_a；WSL HEAD `ea094649a`；patch 0057（`y700-camera.c` + 寄存器表）、
+  当时 boot_a；WSL HEAD `ea094649a`；patch 0057（`y700-camera.c` + 寄存器表）、
   0058（DTS 启用 CAMSS/CAMCC/CCI0/CCI1、共享电源与两摄节点）。
 - 前摄曝光/增益：`0x0202/0x0203` 曝光行数、`0x0204/0x0205` 在 0x40–0x200
   范围内实测可改变亮度（0x0200/0x0201 试验无合适增益响应，最终未使用）；
@@ -189,3 +189,37 @@ vendor 二进制。解析结果保存在 `work/*-module-summary.txt` 与
   `gt9768` 由 y700-camera 集成，不是独立通用 VCM 驱动；无 EEPROM/OTP 校准、闪光灯、
   录像、RAW DNG、libcamera/PipeWire。下一步若继续：把 VCM/EEPROM 拆成标准
   subdev、增加对焦区域/平滑、验证多场景与模式。
+
+## 8. libcamera 0.7 实验（camera11–13，#55–#57，进行中）
+
+- 安装 Ubuntu 26.04 的 `libcamera-tools`/`libcamera-ipa`/`libcamera0.7`（0.7.0-1ubuntu2）
+  后，`cam --list` 的 SimplePipeline 最初报：缺少 V4L2_CID_HBLANK/VBLANK
+  （0x009e0901/0x009e0902）以及 pad0 的 get_selection rectangles 0/1/2。
+- camera11 给驱动补上 HBLANK/VBLANK 只读 controls 和 `get_selection`/
+  `set_selection`（CROP/CROP_DEFAULT/CROP_BOUNDS/NATIVE_SIZE）。时序依据：
+  前摄 stock mode0 `line_length_pclk=3688, frame_length_lines=2530` → HBLANK=424,
+  VBLANK=82；后摄 stock `frame_length_lines=3196` → VBLANK=76，pixel_clock=422.4MHz、
+  fps30、width4208 → HTS=round(422400000/(30×3196))=4405 → HBLANK=197。后摄
+  vendor dump 的 line_length_pclk=1176 小于宽度，已注明不用于推导。
+  之后 `cam --list` 显示两个 `'y700-camera'` camera（后 `/base/.../camera@36`、
+  前 `/base/.../camera@10`），software ISP 被创建；仍报 “Failed to create camera
+  sensor helper for y700-camera” 和缺 `y700-camera.yaml`（回退 `uncalibrated.yaml`）。
+- camera12 启用 `CONFIG_DMABUF_HEAPS_SYSTEM=y`（原为 m），此时出现
+  `/dev/dma_heap/linux,cma` 等；libcamera 选 `linux,cma` 分配 52MB frame 失败
+  （`dma-heap allocation failure for frame-0`）。运行时暂时把该节点改名确认
+  `system` heap 可用后，camera13 设 `CONFIG_DMABUF_HEAPS_CMA=n`、保留
+  SYSTEM=y；重启后 `/dev/dma_heap` 只剩 `system`，`cam` 成功。
+- 验证：`cam -c1 -C20 -F'/tmp/lc_#.ppm'` 成功采到 20 帧 4200×3120 RGB
+  software-ISP PPM，seq0 为未初始化白帧，seq2+ 开始有画面，seq4+ 有内容；
+  `cam -C40` 显示 ~29.8 fps 稳定。前摄 `cam -c2 -C8 -F'/tmp/lcf_#.ppm'`
+  成功采 8 帧 3264×2448，~30.0 fps，seq6/7 的 RGB 均值约 78/84/81（可用亮度）。
+  后摄输出仍暗（见下）。camera13 下自带 `y700-cam` 后摄 autofocus
+  仍选 DAC=464、前摄 snapshot 仍正常。
+- **尚未解决（因此 libcamera 只是实验性，不是主相机）**：
+  `IPASoft: Failed to create camera sensor helper for y700-camera`；
+  AGC 在固定曝光 3180 下把 gain 从 992 缓慢升到约 1930，之后亮度稳定在
+  RGB mean ≈38/40/38（输出很暗），无法与自带应用的 AE/色调相比；缺
+  sensor-specific tuning file（使用 uncalibrated.yaml），没有 AF 控制；
+  `Recommended V4L2 control 0x009a0922 not supported`（不影响创建）；
+  Quick/Chrome/PipeWire 摄像头源尚未打通。下一步需要为 S5K4H7/OV13B10 写
+  libcamera CameraSensorHelper（曝光/增益转换）并配置调优与 PipeWire。

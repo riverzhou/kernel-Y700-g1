@@ -352,3 +352,11 @@
   自动对焦用 16×16 原始块 2×2-binned luma 的相邻块梯度；早期只用 8×8 green
   像素块会被暗光噪声带偏，选了 568 结果虚焦。设 focus 后要等 VCM 稳定并丢旧 buffer
   （helper 等 85ms + 丢 2 帧）。
+- **libcamera 0.7 SimplePipeline**：需驱动提供 V4L2_CID_HBLANK/VBLANK 和
+  subdev pad0 的 crop get_selection（CROP/CROP_DEFAULT/CROP_BOUNDS）；否则只看到
+  “Mandatory control … not available / Unable to get rectangle”。本机
+  `linux,cma` dma-heap 无法分配 52MB frame，会打印 `dma-heap allocation failure`；
+  必须用 system heap（本机 camera13 起 `CONFIG_DMABUF_HEAPS_SYSTEM=y`,
+  `CONFIG_DMABUF_HEAPS_CMA` 禁用，重启后只有 `/dev/dma_heap/system`）。
+  `cam -c1 -C1` 第一帧可能全 255，应多帧（≥5）再判断。能枚举/30fps 出流不等于
+  可用：缺 CameraSensorHelper 时后摄 AGC 无法正确提亮，仍是实验。

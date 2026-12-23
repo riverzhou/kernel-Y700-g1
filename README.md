@@ -41,7 +41,7 @@ declarations), so it cannot be fixed by a driver.
 
 | 项目 | 状态 |
 |---|---|
-| 内核 / 启动 | ✅ Linux **7.3.10-y700**；当前 boot_a 为相机专项测试内核 **#54** `artifacts/boot/boot-y700-7.3.10-camera10.img`（SHA-256 `29272db5…1b8cc1`）；WSL 内核树 HEAD `7eb9629e6`，46 个 Shio patch + 12 个 Y700 patch（`0049`–`0060`）。发布 r2 仍为 clean rebuild #1 / `boot-y700-7.3.10-va6.img`（`c7378ed0…34dd531`），ABL-DTB 启动，极简静态 initramfs |
+| 内核 / 启动 | ✅ Linux **7.3.10-y700**；当前 boot_a 为相机专项测试内核 **#57** `artifacts/boot/boot-y700-7.3.10-camera13.img`（SHA-256 `ac6182d9…cef6d42`）；WSL 内核树 HEAD `ecf2f366c`，46 个 Shio patch + 13 个 Y700 patch（`0049`–`0061`）。发布 r2 仍为 clean rebuild #1 / `boot-y700-7.3.10-va6.img`（`c7378ed0…34dd531`），ABL-DTB 启动，极简静态 initramfs |
 | 显示 / 触控 | ✅ 8.8" 1600×2560 120 Hz IPS、NT36523；GNOME Wayland；外接 DP 4K60（4-lane HBR2）已实机确认 |
 | 音频 | ✅ QDSP6 ADSP、WCD9385 SoundWire、2× CS35L45；扬声器/麦克风/耳机；PipeWire 播放/采集正常 |
 | 网络 / 蓝牙 | ✅ QCA6390 WiFi + BT；已配对蓝牙键盘和蓝牙鼠标；A2DP 用蓝牙耳机验证（SBC，双耳测试音） |
@@ -52,7 +52,7 @@ declarations), so it cannot be fixed by a driver.
 | 方向 / 自动旋转 | ✅ **纯原生方案，helper 已彻底删除**：DTS 面板 `rotation = <90>` + iio-sensor-proxy 使用 Shio 180° 矩阵 + 属性广播补丁 0003/0005；GDM 使用原生 monitors.xml（DSI-1 2560x1600）。用户实测：横屏/竖屏方向正确、旋转跟随正常，锁定→解锁不再闪竖屏。连接鼠标时 Mutter 停止自动旋转（接受的行为）。应用列表“Y700 屏幕旋转”打开带当前状态开关的 GTK 窗口 |
 | 自动亮度 | ✅ GNOME 原生 `ambient-enabled=false`（原生线性曲线会忽明忽暗）；当前由平滑 ALS 服务控制。GNOME 应用列表中有“Y700 自动亮度”切换器；它才是当前平滑 ALS 的开关。原生 Settings→Power 的 Automatic Screen Brightness 不控制该服务 |
 | 视频硬解（#1） | ✅ H.264 / HEVC / VP9 720p/1080p/4K 8-bit 及 HEVC Main10、VP9 Profile 2 10-bit 通过 FFmpeg VA-API；直接 V4L2 无 IRIS 错误；Chrome 本地 4K/10-bit 通过；登录后经用户指定代理播放 YouTube 2160p60，GPU 进程占用 `/dev/video0`。详见 [docs/sensors-video.md](docs/sensors-video.md) |
-| 相机（专项进行中） | 🟡 **前后摄已实机工作，未发布/仍有限制**：S5K4H7（前，`cci0_i2c1`，CSIPHY3，7-bit 0x10）与 OV13B10（后，`cci1_i2c1`，CSIPHY1，0x36）已 probe 并采到 RAW10；新驱动 `CONFIG_VIDEO_Y700_CAMERA=y` + “Y700 相机”应用可切换、自动曝光、保存 JPEG；后摄 GT9768（7-bit 0x0c）含 VAF 上电、init 序列、DAC 控制与游标/块梯度自动对焦。仍为软件 ISP、半分辨率、4–7fps；证据和限制见 [docs/camera-bringup.md](docs/camera-bringup.md) |
+| 相机（专项进行中） | 🟡 **前后摄已实机工作，未发布/仍有限制**：S5K4H7（前，`cci0_i2c1`，CSIPHY3，7-bit 0x10）与 OV13B10（后，`cci1_i2c1`，CSIPHY1，0x36）已 probe 并采到 RAW10；新驱动 `CONFIG_VIDEO_Y700_CAMERA=y` + “Y700 相机”应用可切换、自动曝光、保存 JPEG；后摄 GT9768（7-bit 0x0c）含 VAF 上电、init 序列、DAC 控制与块梯度自动对焦。**libcamera 0.7 实验性可见两摄并 30fps 全分辨率软件 ISP 流（缺 sensor helper，输出仍偏暗，不可作主相机）**；自带应用仍半分辨率 4–7fps。证据和限制见 [docs/camera-bringup.md](docs/camera-bringup.md) |
 | GPS / GNSS | ❌ 本机 APQ 配置无 GNSS 固件/DT/权限声明，硬件链路不存在，无法通过驱动修复 |
 
 详细实测、失败记录与命令见 [docs/status.md](docs/status.md)、
@@ -61,7 +61,7 @@ declarations), so it cannot be fixed by a driver.
 ## 仓库内容
 
 - `kernel/`：Y700 DTS、精简内核配置、initramfs 源码。
-- `patches/`：46 个 ShioUmiusi 补丁 + 12 个 Y700 补丁（`0049`–`0060`，0057–0060 为相机源码、DTS 与 GT9768/VAF）；逐项审计见
+- `patches/`：46 个 ShioUmiusi 补丁 + 13 个 Y700 补丁（`0049`–`0061`，0057–0061 为相机源码、DTS、GT9768/VAF 与 libcamera 所需接口）；逐项审计见
   [patches/README.md](patches/README.md)。用户态 iio-sensor-proxy 补丁在
   `patches/userspace/`（0003/0005 属性广播；无矩阵补丁）。
 - `rootfs/sensors/`：最终实机使用的 systemd 服务、udev/D-Bus/polkit 配置以及两个 GNOME 应用
