@@ -1,0 +1,56 @@
+From 0934a0ed211d97ab7aeb190596ad23c15008f3b3 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Wed, 23 Dec 2026 08:38:33 +0800
+Subject: [PATCH 56/56] arm64: dts: qcom: y700: enable SLPI, CDSP and Venus
+
+SLPI hosts the Snapdragon Sensor Core used by libssc and iio-sensor-proxy. CDSP and Venus are needed for the camera/compute and Iris decode paths. All three use firmware already present in the initramfs/rootfs.
+---
+ arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi | 12 ++++++------
+ 1 file changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+index b7d84aeb4..74de61b6b 100755
+--- a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+@@ -672,10 +672,10 @@ &camcc {
+ 	status = "disabled";
+ };
+ 
+-/* CDSP is unused until FastRPC/audio bring-up. */
++/* CDSP: used by the camera/compute stack; follows the tested Shio Y700 setup. */
+ &cdsp {
+ 	firmware-name = "qcom/sm8250/cdsp.mbn";
+-	status = "disabled";
++	status = "okay";
+ };
+ 
+ &gmu {
+@@ -1003,10 +1003,10 @@ &qupv3_id_2 {
+ 	status = "okay";
+ };
+ 
+-/* SLPI sensors are not brought up yet. */
++/* SLPI hosts the Snapdragon Sensor Core (accelerometer, gyro, ALS, prox). */
+ &slpi {
+ 	firmware-name = "qcom/sm8250/slpi.mbn";
+-	status = "disabled";
++	status = "okay";
+ };
+ 
+ &tlmm {	bt_en_state: bt-default-state {
+@@ -1117,10 +1117,10 @@ cpu7_opp22: opp-3187200000 {
+ 	};
+ };
+ 
+-/* Video decode is not brought up yet. */
++/* Venus hardware, driven by the mainline qcom-iris V4L2 decoder. */
+ &venus {
+ 	firmware-name = "qcom/sm8250/venus.mbn";
+-	status = "disabled";
++	status = "okay";
+ };
+ 
+ /* UFS: disabled for bring-up, it deadlocks in error recovery after devfreq -EBUSY
+-- 
+2.43.0
+

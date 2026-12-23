@@ -1,12 +1,13 @@
 # Kernel patch 清单与审计（最终版，2026-12-23）
 
 基线：上游 Linux v7.3.10（`ea5adf2e9e93`），WSL 源码树 `/home/river/y700/linux`，分支 `y700-7.3.10`。
-在 v7.3.10 之上共 53 个提交：ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027），
-再叠加我们整理后的 **6 个**提交（`0049`–`0054`，线性、每提交一个逻辑主题）。
+在 v7.3.10 之上共 55 个提交：ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027），
+再叠加我们整理后的 **8 个**提交（`0049`–`0056`，线性、每提交一个逻辑主题）。
 
-最终源码 HEAD：`da6fa913f`（`arm64: dts: qcom: y700: advertise the stock PD sink PDOs`）。
-打 tag `y700-7.3.10-r1`。内核 `uname -r` = **7.3.10-y700**（`CONFIG_LOCALVERSION="-y700"`），
-build **#38**，镜像 `artifacts/boot/boot-y700-7.3.10-y700.img`。
+发布 r1 的源码 HEAD 为 `da6fa913f`，tag `y700-7.3.10-r1`，build **#39**，
+镜像 `artifacts/boot/boot-y700-7.3.10-y700.img`。2026-12-23 的传感器/视频开发版
+HEAD 为 `0934a0ed2`（增加 0055/0056），build **#44**，当前 boot_a 为
+`artifacts/boot/boot-y700-7.3.10-va3.img`。
 
 ## 状态汇总
 
@@ -16,11 +17,11 @@ build **#38**，镜像 `artifacts/boot/boot-y700-7.3.10-y700.img`。
   - **0027 不应用**：v7.3.10 上游已包含等价修复；
   - **0004 部分被取代**：其“内嵌 DTB 交换”方案已由我们的 0049 删除，改为 ABL-DTB；
     0004 其余效果保留在源码树历史中。
-- `patches/0049`–`0054`：我们自己的 6 个 patch（`git format-patch` 生成，含 commit message），
-  对应当前 WSL 分支顶部 6 个提交，已应用并实机验证。
-- 本目录共 55 个文件 = 48 个 Shio 编号 patch + 6 个我们的 patch + README；没有未审计文件。
+- `patches/0049`–`0056`：我们自己的 8 个 patch（`git format-patch` 生成，含 commit message），
+  对应当前 WSL 分支顶部 8 个提交；0055/0056 为 2026-12-23 传感器/视频修复。
+- 本目录共 57 个文件 = 48 个 Shio 编号 patch + 8 个我们的 patch + README；没有未审计文件。
 
-## 我们的 patch（0049–0054）
+## 我们的 patch（0049–0056）
 
 | Patch | Subject | 提交 | 状态/说明 |
 |---|---|---|---|
@@ -30,6 +31,8 @@ build **#38**，镜像 `artifacts/boot/boot-y700-7.3.10-y700.img`。
 | `0052` | power: supply: bq27xxx: expose the gauge charge voltage | `15c11e576` | 新增 `BQ27XXX_REG_CHGVOLT`(0x30)、`cache.charge_voltage`、`POWER_SUPPLY_PROP_GAUGE_VOLTAGE`；给 EXFG 维护步进用 |
 | `0053` | power: supply: pm8150b: add the Y700 charger driver with the stock charging policy | `592e85b2e` | 合并了原先 0051–0058 的充电驱动改动（见下） |
 | `0054` | arm64: dts: qcom: y700: advertise the stock PD sink PDOs | `da6fa913f` | DTS sink-pdos 用 stock 5V/3A + 9V/3A + 12V/2.25A |
+| `0055` | media: iris: fix SM8250 HFI Gen1 decode EOS and add VA-API support | `7a4a8885f` | 0055 为解码 EOS/drain 修复（H.264/HEVC NULL EOS 地址、分离 drain marker、LAST 后的重复空完成包）、DISPLAY_DELAY 控制/HFI output-order/64 capture pool、10-bit（HEVC Main10/VP9 profile 2）P010 支持 |
+| `0056` | arm64: dts: qcom: y700: enable SLPI, CDSP and Venus | `0934a0ed2` | SLPI 传感器、CDSP、Venus/IRIS 固件和节点；与 initramfs 中 slpi/cdsp/venus 固件配套 |
 
 ### 0053 覆盖的充电策略（原 0051–0058 已合并，旧文件删除）
 

@@ -11,7 +11,19 @@
 
 具体红线见 `docs/safety.md`。违反红线的“快一点出结果”一律不做。
 
-## 1. 当前状态（2026-12-23 07:14，发布 `y700-7.3.10-r1`；每次行动前以 docs/status.md 为准）
+## 1. 当前状态（2026-12-23 08:40，开发版 #44；每次行动前以 docs/status.md 为准）
+
+> **最新开发版（覆盖下方 r1 发布信息）**：当前 boot_a =
+> `artifacts/boot/boot-y700-7.3.10-va3.img`（SHA-256 `b0331e4c…a22e5`，build **#44**，
+> 2026-12-23 08:21:03），WSL HEAD `0934a0ed2`，新增 `patches/0055`（IRIS EOS/VA-API/10-bit）
+> 与 `0056`（SLPI/CDSP/Venus DTS）。已启用 SLPI Sensor Core 用户态栈（hexagonrpcd 0.5.0 +
+> libssc + iio-sensor-proxy 3.9 SSC + tb9707f-als）：加速度计/陀螺仪/光线/距离/罗盘实测工作，
+> 加速度计挂载矩阵改为 `0,-1,0;-1,0,0;0,0,1`（横放支架方向正确）；GNOME 原生环境光调节关闭，
+> 改用带平滑的 `tb9707f-als`。视频：IRIS + qcom-va-driver，H.264/HEVC/VP9 8/10-bit 在 FFmpeg
+> VA-API、直接 V4L2、Chrome 本地 4K 均通过；登录后经代理在 YouTube 播放 2160p60 也通过
+> （3840×2160、`corruptedVideoFrames=0`、GPU 进程占用 `/dev/video0`）。
+> GPS 本机无 GNSS 硬件/固件；相机仍未 bring-up（camss/camcc/cci 保持 disabled）；A2DP 待真实
+> 蓝牙音频设备。完整细节见 **docs/sensors-video.md**。
 
 - 设备：Lenovo Legion Y700 Gen1，**TB-9707F**，SM8250-AC（Snapdragon 870），**12GB RAM**，
   256 GB UFS。本机 `MemTotal` ≈ 11.8 GB（11.53 GiB）。
@@ -19,7 +31,7 @@
 - **Ubuntu 26.04.1 ARM64 已安装并持久运行**：`/dev/sda18` ext4 rw（224G）；systemd
   `running`，0 failed；GDM autologin → y700 Wayland 会话；GNOME + Vulkan + 音频 + WiFi/BT +
   USB-C DP 4K60 均已实机验证。
-- **最新 boot_a = `artifacts/boot/boot-y700-7.3.10-y700.img`**（26,124,288 B，SHA-256
+- **r1 发布镜像（历史）= `artifacts/boot/boot-y700-7.3.10-y700.img`**（26,124,288 B，SHA-256
   `7c7a32ce5ece91bc5e2f49ed51ff46de656986033d83fe960b253a5451db2ac6`）：
   **Linux 7.3.10-y700**（`CONFIG_LOCALVERSION="-y700"`）build **#39**（07:13:24）。
   源码 WSL `/home/river/y700/linux` 分支 `y700-7.3.10`，HEAD `da6fa913f`，
@@ -45,7 +57,8 @@
   `subsystems15`（#28）、`subsystems13`（#24）、`abl-lean`（#14）。
 - 其余状态（WiFi/BT/音频/DP/中文化/息屏/挂起等）保持：WiFi 连 ttslow5G，BT 键鼠可用，
   音频双向正常，DP 4K60 已确认（4-lane 时不能同时 USB3）。未完成：45W、摄像头、
-  视频硬解、传感器；蓝牙 A2DP 未测。
+  蓝牙 A2DP 端到端；GPS 无 GNSS 硬件链路。传感器与视频硬解（含 Chrome YouTube 4K）已在
+  开发版 #44 实机验证（见 docs/sensors-video.md）。
 - 访问：WiFi SSH 转发 `192.168.3.2:2222`（y700/y700）；有线 `192.168.3.109`（key
   `artifacts/rootfs/y700-root-ed25519`，需要插网线）。生产 initramfs 无 RNDIS/ACM；
   救援镜像 `artifacts/boot/boot-y700-abl-mem.img`（`169.254.42.1` + COM8）。
@@ -136,8 +149,10 @@ bash /mnt/d/GitHub/Y700/work/pack_final.sh
   `CONFIG_CHARGER_QCOM_SMB2` 仍未设置，`CONFIG_QCOM_SPMI_ADC5=y`（IIO 通道必需）。
   `CONFIG_BATTERY_BQ27XXX=y`（只读电量计）保留。充电参数/审计/实测见 docs/charging.md。
   **不要开 `set_float_voltage=1`**（FV 公式仍是错误的 PMI8998 尺度）。
-- 当前配置为音频启用了 PAS/ADSP；CDSP、SLPI、相机、视频（venus/iris）节点仍 disabled，
-  不要在没有固件/验证时重新打开。旧 config 中的 `QCOM_Q6V5_PAS` 曾未设置，已改 =y。
+- 当前配置（开发版 #44）已启用 PAS/ADSP、SLPI（传感器）、CDSP 与 Venus/IRIS（视频），
+  并在 initramfs/rootfs 放入 `slpi.mbn`/`cdsp.mbn`/`venus.mbn`。相机相关的
+  `camss`/`camcc`/`cci0`/`cci1` 仍 disabled，不要在没有驱动/验证时打开。
+  旧 config 中的 `QCOM_Q6V5_PAS` 曾未设置，已改 =y。
 - 当前产物：`artifacts/boot/boot-y700-7.3.10-y700.img`（26,124,288 B，sha256
   `7c7a32ce…2ac6`）、`Image-7.3.10-y700.gz`（sha256 `17d38459…18ee`）、
   `y700-initramfs-next.cpio.gz`（8,387,399 B，含 ADSP/BT/WiFi/regulatory.db 等）；
@@ -185,7 +200,8 @@ bash /mnt/d/GitHub/Y700/work/pack_final.sh
   QingTin 的 earlycon/y700fb 方案（idmap+ioremap）是另一条路，未采用。
 - **initramfs（当前）**：`kernel/initramfs/init.c` 编译的静态 ELF，仅挂伪文件系统/根 ext4/
   switch_root；固件为早期 probe 所需（`nt36523.bin`、`a650_gmu.bin`、`a650_sqe.fw`、
-  `a650_zap.mbn`、`qcom/sm8250/adsp.mbn`、QCA6390 BT/WiFi、`regulatory.db`）。旧 `y700-init` RNDIS/ACM/telnetd 调试脚本已删除（副本在
+  `a650_zap.mbn`、`qcom/sm8250/{adsp,slpi,cdsp,venus}.mbn`、QCA6390 BT/WiFi、`regulatory.db`）。
+  `scripts/build_initramfs.py` 生成。旧 `y700-init` RNDIS/ACM/telnetd 调试脚本已删除（副本在
   `work/legacy-y700-init-debug.sh`，只在 `boot-y700-abl-mem.img` 救援镜像里使用）。
 - **COM8 消失/设备进 fastboot**：多次失败后可能 retry 耗尽回 fastboot；`set_active a`
   重置。slot a 成功标记现已由 qbootctl service 处理。

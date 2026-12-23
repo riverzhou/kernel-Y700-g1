@@ -13,9 +13,11 @@ GNOME/Wayland.
 speakers/mics (WCD9385 + 2× CS35L45), USB-C DP 4K60 (4-lane HBR2), USB3 5 Gbps, USB-C PD
 charging up to 27 W (9 V/3 A, 12 V/2.25 A; stock 30 W profile, JEITA, BC1.2,
 termination/auto-recharge), s2idle suspend, power key/screen toggle, Chinese IME,
-GNOME/Vulkan (Turnip), Google Chrome (official ARM64 deb).
-**Not yet:** 45 W PPS charging (needs 2× SMB1396 charge pump), camera, video decode,
-sensors, Bluetooth A2DP.
+GNOME/Vulkan (Turnip), Google Chrome (official ARM64 deb), SLPI sensors (accelerometer,
+gyroscope, light, proximity, compass via libssc/iio-sensor-proxy) and hardware video
+decode (H.264/HEVC/VP9, 8/10-bit via qcom-iris + VA-API/V4L2).
+**Not yet:** 45 W PPS charging (needs 2× SMB1396 charge pump), camera bring-up,
+Bluetooth A2DP end-to-end validation, and GPS (no GNSS hardware/firmware on this APQ model).
 
 **Keywords:** Lenovo Legion Y700 · TB-9707F · Snapdragon 870 · SM8250 · Qualcomm ·
 mainline Linux · Ubuntu ARM64 · device tree · kernel patches · postmarketOS-style port ·
@@ -72,6 +74,9 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 | CPU 调度 / 性能 | ✅ `CONFIG_UCLAMP_TASK=y` + `UCLAMP_TASK_GROUP=y`；EAS（`sched_energy_aware=1`）+ schedutil + EM（三簇 253/777/1024）。8 核 `yes` 满载 10 s 三簇满频（1.8048/2.4192/3.1872 GHz），之后 90 °C thermal trip 降到 2.3424/2.8416 GHz；单线程会迁到 prime 3.1872 GHz。**Geekbench 6：单 1333 / 多 3620**（#39 复测；#36 为 1337/3658，噪声内） |
 | 构建优化 | ✅ `CONFIG_LTO_CLANG_THIN=y`（ThinLTO）、`INIT_STACK_NONE=y`、SQUASHFS XZ/LZ4/LZO/ZSTD + 多线程；`CONFIG_LOCALVERSION="-y700"` → `7.3.10-y700` |
 | 桌面软件 | ✅ Google Chrome **159.0.8154.112**（官方 arm64 .deb，非 snap）；snapd 已彻底移除（nosnap pin；保留 gnome-shell 依赖的 gir1.2-snapd-2 / libsnapd-glib-2-1 两个 GLib 库） |
+| 传感器（开发版 #44） | ✅ SLPI Sensor Core：加速度计、陀螺仪、光线、距离、罗盘均实机读到数据；`iio-sensor-proxy` 报 `HasAccelerometer/HasAmbientLight/HasProximity=true`，`ssccli --sensor gyroscope` 读到三轴角速度；加速度计挂载矩阵修正为 90° 旋转，横放支架方向正确（用户确认）；GNOME 原生环境光调节已关闭，改用带平滑的 `tb9707f-als`。详见 [docs/sensors-video.md](docs/sensors-video.md) |
+| 视频硬解（开发版 #44） | ✅ `qcom-iris` + `qcom-va-driver`：FFmpeg VA-API 通过 H.264/HEVC/VP9 720p/1080p/4K 8-bit（90/120 帧 rc=0）及 HEVC Main10/VP9 Profile 2 10-bit；直接 V4L2 H.264 120 帧无内核错误；Chrome 本地 4K H.264/VP9 与 10-bit HEVC/VP9 播放通过，GPU 进程占用 `/dev/video0`；登录后经代理在 YouTube 播放 2160p60（3840×2160）通过，`corruptedVideoFrames=0`。详见 [docs/sensors-video.md](docs/sensors-video.md) |
+| 相机 / GPS / A2DP（开发版 #44） | ⏳ 相机硬件为后摄 OV13B10 + GT9768、前摄 S5K4H7，但主线无 S5K4H7 驱动、CAMSS/CAMCC 未启用，保持禁用；**GPS/GNSS：本机 APQ 无 GNSS 固件/DT/权限声明，硬件链路不存在，无法修复**；Bluetooth A2DP：BlueZ/PipeWire/`libspa-0.2-bluetooth` 已就绪，待真实蓝牙音频设备端到端验收 |
 
 > 实机验证：重启后 SSH 重新连入，`uptime` 0 分钟、`systemd is-system-running = running`、
 > 根文件系统 224G、`qbootctl` 显示 slot _a Successful:1。详细实验/失败记录见
@@ -79,7 +84,8 @@ Linux **7.3.10** 并安装 **Ubuntu 26.04.1 LTS ARM64** 的过程、参考资料
 > [docs/boot-optimization.md](docs/boot-optimization.md)，dock/息屏/挂起/中文化见
 > [docs/power-suspend-chinese.md](docs/power-suspend-chinese.md)，充电/电池保护见
 > [docs/charging.md](docs/charging.md)，经验/踩坑见 [docs/lessons-learned.md](docs/lessons-learned.md)。
-> 未完成：45 W（PPS + SMB1396）、摄像头、视频硬解、传感器；蓝牙 A2DP 未实测。
+> 传感器/视频修复与剩余目标见 [docs/sensors-video.md](docs/sensors-video.md)。
+> 未完成：45 W（PPS + SMB1396）、摄像头、Bluetooth A2DP 端到端验收；GPS 在本机无 GNSS 硬件链路。
 
 ## 设备事实（已从参考工程与实机核对）
 
