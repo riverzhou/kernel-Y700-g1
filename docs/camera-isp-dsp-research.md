@@ -151,3 +151,27 @@
 2. 并行调研 **路线 C 的可行性**：读通 techpack `cam_icp` 的 firmware load/HFI 初始化/时钟电源；用 off-tree 编译探明缺口，再评估是否值得做一个独立测试内核实验；没有充分证据前不往当前设备写寄存器或启用新电源。
 3. 颜色继续走“粗略可用”即可，不再追求精调：当前 gray-world+低光去饱和是稳定默认；原厂 CCM 表已提取但不能直接套用，记录为后续可选研究。
 4. 录像已有硬件 H264+AAC；若要做 GPU 加速的 YUV/scale/降噪，可在路线 A 里一并评估。
+
+## 6. cam_icp/cam_isp off-tree 依赖扫描（2026-12-23 16:48）
+
+工具：`rootfs/camera/cam_icp_depcheck.py <reference-techpack-camera> <mainline-linux>`（只读，不编译/不加载）。
+
+- 参考源码是 **Linux 4.19.157** 的 `techpack/camera`；当前主线是 **7.3.10-y700**。
+- `techpack/camera/{drivers,include}`：**331 个 .c/.h，159,641 行**；所有子目录
+  （cam_icp/cam_isp/cam_cdm/cam_cpas/cam_smmu/cam_req_mgr/cam_sync/cam_sensor_module/
+  cam_jpeg/cam_fd/cam_lrme/cam_cust/cam_utils/cam_core）由同一个
+  `CONFIG_SPECTRA_CAMERA=y` 开关编译，没有只选 ICP 的独立开关。
+- `cam_icp` 自身：13 个 `.c` + headers，约 13,065 行；包含 9 处 `cam_icp_hw_mgr_intf.h`
+  等对其它 camera 模块的依赖。它不是可独立加载的模块。
+- 对当前主线与 reference 做 include 解析（本地头文件按 basename 索引；主线仅扫
+  include/arch headers）：仍缺 **13 个 header 名字、26 处引用**，涉及 **22 个
+  camera 源文件**。缺失清单：
+  `linux/of_gpio.h`(9), `dt-bindings/msm/msm-camera.h`(4), `linux/msm_ion.h`(2),
+  `linux/dma-contiguous.h`(2), `linux/msm-bus.h`, `linux/ion.h`, `linux/ion_kernel.h`,
+  `linux/leds-qpnp-flash.h`, `linux/msm_dma_iommu_mapping.h`, `linux/dma-iommu.h`,
+  `soc/qcom/secure_buffer.h`, `synx_api.h`, `soc/qcom/cx_ipeak.h`。
+- 这还只是“头文件存在性”；参考树为 4.19，主线为 7.3，缺少的子系统 API、
+  `techpack/camera` 顶层 Kbuild/Kconfig 接入、`CONFIG_ARCH_KONA` 等都需要重写/适配。
+- 结论：把原厂 IPE/BPS/ICP 当普通 off-tree module 加载不可行；至少要做
+  “临时克隆主线树 + 引入 techpack + 适配上述 API + DT 改动”的大工程 spike。
+  本轮没有对当前内核/设备做任何此类编译或加载。

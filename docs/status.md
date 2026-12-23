@@ -1611,3 +1611,12 @@
 - 但 helper 2 秒 CPU ticks：front CPU106/GPU123，rear CPU127/GPU137；
   上传/统计/读回/glFinish 开销使 CPU 使用反而略高，无 CPU 加速。应用预览仍用 CPU；
   bin4 GPU 仅保留 experimental 选项，文档记录。
+
+### 2026-12-23 16:48 cam_icp/cam_isp off-tree 依赖扫描（只读）
+
+- 新增 `rootfs/camera/cam_icp_depcheck.py` 并在 WSL 跑：techpack/camera 331 C/H、
+  159,641 行；cam_icp 13 个 .c + headers 约 13k 行；`CONFIG_SPECTRA_CAMERA`
+  单一开关编译全部 camera 模块，不能单独加载 ICP。
+- 参考 Linux 4.19.157 vs 当前 7.3.10；include 扫描仍有 13 个缺失 header、
+  26 处引用（of_gpio/msm_ion/msm-bus/dma-iommu/secure_buffer/synx_api/cx_ipeak 等）、
+  22 个受影响文件；API/Kbuild/DT 适配仍是更大头。未做任何加载/内核改动。
