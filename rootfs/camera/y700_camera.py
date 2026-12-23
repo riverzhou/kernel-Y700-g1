@@ -397,16 +397,18 @@ class CameraWindow(Gtk.Window):
             return
         out_dir = self._picture_out_dir()
         path = os.path.join(out_dir, datetime.now().strftime("VID_%Y%m%d_%H%M%S.mp4"))
-        log_path = "/tmp/y700-camera-ffmpeg.log"
+        log_path = f"/tmp/y700-camera-ffmpeg-{os.getuid()}.log"
         try:
             logf = open(log_path, "wb")
             cmd = [
                 "ffmpeg", "-hide_banner", "-loglevel", "error",
                 "-f", "image2pipe", "-vcodec", "ppm", "-framerate", "30",
-                "-i", "-", "-an",
+                "-i", "-", "-f", "pulse", "-i", "default",
+                "-map", "0:v", "-map", "1:a",
                 # The iris encoder needs a 128-pixel aligned width; pad not crop.
                 "-vf", "pad=ceil(iw/128)*128:ceil(ih/128)*128:0:0:black",
                 "-pix_fmt", "nv12", "-c:v", "h264_v4l2m2m", "-b:v", "6M",
+                "-c:a", "aac", "-b:a", "128k", "-shortest",
                 "-y", path,
             ]
             proc = subprocess.Popen(
@@ -422,7 +424,7 @@ class CameraWindow(Gtk.Window):
         self.record_path = path
         self.record_frames = 0
         self.record_button.set_label("停止录像")
-        self._set_status("正在录像（硬件 H.264，无音频）…")
+        self._set_status("正在录像（硬件 H.264 + AAC 麦克风）…")
 
     def _finish_recording(self, message=None):
         """Close the ffmpeg pipe; safe to call from the preview thread."""
@@ -452,7 +454,7 @@ class CameraWindow(Gtk.Window):
         frames = self.record_frames
         if message is None:
             if rc == 0 and path and os.path.exists(path) and os.path.getsize(path) > 0:
-                message = f"录像已保存（{frames} 帧，硬件 H.264）：{path}"
+                message = f"录像已保存（{frames} 帧，硬件 H.264 + AAC）：{path}"
             else:
                 message = f"录像保存失败（ffmpeg rc={rc}）：{path or ''}"
         GLib.idle_add(self._recording_done, message)
