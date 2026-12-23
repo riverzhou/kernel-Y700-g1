@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Y700 相机
+Name[en]=Y700 Camera
+Comment=Y700 front and rear cameras (S5K4H7 / OV13B10)
+Exec=/usr/local/bin/y700-camera
+Icon=camera-photo
+Terminal=false
+Categories=Graphics;Photography;
+Keywords=camera;photo;cam;
+StartupNotify=true

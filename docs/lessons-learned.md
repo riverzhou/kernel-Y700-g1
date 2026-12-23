@@ -309,3 +309,35 @@
   GDM `monitors.xml` 要去掉外接显示器序列号；`NetworkManager` 含 IP/MAC 的配置不提交。
 - 结论要写明证据、失败尝试和边界；未验证的能力写“未验证/暂缓”，不要夸大。
 - 用用户实测作为体验问题的最终判定；用户确认后把结果写回 README/AGENTS/status。
+
+## 16. 相机 bring-up（2026-12-23 晚）
+
+- **CCI 拓扑要从 DTBO `__fixups__` 读**：`fragment@44:target` = `cam_cci0`，
+  `fragment@45:target` = `cam_cci1`；两者 `cci-master=<1>` 指各自 CCI 的
+  bus1。于是前摄 S5K4H7 是 `cci0_i2c1`，后摄 OV13B10 是 `cci1_i2c1`，不要
+  按“两个 camera 节点同在 cci1”猜。前后摄分别在 CSIPHY3/1、MCLK1/3（GPIO95/97）、
+  reset GPIO109/92。
+- **地址要用芯片 ID 验证**：前摄 qtech 模块的 `slaveAddr` 数组和实测给出 7-bit
+  0x10，chip ID 读 0x487b；后摄 7-bit 0x36 读 3 字节 chip ID 0x560d42。模块里
+  0xb0 的 slaveAddr 属于 EEPROM 段（regSetting 940），不能当 sensor 地址。
+- **原厂模块读取**：`qti-chromatix-parser` 可离线解析 QTI Chromatix V2 .bin 的
+  init/mode 寄存器；parser 对 powerSetting 等结构不完整，需结合 downstream
+  `enum msm_camera_power_seq_type`（0 MCLK,1 VANA,2 VDIG,3 VIO,4 VAF,8 RESET,
+  9 STANDBY）解释。S5K 模式 0 默认曝光 2 行很暗，要发出曝光/增益控制。
+- **寄存器控制要实机确认语义**：S5K 的 0x0202/0x0203（big-endian，行数）动曝光
+  生效；0x0204/0x0205 在 0x40–0x200 范围内确实改变亮度，超过 0x200 后增益不再
+  增长，0x0200/0x0201 改动未起作用，不能仅凭模式表猜为 gain。后摄由主线
+  ov13b10 寄存器定义（0x3500..02 曝光，0x3508/09 增益）控制。
+- **CAMSS 需要完整 media pipeline**：sensor→csiphy link 被驱动设为
+  ENABLED|IMMUTABLE；还需 `media-ctl -l` 使能 csiphy→csid→vfe_rdi；每段用
+  `SGRBG10_1X10/宽x高`。software helper 先对该链路发 `media-ctl` 配置、设
+  `/dev/video0`/`/dev/video3` 的 `pgAA`，然后 V4L2 mmap；不能用默认 UYVY。
+- **RAW10 打包**：`V4L2_PIX_FMT_SGRBG10P` 每 4 像素 5 字节，前 4 字节是
+  pixel[9:2]，第 5 字节按 2-bit/像素放低位；最初把前 4 字节当低位会得到
+  16/783 双峰假亮度。后摄 VFE 输出 stride 5264（有效 5260 + 4 填充）。
+- **控制不能在多次 streamon/off 中盲目替换**：反复开关 pull 流程曾导致 CCI
+  timeout/STREAMON 挂起；改为一次 stream 中通过 s_ctrl 更新控制（helper 只在
+  首帧后发新值，缓冲需跳过几帧）。切换 camera 后若偶发 timeout，重试流程可恢复。
+- **用户态验收要看证据**：Xvfb+openbox 可截 GTK 窗口（Pillow `ImageGrab.grab(xdisplay=...)`），
+  xdotool 可点按钮；只启动进程或看到 window 对象不代表预览正常。要检查状态栏、
+  实际前后摄画面和保存的 JPEG 文件。测试完应卸载 Xvfb/openbox/xdotool。

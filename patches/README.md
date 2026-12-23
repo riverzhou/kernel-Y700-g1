@@ -2,13 +2,17 @@
 
 基线：上游 Linux v7.3.10（`ea5adf2e9e93`），WSL 源码树 `/home/<user>/y700/linux`，分支 `y700-7.3.10`。
 在 v7.3.10 之上共 55 个提交：ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027），
-再叠加我们整理后的 **8 个**提交（`0049`–`0056`，线性、每提交一个逻辑主题）。
+再叠加我们整理后的 **10 个**提交（`0049`–`0058`，线性、每提交一个逻辑主题）。
 
 发布 r1 的源码 HEAD 为 `da6fa913f`，tag `y700-7.3.10-r1`，build **#39**，
 镜像 `artifacts/boot/boot-y700-7.3.10-y700.img`。2026-12-23 的传感器/视频开发版
 HEAD 为 `0934a0ed2`（增加 0055/0056）；发布 r2 从当前源码做 clean rebuild，build **#1**，
 当前 boot_a 为 `artifacts/boot/boot-y700-7.3.10-va6.img`
 （SHA-256 `c7378ed0…34dd531`）。
+
+相机专项开发版（2026-12-23 晚）HEAD 为 `ea094649a`，增加 0057/0058；当前
+boot_a 为 `artifacts/boot/boot-y700-7.3.10-camera8.img`（kernel #52，SHA-256
+`6a027b21e156f7858b04b27475aead2809bf69d494930b864b1a515a9400d3d5`）。
 
 ## 状态汇总
 
@@ -18,14 +22,20 @@ HEAD 为 `0934a0ed2`（增加 0055/0056）；发布 r2 从当前源码做 clean 
   - **0027 不应用**：v7.3.10 上游已包含等价修复；
   - **0004 部分被取代**：其“内嵌 DTB 交换”方案已由我们的 0049 删除，改为 ABL-DTB；
     0004 其余效果保留在源码树历史中。
-- `patches/0049`–`0056`：我们自己的 8 个 patch（`git format-patch` 生成，含 commit message），
-  对应当前 WSL 分支顶部 8 个提交；0055/0056 为 2026-12-23 传感器/视频修复。
-- 本目录共 57 个文件 = 48 个 Shio 编号 patch + 8 个我们的 patch + README；没有未审计文件。
+- `patches/0049`–`0058`：我们自己的 10 个 patch（`git format-patch` 生成，含 commit
+  message），对应当前 WSL 分支顶部 10 个提交；0055/0056 为传感器/视频修复，
+  0057/0058 为相机驱动与设备树。
+- 本目录共 58 个 `.patch` = 48 个 Shio 编号 patch + 10 个我们的 patch；另有 README 与
+  `userspace/`。没有未审计文件。
 - **2026-12-23 终审**：WSL `v7.3.10..HEAD` 共 54 个提交 = 46 个 Shio 已应用提交 +
   8 个我们的提交（0049–0056）；0019、0027 未应用。补丁文件按 Subject 对照 53/56 命中，
   0025 的提交 Subject 为 `usb: dwc3: disable for USB_ROLE_NONE`（文件 Subject 带
   `[RFC/PATCH 1/2]`，内容对应提交 `33945948b`）。0049–0056 的提交哈希与上表一致。
   用户态 0003/0005 已在 Shio 0001/0002 之上做过顺序 `patch --dry-run` 验证。
+- **2026-12-23 相机专项追加**：WSL `ea5adf2e9e93..HEAD` 共 56 个提交 = 46 个 Shio
+  已应用提交 + 10 个我们的提交（0049–0058），HEAD `ea094649a`。0057 新增
+  `drivers/media/i2c/y700-camera.c` / `y700-camera-regs.h`（S5K4H7 + OV13B10，
+  寄存器表来自本机原厂 sensor module），0058 启用 CAMSS/CAMCC/CCI 与两摄节点。
 - `patches/userspace/` 另存用户态补丁（不属于内核补丁计数）：
   - `0003-iio-sensor-proxy-broadcast-presence.patch`：iio-sensor-proxy 3.9 向所有客户端
     广播初始/热插拔 `Has*` 属性，修复 Mutter 的 claim 死锁；构建必须
@@ -36,7 +46,7 @@ HEAD 为 `0934a0ed2`（增加 0055/0056）；发布 r2 从当前源码做 clean 
   - `0005-iio-sensor-proxy-broadcast-orientation.patch`：把 orientation/tilt 属性变化也
     广播给未 claim 的客户端；最终原生方案与 Shio 180° 矩阵 + DTS rotation=90 一起使用。
 
-## 我们的 patch（0049–0056）
+## 我们的 patch（0049–0058）
 
 | Patch | Subject | 提交 | 状态/说明 |
 |---|---|---|---|
@@ -48,6 +58,8 @@ HEAD 为 `0934a0ed2`（增加 0055/0056）；发布 r2 从当前源码做 clean 
 | `0054` | arm64: dts: qcom: y700: advertise the stock PD sink PDOs | `da6fa913f` | DTS sink-pdos 用 stock 5V/3A + 9V/3A + 12V/2.25A |
 | `0055` | media: iris: fix SM8250 HFI Gen1 decode EOS and add VA-API support | `7a4a8885f` | 0055 为解码 EOS/drain 修复（H.264/HEVC NULL EOS 地址、分离 drain marker、LAST 后的重复空完成包）、DISPLAY_DELAY 控制/HFI output-order/64 capture pool、10-bit（HEVC Main10/VP9 profile 2）P010 支持 |
 | `0056` | arm64: dts: qcom: y700: enable SLPI, CDSP and Venus | `0934a0ed2` | SLPI 传感器、CDSP、Venus/IRIS 固件和节点；与 initramfs 中 slpi/cdsp/venus 固件配套 |
+| `0057` | media: i2c: add Y700 S5K4H7 and OV13B10 sensor driver | `a3a909f7d` | 新 `VIDEO_Y700_CAMERA` 驱动，使用本机 vendor sensor module 的原厂 init/mode 寄存器；两摄 24 MHz MCLK；前摄曝光/增益控制、后摄曝光/增益控制；control 值在 start_streaming/s_ctrl 写入 |
+| `0058` | arm64: dts: qcom: y700: enable front and rear cameras | `ea094649a` | CAMSS/CAMCC/CCI0/CCI1、3 路共享固定电源、前摄 `cci0_i2c1`（0x10, csiphy3, MCLK1, reset 109）、后摄 `cci1_i2c1`（0x36, csiphy1, MCLK3, reset 92） |
 
 ### 0053 覆盖的充电策略（原 0051–0058 已合并，旧文件删除）
 
@@ -121,13 +133,16 @@ HEAD 为 `0934a0ed2`（增加 0055/0056）；发布 r2 从当前源码做 clean 
   `CONFIG_CHARGER_QCOM_SMB2` 未设、`CONFIG_QCOM_SPMI_ADC5=y`、`CONFIG_UCLAMP_TASK=y` +
   `CONFIG_UCLAMP_TASK_GROUP=y`、`CONFIG_LTO_CLANG_THIN=y`、`CONFIG_INIT_STACK_NONE=y`、
   `CONFIG_LOCALVERSION="-y700"`、SQUASHFS XZ/LZ4/LZO/ZSTD + 多线程解压、
-  `CONFIG_LOGO=n`，以及电源键/RTC（`POWER_RESET_QCOM_PON=y`、`RTC_DRV_PM8XXX=y`、
+  `CONFIG_LOGO=n`，相机专项追加 `CONFIG_VIDEO_QCOM_CAMSS=y`、`SM_CAMCC_8250=y`、
+  `I2C_QCOM_CCI=y`、`VIDEO_Y700_CAMERA=y`、`VIDEOBUF2_DMA_SG=y`、`V4L2_FWNODE=y`、
+  `V4L2_ASYNC=y`；以及电源键/RTC（`POWER_RESET_QCOM_PON=y`、`RTC_DRV_PM8XXX=y`、
   `INPUT_PM8941_PWRKEY=y`）等。详见 `docs/status.md`。
 - 全部 stock 充电数值见 [docs/charging.md](../docs/charging.md)。
 
 ## 复现
 
-1. WSL 源码树 `git log --oneline` 顶部应为 `da6fa913f`，其下 0054..0049（6 个）→ Shio 的 46 个提交 → v7.3.10；
+1. WSL 源码树 `git log --oneline` 顶部应为 `ea094649a`（0058）、`a3a909f7d`（0057），
+   其下 `0934a0ed2`（0056）→ … → Shio 的 46 个提交 → v7.3.10；
 2. 复制 `kernel/config/y700-abl-lean.config` 为 `build-next/.config`，`make olddefconfig`；
 3. 构建：`bash work/build_final.sh`（ARCH=arm64 LLVM=1，O=build-next，`LOCALVERSION` 由 config 给）；
 4. 新的源码改动应导出为 `patches/NNNN-*.patch`（`git format-patch -1 --stdout`）并在本清单登记。

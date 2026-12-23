@@ -14,15 +14,17 @@
 > 必须逐项与**本机**原厂 DTBO / 官方固件 / 实测证据核对后才能写入；不能从其它 SM8250
 > 机型猜参数；不确定就保持原厂状态或不启用驱动。详见 [docs/safety.md](docs/safety.md)。
 
-## 1. 当前状态（2026-12-23，发布 r2 / clean rebuild #1）
+## 1. 当前状态（2026-12-23，release r2 + camera bring-up）
 
 - 设备：Lenovo Legion Y700 Gen1，**TB-9707F**，SM8250-AC（Snapdragon 870），12 GB RAM，
   256 GB UFS。Bootloader 已解锁；**不要再上锁**。
-- 内核：Linux **7.3.10-y700**，clean rebuild **#1**；当前 boot_a 为
-  `artifacts/boot/boot-y700-7.3.10-va6.img`（SHA-256 `c7378ed0…34dd531`）。
-  WSL 源码树 HEAD `0934a0ed2`，分支 `y700-7.3.10`；46 个 ShioUmiusi patch +
-  8 个 Y700 patch（`0049`–`0056`），详见 [patches/README.md](patches/README.md)。
-- 当前发布 tag：`y700-7.3.10-r2`（clean rebuild，源码与 #44 相同）。
+- 内核：Linux **7.3.10-y700**；当前 boot_a 为相机专项测试内核 **#52**，
+  `artifacts/boot/boot-y700-7.3.10-camera8.img`（SHA-256
+  `6a027b21e156f7858b04b27475aead2809bf69d494930b864b1a515a9400d3d5`）。
+  WSL 源码树 HEAD `ea094649a`，分支 `y700-7.3.10`；46 个 ShioUmiusi patch +
+  10 个 Y700 patch（`0049`–`0058`），详见 [patches/README.md](patches/README.md)。
+- 当前发布 tag：`y700-7.3.10-r2`（clean rebuild，源码与 #44 相同，boot 仍为
+  `artifacts/boot/boot-y700-7.3.10-va6.img`，SHA-256 `c7378ed0…34dd531`）。
 - 历史发布：`y700-7.3.10-r1`（build #39，tag `y700-7.3.10-r1`）保留作回退参考。
 - 运行环境：Ubuntu 26.04.1 ARM64，GNOME 50.1/Wayland + Vulkan Turnip，Chrome 159，
   IBus 中文输入；已关闭 GDM 自动登录，开机后手动登录。旧登录 keyring 已备份并重置，
@@ -31,11 +33,14 @@
   s2idle、电源键/息屏、中文输入、SLPI 传感器（重力/陀螺/光线/距离/罗盘）、
   Bluetooth A2DP、视频硬解（H.264/HEVC/VP9 8/10-bit）及 Chrome 经用户指定代理的
   YouTube 2160p60。
+- 相机（专项进行中，未发布）：前摄 S5K4H7 与后摄 OV13B10 已由
+  `CONFIG_VIDEO_Y700_CAMERA=y` 驱动 probe、实机采集 RAW10；新增
+  `camss`/`camcc`/`cci0`/`cci1` 内建启用与 `&cci0_i2c1`/`&cci1_i2c1` 节点。
+  “Y700 相机” GTK4 应用可切换前后摄、自动曝光/软件白平衡并保存 JPEG。
+  当前是软件 ISP、半分辨率、约 4–7 fps 预览，GT9768 VCM 自动对焦未接入；
+  不得写成“相机完全修复”。上电参数均已回到本机 DTBO/vendor module 证据，
+  后续仍须遵守最高原则，详见 [docs/camera-bringup.md](docs/camera-bringup.md)。
 - 未完成/暂缓：
-  - **相机暂缓，留待专项处理**：后摄 OV13B10 + GT9768、前摄 S5K4H7；主线缺 S5K4H7
-    驱动，OV13B10 驱动只有 ACPI 匹配且要求 19.2 MHz，而本机 DTBO 为 24 MHz。
-    `camss`/`camcc`/`cci0`/`cci1` 仍 disabled；**不要给相机上电**。
-    详见 [docs/camera-bringup.md](docs/camera-bringup.md)。
   - GPS/GNSS：本机 APQ 无 GNSS 固件/DT/权限声明，硬件链路不存在，不能通过驱动修复。
   - 45 W PPS 充电（需 2× SMB1396 泵）尚未移植。
 - 网络/访问：设备通过局域网 SSH 访问；**地址、用户名、密码不记录在仓库**。具体连接信息
@@ -109,7 +114,7 @@
   - [docs/status.md](docs/status.md) — 时间线、实验/失败记录与当前状态（敏感信息已脱敏）。
   - [docs/lessons-learned.md](docs/lessons-learned.md) — 经验集中版。
   - [docs/sensors-video.md](docs/sensors-video.md) — 传感器、视频硬解、YouTube/A2DP 证据。
-  - [docs/camera-bringup.md](docs/camera-bringup.md) — 相机离线调研（暂缓）。
+  - [docs/camera-bringup.md](docs/camera-bringup.md) — 相机 bring-up 证据、限制与待办。
   - [patches/README.md](patches/README.md) — 内核补丁审计；
     [rootfs/sensors/README.md](rootfs/sensors/README.md) — 用户态传感器配置/补丁。
 
@@ -135,12 +140,16 @@
 - 必须带 `LOCALVERSION=`（空串）以免 `uname -r` 追加 `+`；`CONFIG_LOCALVERSION="-y700"`。
 - 配置中保留：`CONFIG_LOCALVERSION="-y700"`、`CONFIG_QCOM_FASTRPC=y`、`MEDIA_SUPPORT=y`、
   `VIDEO_QCOM_IRIS=y`、`# CONFIG_VIDEO_QCOM_VENUS is not set`、SLPI/CDSP/Venus 节点 okay；
-  `camss`/`camcc`/`cci0`/`cci1` 仍 disabled。initramfs 需带 `qcom/sm8250/{adsp,slpi,cdsp,venus}.mbn`。
+  相机专项已启用 `CONFIG_VIDEO_QCOM_CAMSS=y`、`SM_CAMCC_8250=y`、`I2C_QCOM_CCI=y`、
+  `VIDEO_Y700_CAMERA=y`、`VIDEOBUF2_DMA_SG=y`、`V4L2_FWNODE/ASYNC=y`，
+  设备树 `camss`/`camcc`/`cci0`/`cci1` status okay。initramfs 需带
+  `qcom/sm8250/{adsp,slpi,cdsp,venus}.mbn`。
 - 充电：`CONFIG_CHARGER_QCOM_PM8150B=y` 默认只读；只有 cmdline
   `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1` 才启用 stock 写路径；
   **不要开 `set_float_voltage=1`**，不要写 9.2 A（需先移植泵）。
 - 补丁：`patches/0001`–`0048` 为 ShioUmiusi 原始 patch（0019/0027 未应用，理由见
-  patches/README）；`patches/0049`–`0056` 为 Y700 补丁；用户态补丁在 `patches/userspace/`。
+  patches/README）；`patches/0049`–`0058` 为 Y700 补丁；用户态补丁在
+  `patches/userspace/`；相机用户态源码在 `rootfs/camera/`。
 - 内核/用户态镜像、完整原厂镜像、dump、私钥不提交 Git。
 
 ## 6. 文档与沟通约定
@@ -149,4 +158,5 @@
 - 不要夸大：未实机验证的硬件支持只能写“未验证/计划/暂缓”。
 - 文档不写真实用户名/密码/IP/MAC/序列号/邮箱/设备名；用 `<user>`、`<IP>` 等占位符。
 - 不提交 `downloads/`、`artifacts/`、`work/` 下的日志/镜像；提交前检查 `git status`。
-- 相机专项工作恢复前，保持相机禁用，不尝试上电。
+- 相机专项已恢复：只能使用本机 DTBO/vendor module 证据，保留相机测试镜像与
+  `va6` 回退镜像；不确定的参数继续禁用，不猜写。
