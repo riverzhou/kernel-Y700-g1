@@ -1646,3 +1646,52 @@
   首帧 0.494/0.523s；第二帧（AF 后）1.375/1.125s 后到；缓存 512→448，二次仍 448。
   Xvfb：0.9s 首帧可见、2.9s 后 AF 预览、refocus 后缓存 448；全幅 GPU AF 2.64s
   选中 512 并输出正常 4208×3120。清理测试环境。
+
+### 2026-12-23 18:00–18:14 充电异常排查、dmesg 终审、最终 camera14 / #58
+
+- **充电异常现象与排查（只读）**：用户插原厂充电器但系统不显示充电。读数为
+  `bq27z561-0: status=Discharging, current_now≈-2.1..-2.35 A, voltage≈3.71 V,
+  capacity 30%`；`pm8150b-charger: online=1, status=Charging, voltage_now≈9.01 V`，
+  TCPM 合约 9 V / 3 A。PMIC 寄存器（regmap 0-02 基址 0x1000）：
+  `0x1006=0x03`（FULLON_CHARGE）、`0x1042=0x01`（充电使能）、
+  `0x1310=0x10`（USBIN_PLUGIN，无 OV）、`0x1340=0x00`（无 suspend）、
+  `0x1360=0x02`（9 V allow）、`0x1365=0xb5`（HC mode）、
+  `0x1370=0x3c`（programmed ICL 3 A）、`0x1106=0x3c`（ICL_STATUS 3 A）、
+  **`0x1108=0x0a`（AICL_STATUS 500 mA）**。即硬件 AICL 状态卡在 500 mA，
+  实际输入电流极小，电池在放电；不是 PD 未协商、不是 USBIN_OV，也没有充电错误
+  级 dmesg。相机代码未触碰充电驱动/PMIC 参数。
+  - 处理：先 `sync; reboot`（只作状态重置），**重启后立即恢复**：charger
+    `online=1,status=Charging,current_max=3000000,current_now≈0.59 mA(ADC)`；
+    battery `status=Charging,current_now≈+3.9..4.3 A,voltage 3.92→3.95 V,
+    capacity 28→32%`（后续观察升至38%）。说明不是硬件被相机调坏；是充电器
+    AICL 状态滞留，需要重新初始化 PMIC。若再遇到：先拔插无效可重启恢复，
+    不要改 ICL/FV 等参数硬写。
+- **dmesg 终审**：重启后（#57）`tainted=0`，共 872 行；无 `WARNING:`/Call trace。
+  `dmesg --level=err,warn` 的已知残留 11 条：`msm_dsi ... dsi_get_phy: phy driver is
+  not ready`、`fastrpc ... reserved memory is beyond device's set DMA address range`、
+  `Bluetooth HCI_IBS_WAKE_ACK in tx state 0`×2、`rx_macro ... Unsorted reg_defaults`、
+  SoundWire din/dout mismatch×4、`SWR read enable valid mismatch`、
+  `MultiMedia1: ASoC: no backend DAIs enabled`。这些是既有驱动/固件提示，
+  显示、音频、WiFi、BT、传感器均正常；本次没有贸然改这些驱动。
+  - **已修**：`power_supply_init_attrs: Property 76 skipped because it is missing
+    from power_supply_attrs`（0052 新增 GAUGE_VOLTAGE 属性却没加 sysfs 表）。
+    patch `0062` 在 `power_supply_sysfs.c` 的 `power_supply_attrs[]` 加
+    `POWER_SUPPLY_ATTR(GAUGE_VOLTAGE)`；同时使 `gauge_voltage` 正确出现在
+    `/sys/class/power_supply/bq27z561-0/`。
+  - 旧 dmesg 中 15 条 `call_s_stream` WARNING 与 CCI timeout 来自本次相机压力/
+    异常终止测试（非最终正常使用）；重启后执行正常后摄自动对焦预览与全幅 GPU
+    拍照，dmesg 未新增任何 warning/timeout，`tainted=0`。
+- **最终构建和刷机**：WSL 源码树 HEAD `0bfcc8236`（0062），基于 camera13 的全部
+  相机改动，重新构建内核 **#58**；`artifacts/boot/boot-y700-7.3.10-camera14.img`
+  32,804,864 B，SHA-256
+  `4f9a5250a588d5f33736d642fc271c0c44cecd63ee9b3ea11e41324490cc0e9d`；
+  `Image-camera14.gz` SHA-256
+  `65ddb96845b68550b5fe882d910658c42ba52c51ef0e7181379afc71b6b514ce`。
+  `flash_camera.py` 上传→仅写 boot_a→回读 SHA 成功→重启进入 #58；回退 `va6` 与
+  camera13 镜像保留。刷后验证：`gauge_voltage` sysfs 出现，`Property 76` 计数=0；
+  charger/battery 状态仍为 Charging（capacity 38%，battery current≈3.4–4.0 A）。
+  后摄预览 AF：448/512 峰值选 448，全幅 GPU 拍照同样选 448，`isp(gpu)` 4208×3120
+  正常；`dmesg --level=err,warn` 仍为上述 11 条已知残留，tainted=0。
+- **结论**：相机最终用户态版本（`56a9d66`）与本内核 #58 可直接作为最终版；
+  充电已恢复且经验证持续增加电量；dmesg 中可安全修复的自身属性告警已消除，
+  其余已逐条核对为不影响功能的既有提示。本轮未再更改任何充电硬件参数。

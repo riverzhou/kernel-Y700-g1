@@ -44,7 +44,7 @@ declarations), so it cannot be fixed by a driver.
 
 | 项目 | 状态 |
 |---|---|
-| 内核 / 启动 | ✅ Linux **7.3.10-y700**；当前 boot_a 为相机专项测试内核 **#57** `artifacts/boot/boot-y700-7.3.10-camera13.img`（SHA-256 `ac6182d9…cef6d42`）；WSL 内核树 HEAD `ecf2f366c`，46 个 Shio patch + 13 个 Y700 patch（`0049`–`0061`）。发布 r2 仍为 clean rebuild #1 / `boot-y700-7.3.10-va6.img`（`c7378ed0…34dd531`），ABL-DTB 启动，极简静态 initramfs |
+| 内核 / 启动 | ✅ Linux **7.3.10-y700**；当前 boot_a 为**最终相机版内核 #58** `artifacts/boot/boot-y700-7.3.10-camera14.img`（SHA-256 `4f9a5250a588d5f33736d642fc271c0c44cecd63ee9b3ea11e41324490cc0e9d`）；WSL 内核树 HEAD `0bfcc8236`，46 个 Shio patch + 14 个 Y700 patch（`0049`–`0062`）。回退镜像 `boot-y700-7.3.10-va6.img`（`c7378ed0…34dd531`）保留，ABL-DTB 启动，极简静态 initramfs；dmesg 终审见 [docs/status.md](docs/status.md)（tainted=0，残留为已知无害驱动提示） |
 | 显示 / 触控 | ✅ 8.8" 1600×2560 120 Hz IPS、NT36523；GNOME Wayland；外接 DP 4K60（4-lane HBR2）已实机确认 |
 | 音频 | ✅ QDSP6 ADSP、WCD9385 SoundWire、2× CS35L45；扬声器/麦克风/耳机；PipeWire 播放/采集正常 |
 | 网络 / 蓝牙 | ✅ QCA6390 WiFi + BT；已配对蓝牙键盘和蓝牙鼠标；A2DP 用蓝牙耳机验证（SBC，双耳测试音） |
@@ -64,7 +64,7 @@ declarations), so it cannot be fixed by a driver.
 ## 仓库内容
 
 - `kernel/`：Y700 DTS、精简内核配置、initramfs 源码。
-- `patches/`：46 个 ShioUmiusi 补丁 + 13 个 Y700 补丁（`0049`–`0061`，0057–0061 为相机源码、DTS、GT9768/VAF 与 libcamera 所需接口）；逐项审计见
+- `patches/`：46 个 ShioUmiusi 补丁 + 14 个 Y700 补丁（`0049`–`0062`，0057–0061 为相机源码、DTS、GT9768/VAF 与 libcamera 所需接口，0062 补上 gauge voltage sysfs 属性）；逐项审计见
   [patches/README.md](patches/README.md)。用户态 iio-sensor-proxy 补丁在
   `patches/userspace/`（0003/0005 属性广播；无矩阵补丁）。
 - `rootfs/sensors/`：最终实机使用的 systemd 服务、udev/D-Bus/polkit 配置以及两个 GNOME 应用
