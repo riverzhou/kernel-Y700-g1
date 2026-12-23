@@ -13,7 +13,7 @@
 | 电子罗盘 | ✅ 工作 | `monitor-sensor` 能看到 heading 连续变化（约 137–142°） |
 | GPS/GNSS | ❌ 本机无此硬件/固件 | `androidboot.baseband=apq`；原厂权限无 `android.hardware.location.gps.xml`；base DTB/DTBO 无 GNSS/Modem 节点；`modem_image` 无 `modem.mdt`/GNSS 固件；只有通用 `tloc_daemon`/`liblocation` 残留 |
 | 相机 | ⏳ 未修复 | 硬件存在：后摄 OV13B10 + GT9768 + EEPROM，前摄 S5K4H7；mainline 有 OV13B10 与 GT9769 驱动但**没有 S5K4H7 驱动**，CAMSS/CAMCC 未启用/未验证；保持禁用，不冒险上电 |
-| Bluetooth A2DP | ✅ 工作 | 已配对/连接 HUAWEI FreeBuds 4E（`48:05:E2:90:70:6B`）；PipeWire 节点 `bluez_output.48:05:E2:90:70:6B`，codec `sbc`；通过默认 sink 播放 3 秒 440/660Hz 测试音，流显示 `playback_FL/FR -> HUAWEI FreeBuds 4E [active]`；用户确认双耳都听到 |
+| Bluetooth A2DP | ✅ 工作 | 已配对/连接 蓝牙耳机（`<MAC>`）；PipeWire 节点 `bluez_output.<MAC>`，codec `sbc`；通过默认 sink 播放 3 秒 440/660Hz 测试音，流显示 `playback_FL/FR -> 蓝牙耳机 [active]`；用户确认双耳都听到 |
 | 视频硬解（V4L2/IRIS） | ✅ 工作 | H.264、HEVC、VP9 的 720p/1080p/4K 8-bit，HEVC Main10、VP9 Profile 2 10-bit；FFmpeg VA-API 与直接 V4L2 均实机通过 |
 | Chrome 本地 4K 硬解 | ✅ 工作 | Chrome 159 播放 4K H.264/VP9、720p 10-bit HEVC/VP9，GPU 进程打开 `/dev/video0`，`corruptedVideoFrames=0` |
 | Chrome YouTube 4K | ✅ 工作 | 用户登录后，Chrome 159 在 YouTube 将 `Gran Turismo 7 PC 4K (Early Release)` 切到 **2160p60**，实测 3840×2160、连续播放、`corruptedVideoFrames=0`；GPU 进程持有 `/dev/video0`，`dmesg` 无 IRIS 错误 |
@@ -124,8 +124,12 @@ AccelerometerOrientation = 'normal'
 AccelerometerTilt        = 'tilted-up'
 ```
 
-用户目视确认：**横屏恢复、方向正确**。该修改在 `src/drv-ssc-accel.c` 的
-`parse_mount_matrix("0,-1,0;-1,0,0;0,0,1", &fixed)`；参考 patch 0002 原文是 180° 矩阵。
+用户目视确认：**横屏恢复、方向正确**。最初改成
+`parse_mount_matrix("0,-1,0;-1,0,0;0,0,1", &fixed)`，但这是反射矩阵（det=-1）：横屏正常，
+转 90° 成竖屏后上下颠倒。最终改为纯 90° 旋转矩阵
+`parse_mount_matrix("0,1,0;-1,0,0;0,0,1", &fixed)`（det=+1），见
+`patches/userspace/0004-iio-sensor-proxy-proper-90deg-matrix.patch`；参考 patch 0002 原文是
+180° 矩阵。该竖屏方向修复已安装，尚待用户再次旋转实机确认。
 
 注意 GNOME 的 `MetaOrientationManager` 还有一个 `orientation-lock` GSettings 键
 （schema `org.gnome.settings-daemon.peripherals.touchscreen`，本机为 `false`）。
@@ -147,7 +151,9 @@ AccelerometerTilt        = 'tilted-up'
 Mutter `DisplayConfig` 应用 DSI-1 transform，并在 Mutter 接管时让路。自动亮度新增
 GNOME 应用列表的“Y700 自动亮度”切换器（控制 `tb9707f-als.service`）；原生
 `ambient-enabled` 仍为 false，原生 Settings 中的 Automatic Screen Brightness 不控制
-该平滑 ALS。
+该平滑 ALS。GNOME 快速设置的“自动旋转”开关只在 `PanelOrientationManaged=true` 时显示；
+连接蓝牙鼠标后 GNOME 会把设备当笔记本、隐藏该开关，此时可用 GNOME 应用列表的
+“Y700 屏幕旋转”切换 `orientation-lock`（辅助服务在 Mutter 不管理时接管）。
 
 ### 3.4 光线传感器与自动亮度
 
@@ -230,7 +236,7 @@ IRIS_VAAPI_DEVICE=/dev/video0`，启动参数：
 ```
 --ozone-platform-hint=auto --ignore-gpu-blocklist
 --enable-features=VaapiVideoDecoder,VaapiVideoDecodeLinuxGL,VaapiVideoDecodeLinuxZeroCopyGL,AcceleratedVideoDecoder,AcceleratedVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxZeroCopyGL,PreferV4L2VideoAcceleration
---proxy-server=http://192.168.3.251:8888
+--proxy-server=http://<IP>:8888
 ```
 
 `chrome://gpu` 显示 `Video Decode: Hardware accelerated`，Video Acceleration Information 列出
@@ -248,7 +254,7 @@ H.264/HEVC/VP9 解码范围到 8192×8192。通过 CDP 让页面 `<video>` 播�
 
 ### 4.5 YouTube 4K（已通过）
 
-经 `http://192.168.3.251:8888` 可以打开 `https://www.youtube.com/`，首页与搜索正常；
+经 `http://<IP>:8888` 可以打开 `https://www.youtube.com/`，首页与搜索正常；
 未登录时打开任何 watch 视频（Big Buck Bunny 4K、Costa Rica 4K、普通 1080p 视频）都提示
 “Sign in to confirm you’re not a bot / 请登录，以便我们确认你不是聊天机器人”。
 `youtube.com/embed`、`m.youtube.com`、`youtube.com/tv`（Smart TV UA）和 `yt-dlp` 也被拦截；
@@ -256,9 +262,9 @@ H.264/HEVC/VP9 解码范围到 8192×8192。通过 CDP 让页面 `<video>` 播�
 
 用户在平板默认 Chrome profile 登录 Google/YouTube 后，YouTube 首页、搜索结果和 watch 页面
 恢复正常。Chrome 136+ 对默认 `user-data-dir` 会忽略 `--remote-debugging-port`，因此测试时把
-已登录的 `/home/y700/.config/google-chrome` 复制到非默认目录
-`/home/y700/.cache/y700-chrome-auth`，再用相同账号状态、代理
-`http://192.168.3.251:8888` 和 `--remote-debugging-port=9222` 启动。原始 profile 不被修改。
+已登录的 `/home/<user>/.config/google-chrome` 复制到非默认目录
+`/home/<user>/.cache/y700-chrome-auth`，再用相同账号状态、代理
+`http://<IP>:8888` 和 `--remote-debugging-port=9222` 启动。原始 profile 不被修改。
 
 通过 CDP 对已打开的 YouTube watch 页面（`Gran Turismo 7 PC 4K (Early Release)`）调用
 `movie_player.setPlaybackQualityRange('hd2160','hd2160')` 并 `playVideo()`，结果：
@@ -321,14 +327,14 @@ S5K4H7 主线驱动、OV13B10 驱动适配、VCM/EEPROM、CAMSS/CSIPHY/CCI 与 c
   包含 `Audio Source (0000110a)`、`Audio Sink (0000110b)`；BlueZ 5.85。
 - 用户态：PipeWire 1.6.2、WirePlumber 0.5.13、`libspa-0.2-bluetooth` 已安装；BlueZ 注册了
   A2DPSource/Sink 的 SBC、AAC、aptX、LDAC 等 endpoint（本机日志可见）。
-- 用户配对并连接 **HUAWEI FreeBuds 4E**（`48:05:E2:90:70:6B`，`audio-headset`，
+- 用户配对并连接 **蓝牙耳机**（`<MAC>`，`audio-headset`，
   `Paired/Bonded/Trusted/Connected=yes`，UUID 含 Audio Sink 0x110b 与 Handsfree 0x111e）。
 - `wpctl inspect 67`：`api.bluez5.profile=a2dp-sink`、`api.bluez5.codec=sbc`、
   `node.name=bluez_output_internal.48_05_E2_90_70_6B.1`；默认 sink 为公开节点 68
-  `bluez_output.48:05:E2:90:70:6B`（`HUAWEI FreeBuds 4E`）。
+  `bluez_output.<MAC>`（`蓝牙耳机`）。
 - 生成 48k/16-bit 立体声 3 秒 WAV（左 440 Hz、右 660 Hz），`wpctl set-mute @DEFAULT_AUDIO_SINK@ 0`
   后 `pw-play /tmp/a2dp-test.wav`：`PW_PLAY_RC=0`，播放期间 `wpctl status` 显示
-  `pw-play` 的 `output_FL/output_FR > HUAWEI FreeBuds 4E:playback_FL/FR [active]`。
+  `pw-play` 的 `output_FL/output_FR > 蓝牙耳机:playback_FL/FR [active]`。
 - 用户确认：**双耳都听到了测试音**。因此 A2DP 端到端（配对、profile、SBC 编码、播放到耳机）
   已验证通过。HFP/麦克风回传未测，不在此结论内。
 
@@ -336,7 +342,7 @@ S5K4H7 主线驱动、OV13B10 驱动适配、VCM/EEPROM、CAMSS/CSIPHY/CCI 与 c
 
 - 内核：`bash work/build_final.sh`；打包 `bash work/pack_stage.sh va3`（或复制到更清晰的名字）。
 - 本轮实验镜像：`boot-y700-7.3.10-va3.img`（当前 boot_a），`Image-va3.gz`。
-- initramfs：`python3 scripts/build_initramfs.py --fw-dir /home/river/y700/initramfs-fw --out /home/river/y700/y700-initramfs-next.cpio.gz`。
+- initramfs：`python3 scripts/build_initramfs.py --fw-dir /home/<user>/y700/initramfs-fw --out /home/<user>/<credentials-redacted>-initramfs-next.cpio.gz`。
 - 新内核补丁：`patches/0055-...patch`、`patches/0056-...patch`；WSL HEAD `0934a0ed2`。
 - 传感器用户态二进制是本机编译的（非仓库内）；服务单元/udev/dbus 规则来自 ShioUmiusi
   TB-9707F_Ubuntu 参考并做了上述启动排序和挂载矩阵修正。

@@ -61,7 +61,7 @@ systemd-networkd-wait-online[410]: Timeout occurred while waiting for network co
 - `netplan-configure.service` 已 disable（`/etc/netplan` 为空，networkd 直接读
   `/etc/systemd/network/`），实测热插拔/重启都能 DHCP。
 
-最终无 PC 直连 USB、仅插 USB hub+有线网卡时，LAN SSH 为 `192.168.3.109`，
+最终无 PC 直连 USB、仅插 USB hub+有线网卡时，LAN SSH 为 `<IP>`，
 `systemd-analyze` 为 **1.341s kernel + 3.144s userspace = 4.486s**，
 `graphical.target` 在 userspace **2.661s** 到达；GNOME Shell 在
 **7.689s** 注册会话（#13 曾为 4.391s / 7.213s，差异为正常启动波动）。
@@ -192,7 +192,7 @@ rootfs / systemd 侧（已实机持久化）：
 WSL 中：
 
 ```bash
-# 需要 /home/river/y700/initramfs-fw/{qcom,novatek} 下四个固件
+# 需要 /home/<user>/y700/initramfs-fw/{qcom,novatek} 下四个固件
 bash /mnt/d/GitHub/Y700/scripts/build_boot.sh
 ```
 
@@ -200,7 +200,7 @@ bash /mnt/d/GitHub/Y700/scripts/build_boot.sh
 
 ```bash
 export PATH=/usr/lib/llvm-23/bin:$PATH
-cd /home/river/y700/linux
+cd /home/<user>/y700/linux
 cp /mnt/d/GitHub/Y700/kernel/config/y700-abl-lean.config build-oldcfg/.config
 make ARCH=arm64 LLVM=1 O=build-oldcfg olddefconfig
 make ARCH=arm64 LLVM=1 O=build-oldcfg DTC_FLAGS=-@ -j16 qcom/sm8250-lenovo-tb9707f.dtb
@@ -209,7 +209,7 @@ python3 /mnt/d/GitHub/Y700/scripts/wrap_image.py \
   build-oldcfg/arch/arm64/boot/Image Image-7.3.10-abl-lean.wrapped
 gzip -9 -n -c Image-7.3.10-abl-lean.wrapped > Image-7.3.10-abl-lean.gz
 python3 /mnt/d/GitHub/Y700/scripts/build_initramfs.py \
-  --fw-dir /home/river/y700/initramfs-fw --out y700-initramfs-min.cpio.gz
+  --fw-dir /home/<user>/y700/initramfs-fw --out y700-initramfs-min.cpio.gz
 python3 /mnt/d/GitHub/Y700/scripts/pack_boot.py \
   /mnt/d/GitHub/Y700/downloads/ota361/extracted/boot.img \
   Image-7.3.10-abl-lean.gz y700-initramfs-min.cpio.gz \
@@ -233,8 +233,8 @@ Image，ABL 可正常解压/装载。
   当前 ABL 方案回滚到本轮清理前：`boot-y700-abl-mem.img` 可配合当前自定义 `dtbo_a`
   启动（它是带 RNDIS/ACM 调试 initramfs 的救援镜像）。
 - 救援通道：`artifacts/boot/boot-y700-abl-mem.img` 会创建 RNDIS + ACM gadget，
-  把平板直接连 PC 后出现 RNDIS 网卡/COM8，SSH `root@169.254.42.1`（key
-  `artifacts/rootfs/y700-root-ed25519`）；可用它通过 SSH 上传并 `dd` 回 boot_a。
+  把平板直接连 PC 后出现 RNDIS 网卡/COM8，SSH `root@<IP>`（key
+  `artifacts/rootfs/<root-ssh-key>`）；可用它通过 SSH 上传并 `dd` 回 boot_a。
 - rootfs 改动回滚点：
   - `/etc/systemd/system/systemd-user-sessions.service` 可删除恢复发行版原文件；
   - `/etc/systemd/logind.conf.d/zz-y700-powerkey.conf` 可删除；

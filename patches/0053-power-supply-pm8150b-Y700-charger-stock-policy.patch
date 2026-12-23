@@ -1,5 +1,5 @@
 From 592e85b2ea974ca505966dd8f8a6fc413d5d6291 Mon Sep 17 00:00:00 2001
-From: River Zhou <riverzhou2000@163.com>
+From: Y700 maintainers <maintainer@example.invalid>
 Date: Wed, 23 Dec 2026 07:08:41 +0800
 Subject: [PATCH] power: supply: pm8150b: add the Y700 charger driver with the
  stock charging policy

@@ -24,7 +24,7 @@
 
 ## 2. 构建、刷机与访问
 
-- 当前工作构建目录是 WSL `/home/river/y700/linux/build-next`；`build-oldcfg` 是
+- 当前工作构建目录是 WSL `/home/<user>/y700/linux/build-next`；`build-oldcfg` 是
   上一阶段旧配置，不要拿错。每次改 config 要同步 `kernel/config/y700-abl-lean.config`
   和 `build-next/.config`，再 `olddefconfig`。
 - 内核版本号/时间戳是最直接的验证；`work/flash_boot.py` 可能在设备真正重启前就
@@ -32,8 +32,8 @@
 - 只写 `boot_a`；不要写 slot b、vbmeta、dtbo、xbl 等。每次改 boot 前确认分区大小
   （boot_a = 100,663,296 字节）和 sha256。
 - 生产 initramfs 没有 RNDIS/ACM；PC USB 直连不会出网络/串口。LAN 失联时：
-  - 让用户接回 USB 网卡 hub，恢复 192.168.3.109；
-  - 或用用户建立的 WiFi SSH 端口转发 `192.168.3.2:2222`（用户 `y700`/密码 `y700`）；
+  - 让用户接回 USB 网卡 hub，恢复 <IP>；
+  - 或用用户建立的 WiFi SSH 端口转发 `<IP>:2222`（用户名/密码不记录）；
   - 实在不行才用 `boot-y700-abl-mem.img` 救援镜像（RNDIS+COM8），它不是正常系统。
 - **重启 GDM 会杀掉用户会话，也可能杀掉用户建立的 SSH 端口转发**。做显示/登录
   实验前先确保还有 LAN 或其他独立访问路径，别把唯一通道切断。
@@ -78,7 +78,7 @@
 - 同时要把 `/etc/systemd/network/20-ethernet.network` 移走（改名 `.disabled`），
   避免 networkd 和 NM 抢同一个 enx；NM keyfile 用
   `/etc/NetworkManager/system-connections/y700-ethernet.nmconnection`，静态
-  192.168.3.109/24、网关 192.168.3.253、DNS 202.96.209.5，mode 600。
+  <IP>/24、网关 <IP>、DNS <DNS>，mode 600。
 - 切换时可能短暂看到 `connected (externally)`：说明 NM 已识别设备但仍由外部
   （旧 networkd 配置）持有 IP；需要 `nmcli connection up y700-ethernet` 或
   重启 NM/networkd 才能变成 `connected:y700-ethernet`。改配置最好用
@@ -88,12 +88,12 @@
 
 ## 5. 蓝牙键盘/鼠标（BLE HOG）
 
-- `hci0` UP RUNNING、能扫描、能配对，不等于能输入。`QingLong 4.0` 与
-  `Logi M196` 是 BLE HOG（GATT HID，UUID 0x1812），BlueZ 的 input 插件需要
+- `hci0` UP RUNNING、能扫描、能配对，不等于能输入。`蓝牙键盘` 与
+  `蓝牙鼠标` 是 BLE HOG（GATT HID，UUID 0x1812），BlueZ 的 input 插件需要
   `/dev/uhid`。
 - 原 config 是 `# CONFIG_UHID is not set`；加入 `CONFIG_UHID=y` 和
   `CONFIG_INPUT_UINPUT=y` 后（kernel #23）才出现 `/dev/uhid`、`/dev/uinput`，
-  连接后出现 `QingLong 4.0 Keyboard`/`Logi M196 Mouse` 的 input event 节点。
+  连接后出现 `蓝牙键盘 Keyboard`/`蓝牙鼠标 Mouse` 的 input event 节点。
 - 排查时看：`ls -l /dev/uhid`、`bluetoothctl devices/info`、
   `journalctl -b -u bluetooth`、`/proc/bus/input/devices`、`/sys/bus/hid/devices`。
   配对后要用 `bluetoothctl connect <MAC>`（或 GNOME 点击连接）真正建立连接。
@@ -225,13 +225,13 @@
   → 重启后停在字符界面（`systemctl is-active gdm3` → not-found，`--failed` 为空）。
 - 恢复：`apt-get install -y ubuntu-desktop-minimal ...` 全部装回；`/etc/gdm3/custom.conf`
   被 purge 删掉 → 重写 `[daemon] WaylandEnable=true AutomaticLoginEnable=true
-  AutomaticLogin=y700`；`systemctl start gdm3`；用户重启后正常。
+  AutomaticLogin=<user>`；`systemctl start gdm3`；用户重启后正常。
 - **教训**：purge 一个库前先 `apt-get purge -s` 看连带删除；`gir1.2-snapd-2` 和
   `libsnapd-glib-2-1` 是 gnome-shell 的依赖，不能删（只是 GLib 库，不是 snapd 系统）。
   snapd 本身已 purge、/snap /var/snap /var/lib/snapd 已删、`/etc/apt/preferences.d/nosnap.pref`
   把 snapd Pin 为 -1；不要 purge snapd-glib。
-- 重启 GDM 时用户建立的 SSH 端口转发会短暂断（本机是 192.168.3.2:2222 → 平板 WiFi）；
-  等用户重启后恢复。192.168.3.109 有线口在没接网线时不通。
+- 重启 GDM 时用户建立的 SSH 端口转发会短暂断（本机是 <IP>:2222 → 平板 WiFi）；
+  等用户重启后恢复。<IP> 有线口在没接网线时不通。
 
 ## 14. Chrome
 

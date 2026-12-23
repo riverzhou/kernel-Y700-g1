@@ -1,6 +1,6 @@
 # Kernel patch 清单与审计（最终版，2026-12-23）
 
-基线：上游 Linux v7.3.10（`ea5adf2e9e93`），WSL 源码树 `/home/river/y700/linux`，分支 `y700-7.3.10`。
+基线：上游 Linux v7.3.10（`ea5adf2e9e93`），WSL 源码树 `/home/<user>/y700/linux`，分支 `y700-7.3.10`。
 在 v7.3.10 之上共 55 个提交：ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027），
 再叠加我们整理后的 **8 个**提交（`0049`–`0056`，线性、每提交一个逻辑主题）。
 
@@ -20,6 +20,12 @@ HEAD 为 `0934a0ed2`（增加 0055/0056），build **#44**，当前 boot_a 为
 - `patches/0049`–`0056`：我们自己的 8 个 patch（`git format-patch` 生成，含 commit message），
   对应当前 WSL 分支顶部 8 个提交；0055/0056 为 2026-12-23 传感器/视频修复。
 - 本目录共 57 个文件 = 48 个 Shio 编号 patch + 8 个我们的 patch + README；没有未审计文件。
+- `patches/userspace/` 另存用户态补丁（不属于内核补丁计数）：
+  - `0003-iio-sensor-proxy-broadcast-presence.patch`：iio-sensor-proxy 3.9 向所有客户端
+    广播初始/热插拔 `Has*` 属性，修复 Mutter 的 claim 死锁；构建必须
+    `-Dssc-support=enabled`。
+  - `0004-iio-sensor-proxy-proper-90deg-matrix.patch`：把 Shio 0002 的 180° fallback 矩阵
+    改为纯 90° 旋转 `0,1,0;-1,0,0;0,0,1`（det=+1）；早期反射矩阵会导致竖屏上下颠倒。
 
 ## 我们的 patch（0049–0056）
 
