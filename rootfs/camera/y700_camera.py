@@ -13,8 +13,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
-gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 from PIL import Image  # noqa: E402
 
 
@@ -87,6 +86,9 @@ class CameraWindow(Gtk.Window):
         self.idle_scheduled = False
         self.closing = False
         self.capture_busy = False
+        self.fps_frames = 0
+        self.fps_t0 = time.monotonic()
+        self.fps_value = 0.0
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         root.set_hexpand(True)
@@ -209,7 +211,7 @@ class CameraWindow(Gtk.Window):
                 img = Image.frombytes("RGB", (w, h), raw)
                 with self.latest_lock:
                     self.latest_image = img
-                self._queue_ui_frame(w, h, raw)
+                self._queue_ui_frame(img)
             try:
                 proc.terminate()
             except Exception:
@@ -237,6 +239,9 @@ class CameraWindow(Gtk.Window):
     def start_preview(self):
         self._stop_preview()
         run_id = self.run_id
+        self.fps_frames = 0
+        self.fps_t0 = time.monotonic()
+        self.fps_value = 0.0
         self._set_status(f"正在启动 {self._camera_label()}…")
         self.thread = threading.Thread(
             target=self._spawn_preview, args=(run_id,), daemon=True
@@ -247,9 +252,9 @@ class CameraWindow(Gtk.Window):
         self.status.set_label(text)
         return False
 
-    def _queue_ui_frame(self, w, h, raw):
+    def _queue_ui_frame(self, img):
         with self.latest_lock:
-            self.pending_frame = (w, h, raw)
+            self.pending_frame = img
             if self.idle_scheduled:
                 return
             self.idle_scheduled = True
@@ -262,23 +267,27 @@ class CameraWindow(Gtk.Window):
             self.idle_scheduled = False
         if pending is None or self.closing:
             return False
-        w, h, raw = pending
-        img = Image.frombytes("RGB", (w, h), raw)
+        w, h = pending.size
+        img = pending.copy()
         # Fit into a ~960x600 box for cheap texture uploads and scrolling-free UI.
         img.thumbnail((960, 600), Image.Resampling.BILINEAR)
-        pixbuf = GdkPixbuf.Pixbuf.new_from_bytes(
-            GLib.Bytes.new(img.tobytes()),
-            GdkPixbuf.Colorspace.RGB,
-            False,
-            8,
+        texture = Gdk.MemoryTexture.new(
             img.width,
             img.height,
+            Gdk.MemoryFormat.R8G8B8,
+            GLib.Bytes.new(img.tobytes()),
             img.width * 3,
         )
-        texture = Gdk.Texture.new_for_pixbuf(pixbuf)
         self.preview.set_paintable(texture)
+        self.fps_frames += 1
+        now = time.monotonic()
+        if now - self.fps_t0 >= 2.0:
+            self.fps_value = self.fps_frames / (now - self.fps_t0)
+            self.fps_frames = 0
+            self.fps_t0 = now
         self._set_status(
             f"{self._camera_label()}  ·  {w}×{h}  ·  旋转 {ROTATIONS[self.rotation_index]}°"
+            f"  ·  {self.fps_value:.1f} fps"
         )
         return False
 

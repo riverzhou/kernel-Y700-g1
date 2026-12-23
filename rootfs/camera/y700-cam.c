@@ -481,26 +481,80 @@ static int cmp_float(const void *a, const void *b)
 	return (fa > fb) - (fa < fb);
 }
 
-static int demosaic_half(const uint16_t *px, unsigned int w, unsigned int h,
-			 unsigned int rotation, struct rgb_image *out)
+#define GAMMA_LUT_SIZE 4096
+static uint8_t gamma_lut[GAMMA_LUT_SIZE];
+static int gamma_lut_ready;
+
+static void init_gamma_lut(void)
 {
-	unsigned int ow = w / 2, oh = h / 2;
+	if (gamma_lut_ready)
+		return;
+	for (int i = 0; i < GAMMA_LUT_SIZE; i++) {
+		float v = (float)i / (GAMMA_LUT_SIZE - 1);
+		gamma_lut[i] = (uint8_t)(powf(v, 1.0f / 2.2f) * 255.0f + 0.5f);
+	}
+	gamma_lut_ready = 1;
+}
+
+static inline uint8_t gamma_u8(float v)
+{
+	if (v <= 0.0f)
+		return gamma_lut[0];
+	if (v >= 1.0f)
+		return gamma_lut[GAMMA_LUT_SIZE - 1];
+	return gamma_lut[(int)(v * (GAMMA_LUT_SIZE - 1) + 0.5f)];
+}
+
+static int demosaic_binned(const uint16_t *px, unsigned int w, unsigned int h,
+			   unsigned int rotation, struct rgb_image *out,
+			   unsigned int bin)
+{
+	if (bin != 2 && bin != 4)
+		bin = 2;
+	unsigned int ow = w / bin, oh = h / bin;
 	float *r = malloc((size_t)ow * oh * sizeof(float));
 	float *g = malloc((size_t)ow * oh * sizeof(float));
 	float *b = malloc((size_t)ow * oh * sizeof(float));
 	if (!r || !g || !b)
 		die("malloc");
+	init_gamma_lut();
 
 	double sr = 0, sg = 0, sb = 0, sc = 0;
 	for (unsigned int y = 0; y < oh; y++) {
 		for (unsigned int x = 0; x < ow; x++) {
 			size_t i = (size_t)y * ow + x;
 			/* SGRBG10: row0 G R G R, row1 B G B G */
-			float rr = px[(size_t)(2 * y) * w + 2 * x + 1];
-			float gr = px[(size_t)(2 * y) * w + 2 * x];
-			float gb = px[(size_t)(2 * y + 1) * w + 2 * x + 1];
-			float bb = px[(size_t)(2 * y + 1) * w + 2 * x];
-			float gg = (gr + gb) * 0.5f;
+			float rr, gg, bb;
+			if (bin == 2) {
+				float gr = px[(size_t)(2 * y) * w + 2 * x];
+				float gb = px[(size_t)(2 * y + 1) * w + 2 * x + 1];
+				rr = px[(size_t)(2 * y) * w + 2 * x + 1];
+				bb = px[(size_t)(2 * y + 1) * w + 2 * x];
+				gg = (gr + gb) * 0.5f;
+			} else {
+				/* 4x4 block average: 4 R, 8 G, 4 B pixels. */
+				float rs = 0, gs = 0, bs = 0;
+				for (unsigned int dy = 0; dy < bin; dy++) {
+					const uint16_t *row = px +
+						(size_t)(y * bin + dy) * w + x * bin;
+					for (unsigned int dx = 0; dx < bin; dx++) {
+						if ((dy & 1) == 0) {
+							if ((dx & 1) == 0)
+								gs += row[dx];
+							else
+								rs += row[dx];
+						} else {
+							if ((dx & 1) == 0)
+								bs += row[dx];
+							else
+								gs += row[dx];
+						}
+					}
+				}
+				rr = rs / (float)(bin * bin / 4);
+				bb = bs / (float)(bin * bin / 4);
+				gg = gs / (float)(bin * bin / 2);
+			}
 			r[i] = rr; g[i] = gg; b[i] = bb;
 			sr += rr; sg += gg; sb += bb; sc += 1;
 		}
@@ -554,8 +608,7 @@ static int demosaic_half(const uint16_t *px, unsigned int w, unsigned int h,
 				float v = (val - low) / (high - low);
 				if (v < 0) v = 0;
 				if (v > 1) v = 1;
-				v = powf(v, 1.0f / 2.2f) * 255.0f + 0.5f;
-				rgb[c] = (uint8_t)v;
+				rgb[c] = gamma_u8(v);
 			}
 			unsigned int dx, dy;
 			switch (rotation) {
@@ -568,8 +621,8 @@ static int demosaic_half(const uint16_t *px, unsigned int w, unsigned int h,
 			dst[0] = rgb[0]; dst[1] = rgb[1]; dst[2] = rgb[2];
 		}
 	}
-	fprintf(stderr, "isp: awb R=%.3f B=%.3f tone=[%.1f..%.1f] rot=%u\n",
-		gain_r, gain_b, low, high, rotation);
+	fprintf(stderr, "isp: awb R=%.3f B=%.3f tone=[%.1f..%.1f] rot=%u bin=%u\n",
+		gain_r, gain_b, low, high, rotation, bin);
 	free(r); free(g); free(b);
 	return 0;
 }
@@ -607,6 +660,7 @@ static int demosaic_full(const uint16_t *px, unsigned int w, unsigned int h,
 	float *b = malloc(np * sizeof(float));
 	if (!r || !g || !b)
 		die("malloc");
+	init_gamma_lut();
 #define RAW(yy, xx) px[(size_t)pix_clamp((yy), h) * w + pix_clamp((xx), w)]
 	double sr = 0, sg = 0, sb = 0;
 	for (unsigned int y = 0; y < h; y++) {
@@ -687,8 +741,7 @@ static int demosaic_full(const uint16_t *px, unsigned int w, unsigned int h,
 				float v = (val - low) / (high - low);
 				if (v < 0) v = 0;
 				if (v > 1) v = 1;
-				v = powf(v, 1.0f / 2.2f) * 255.0f + 0.5f;
-				rgb[c] = (uint8_t)v;
+				rgb[c] = gamma_u8(v);
 			}
 			unsigned int dx, dy;
 			switch (rotation) {
@@ -754,6 +807,7 @@ struct capture_options {
 	int focus;		/* -1: leave driver default */
 	int autofocus;
 	int full;
+	int preview_bin;
 };
 
 static double luma_block_mean(const uint16_t *px, unsigned int w,
@@ -967,7 +1021,7 @@ static int snapshot(struct capture_options *opt)
 	if (opt->full)
 		demosaic_full(px, cam->width, cam->height, out_rot, &rgb);
 	else
-		demosaic_half(px, cam->width, cam->height, out_rot, &rgb);
+		demosaic_binned(px, cam->width, cam->height, out_rot, &rgb, 2);
 	if (write_ppm(opt->out, &rgb)) {
 		perror("write output");
 		goto out;
@@ -1046,9 +1100,9 @@ static int preview_frames(struct capture_options *opt)
 			}
 		}
 		struct rgb_image rgb;
-		demosaic_half(px, cam->width, cam->height,
-			      opt->rotation >= 0 ? (unsigned int)opt->rotation : cam->rotation,
-			      &rgb);
+		demosaic_binned(px, cam->width, cam->height,
+				opt->rotation >= 0 ? (unsigned int)opt->rotation : cam->rotation,
+				&rgb, (unsigned int)opt->preview_bin);
 		if (write_ppm(opt->out, &rgb)) {
 			free(rgb.data);
 			break;
@@ -1073,7 +1127,8 @@ static void usage(const char *p)
 	fprintf(stderr,
 		"usage: %s snapshot --camera front|rear [--out FILE] [--raw FILE]\n"
 		"       %s [--exposure N] [--gain N] [--no-ae] [--iters N]\n"
-		"       [--focus N|--autofocus] [--full] [--rotation 0|90|180|270]\n",
+		"       [--focus N|--autofocus] [--full] [--rotation 0|90|180|270]\n"
+		"       [--preview-bin 2|4]  (preview default 4 = fast quarter size)\n",
 		p, p);
 }
 
@@ -1090,6 +1145,7 @@ int main(int argc, char **argv)
 		.focus = -1,
 		.autofocus = 0,
 		.full = 0,
+		.preview_bin = 4,
 	};
 	static const struct option opts[] = {
 		{ "camera", required_argument, 0, 'c' },
@@ -1104,11 +1160,12 @@ int main(int argc, char **argv)
 		{ "focus", required_argument, 0, 'f' },
 		{ "autofocus", no_argument, 0, 'F' },
 		{ "full", no_argument, 0, 'A' },
+		{ "preview-bin", required_argument, 0, 'B' },
 		{ "help", no_argument, 0, 'h' },
 		{ 0, 0, 0, 0 }
 	};
 	int c;
-	while ((c = getopt_long(argc, argv, "c:o:r:e:g:n:NpR:f:FAh", opts, NULL)) != -1) {
+	while ((c = getopt_long(argc, argv, "c:o:r:e:g:n:NpR:f:FAB:h", opts, NULL)) != -1) {
 		switch (c) {
 		case 'c':
 			if (!strcmp(optarg, "front")) o.cam = CAM_FRONT;
@@ -1126,6 +1183,7 @@ int main(int argc, char **argv)
 		case 'f': o.focus = atoi(optarg); break;
 		case 'F': o.autofocus = 1; break;
 		case 'A': o.full = 1; break;
+		case 'B': o.preview_bin = atoi(optarg); break;
 		default: usage(argv[0]); return 2;
 		}
 	}

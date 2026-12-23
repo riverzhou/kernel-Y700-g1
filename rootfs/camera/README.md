@@ -6,7 +6,8 @@
 libcamera 0.7 已可枚举/出流，但缺 sensor helper 和调优文件，后摄偏暗，
 仅作实验，不是本应用依赖。
 
-- `y700-cam.c`：V4L2 media pipeline、AE/增益、白平衡、预览用 2×2 binning 去马赛克、
+- `y700-cam.c`：V4L2 media pipeline、AE/增益、白平衡、预览默认 4×4 binning 去马赛克
+  （`--preview-bin 2` 可回 2×2）、gamma LUT、
   静态拍照用全分辨率双线性去马赛克、gamma/色调、GT9768 自动对焦（粗/细 DAC +
   块梯度）和 PPM 输出。只用 libc，静态编译后无额外依赖。
 - `y700_camera.py`：GTK4 应用，支持前后摄切换、预览、旋转、“拍照”（当前预览帧）
@@ -46,6 +47,9 @@ sudo y700-cam --camera rear --autofocus --full --rotation 0 \
 
 # 预览流：每个 PPM 帧写到 stdout（GUI 用这个）
 sudo y700-cam --camera front --preview --out - --iters 12
+
+# 预览分辨率：默认 4×4 binning（前 816×612 / 后 1052×780，较快）
+sudo y700-cam --camera rear --preview --preview-bin 2 --out /dev/null --iters 10
 ```
 
 前摄 S5K4H7 的曝光寄存器 `0x0202/0x0203`（big-endian，行数，上限 2520）和
@@ -59,8 +63,9 @@ VAF 来自 PM8150A L7（实测启动值 3.008V，DTBO 范围 2.856–3.104V）�
 
 ## 已知限制
 
-- 这是无硬件 ISP 的软件通路。预览约 4–7 fps、半分辨率（前摄 1224×1632，
-  后摄 1560×2104）；“拍照”保存当前预览帧。“高清拍照”用全分辨率双线性去马赛克
+- 这是无硬件 ISP 的软件通路。预览默认 4×4 binning（前 816×612、后 1052×780），
+  gamma 查表；Xvfb 下状态栏实测前约 28 fps、后约 18 fps（真机 DRI3 环境可能不同）。
+  “拍照”保存当前预览帧。“高清拍照”用全分辨率双线性去马赛克
   （前 3264×2448、后 4208×3120），会暂停预览约 4–5 秒（后摄含对焦）。
 - 后摄自动对焦是软件对比度 AF（低速、低光下偶有不准），前摄/低光画面噪点较高。
 - 切换相机时若遇到偶发 CCI timeout，helper/应用程序会自动重试。
