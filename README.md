@@ -23,7 +23,9 @@ usable through the new “Y700 相机” GTK4 app (switching, auto exposure, sof
 AWB/demosaic, GT9768 autofocus, JPEG save). The preview defaults to 4×4 binning
 (816×612 front / 1052×780 rear; Xvfb measured 30.0/29.8 fps); the shutter always
 takes a native full-resolution still (AF on the rear camera). Details and remaining
-limitations are in [docs/camera-bringup.md](docs/camera-bringup.md).
+limitations are in [docs/camera-bringup.md](docs/camera-bringup.md); the original
+ISP/DSP architecture and cross-vendor alternatives are surveyed in
+[docs/camera-isp-dsp-research.md](docs/camera-isp-dsp-research.md).
 
 **Not yet:** 45 W PPS charging (needs 2× SMB1396 charge pump). GPS/GNSS is absent
 on this APQ configuration (no modem/GNSS firmware, DT nodes or permission

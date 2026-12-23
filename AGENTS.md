@@ -120,6 +120,7 @@
   - [docs/lessons-learned.md](docs/lessons-learned.md) — 经验集中版。
   - [docs/sensors-video.md](docs/sensors-video.md) — 传感器、视频硬解、YouTube/A2DP 证据。
   - [docs/camera-bringup.md](docs/camera-bringup.md) — 相机 bring-up 证据、限制与待办。
+  - [docs/camera-isp-dsp-research.md](docs/camera-isp-dsp-research.md) — 原厂 ISP/DSP 架构、主线 CAMSS 能力边界与其他厂商方案调研。
   - [patches/README.md](patches/README.md) — 内核补丁审计；
     [rootfs/sensors/README.md](rootfs/sensors/README.md) — 用户态传感器配置/补丁。
 
