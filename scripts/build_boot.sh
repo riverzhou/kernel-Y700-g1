@@ -2,19 +2,21 @@
 # Build the Y700 ABL-DTB lean boot image inside WSL.
 #
 # Required environment/paths:
-#   KERNEL_DIR  Linux tree (default /home/river/y700/linux)
+#   Y700_ROOT   local build workspace (default $HOME/y700)
+#   KERNEL_DIR  Linux tree (default $Y700_ROOT/linux)
 #   BUILD_DIR   O= build dir (default $KERNEL_DIR/build-oldcfg)
-#   FW_DIR      directory with the four firmware blobs (default /home/river/y700/initramfs-fw)
+#   FW_DIR      directory with the four firmware blobs (default $Y700_ROOT/initramfs-fw)
 #   STOCK_BOOT  stock v2 boot skeleton (default /mnt/d/GitHub/Y700/downloads/ota361/extracted/boot.img)
-#   OUT_DIR     output directory (default /home/river/y700)
+#   OUT_DIR     output directory (default $Y700_ROOT)
 #   REPO        this repository as seen from WSL (default /mnt/d/GitHub/Y700)
 set -euo pipefail
 
-KERNEL_DIR=${KERNEL_DIR:-/home/river/y700/linux}
+Y700_ROOT=${Y700_ROOT:-$HOME/y700}
+KERNEL_DIR=${KERNEL_DIR:-$Y700_ROOT/linux}
 BUILD_DIR=${BUILD_DIR:-$KERNEL_DIR/build-oldcfg}
-FW_DIR=${FW_DIR:-/home/river/y700/initramfs-fw}
+FW_DIR=${FW_DIR:-$Y700_ROOT/initramfs-fw}
 STOCK_BOOT=${STOCK_BOOT:-/mnt/d/GitHub/Y700/downloads/ota361/extracted/boot.img}
-OUT_DIR=${OUT_DIR:-/home/river/y700}
+OUT_DIR=${OUT_DIR:-$Y700_ROOT}
 REPO=${REPO:-/mnt/d/GitHub/Y700}
 export PATH=/usr/lib/llvm-23/bin:/usr/bin:/bin:/usr/sbin:/sbin
 

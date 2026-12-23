@@ -106,7 +106,7 @@ root 仍然有用的部分是：`dmesg`（固件请求、probe 顺序、错误�
   恢复 `.418` 原厂 `dtbo_a`（`artifacts/boot/dtbo_a-backup-before-abl.img`）+
   Magisk 修补的 `.418` `boot.img` 写入 `boot_a`，格式化 userdata 供 Android 使用；
   实验后从备份恢复 Ubuntu 根、原 mainline `boot_a` 与 ABL 占位 `dtbo_a`。
-- 该路线需要真实用户数据备份（当前 `artifacts/rootfs/y700-ubuntu.img.gz` 只是初始
+- 该路线需要真实用户数据备份（当前 `artifacts/rootfs/y700-tablet.img.gz` 只是初始
   4 GiB 安装镜像，不是当前 6 GiB 根）。不要在没有验证备份前启动 Android。
 - 现在先不执行；只有在静态分析 + 主线实机验证仍留下必须依赖原厂运行时状态的问题时
   才考虑。

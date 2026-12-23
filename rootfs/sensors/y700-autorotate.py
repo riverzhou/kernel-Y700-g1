@@ -109,6 +109,7 @@ class Helper:
             self.sys, Gio.DBusProxyFlags.NONE, None,
             IIO_NAME, IIO_PATH, IIO_NAME, None)
         self.iio.connect("g-properties-changed", self.on_props)
+        self.iio.connect("notify::g-name-owner", self.on_name_owner)
         self.settings.connect("changed::orientation-lock", self.on_lock)
         self.orientation = None
 
@@ -154,6 +155,10 @@ class Helper:
         if "AccelerometerOrientation" in d:
             self.orientation = d["AccelerometerOrientation"]
             self.apply_current()
+
+    def on_name_owner(self, proxy, _pspec):
+        if proxy.get_name_owner() is None:
+            self.claimed = False
 
     def on_lock(self, _settings, _key):
         if not self.settings.get_boolean("orientation-lock"):

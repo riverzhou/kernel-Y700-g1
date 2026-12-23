@@ -1,5 +1,5 @@
 From aaef679bfb171558c59bded39aaa9685b86d3b60 Mon Sep 17 00:00:00 2001
-From: River Zhou <riverzhou2000@163.com>
+From: Y700 maintainers <maintainer@example.invalid>
 Date: Wed, 23 Dec 2026 07:08:39 +0800
 Subject: [PATCH] ASoC: cs35l45: fix boot remap, SYNC and hibernate handling
 

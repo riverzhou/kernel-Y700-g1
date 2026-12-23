@@ -8,10 +8,11 @@
   `DeviceAllow=/dev/sda2 r` + `/dev/disk/by-partlabel/persist r` 只允许 helper 只读挂载 persist。
 - `tb9707f-sensors`：`PERSIST_MNT=/var/lib/hexagonrpcd/persist-mnt`，使
   `ProtectSystem=strict` 沙箱内也能首次从 persist 复制 registry。
-- iio-sensor-proxy 3.9 SSC 的 0002 补丁原文用 180° fallback 矩阵；实机横放支架时方向错，
-  最终把 `src/drv-ssc-accel.c` 中的 `parse_mount_matrix("-1,0,0;0,-1,0;0,0,1", &fixed)`
-  改为 `parse_mount_matrix("0,-1,0;-1,0,0;0,0,1", &fixed)`（90° 旋转）。应用 Shio 0002
-  补丁后再用 `sed` 做这一处替换即可。
+- iio-sensor-proxy 3.9 SSC 的 0002 补丁原文用 180° fallback 矩阵；实机横放支架时方向错。
+  在 0002 上应用 `patches/userspace/0004-iio-sensor-proxy-proper-90deg-matrix.patch`，把
+  `src/drv-ssc-accel.c` 中的矩阵改为**纯 90° 旋转矩阵**
+  `parse_mount_matrix("0,1,0;-1,0,0;0,0,1", &fixed)`（det=+1）。
+  早期试过的 `0,-1,0;-1,0,0;0,0,1` 是反射矩阵（det=-1），横屏正常但竖屏会上下颠倒。
 - 另外 `tb9707f-fastrpc.service` 已 disable；GNOME 环境光调节
   `gsettings set org.gnome.settings-daemon.plugins.power ambient-enabled false`，
   使用 `tb9707f-als.service` 的平滑自动亮度。
@@ -28,7 +29,7 @@
   touch-mode=false）则自己 claim 加速度计，并通过 Mutter `DisplayConfig` 给 DSI-1
   应用 0/90/180/270° transform，同时尊重 GNOME `orientation-lock`。
 - `y700-als-toggle` + `y700-als-toggle.desktop` + `50-y700-als.rules`：在 GNOME
-  应用列表提供“Y700 自动亮度”开关，允许用户 `y700` 无密码启停 `tb9707f-als.service`。
+  应用列表提供“Y700 自动亮度”开关，允许本地桌面用户（UID 1000）无密码启停 `tb9707f-als.service`。
   已实测 active→inactive→active。
 - `y700-rotate-toggle` + `y700-rotate-toggle.desktop`：在 GNOME 应用列表提供
   “Y700 屏幕旋转”开关，直接切换 `orientation-lock` GSetting；即使连接蓝牙鼠标导致
@@ -41,7 +42,7 @@
 | 文件 | 目标 |
 |---|---|
 | `hexagonrpcd-sdsp.service`、`iio-sensor-proxy.service`、`tb9707f-als.service` | `/usr/lib/systemd/system/` |
-| `y700-autorotate.service` | `/home/y700/.config/systemd/user/`（`systemctl --user enable --now`） |
+| `y700-autorotate.service` | `<用户主目录>/.config/systemd/user/`（`systemctl --user enable --now`） |
 | `y700-autorotate.py` | `/usr/local/bin/` |
 | `y700-als-toggle` | `/usr/local/bin/` |
 | `y700-als-toggle.desktop` | `/usr/share/applications/` |

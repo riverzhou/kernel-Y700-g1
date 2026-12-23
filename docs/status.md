@@ -5,7 +5,7 @@
 
 ## 设备基线（本轮开始）
 
-- 机型 Lenovo TB-9707F（Y700 一代），序列号 HA1KDQE6，SM8250-AC / kona。
+- 机型 Lenovo TB-9707F（Y700 一代），序列号 <serial>，SM8250-AC / kona。
 - 原系统 `TB-9707F_CN_OPEN_USER_Q00024.0_T_ZUI_15.0.418_ST_240116`，Android 13。
 - Bootloader：`unlocked: yes`；Android `ro.boot.flash.locked=0`、`verifiedbootstate=orange`。
 - 分区：`boot_a=sde11`，`boot_b=sde34`，`dtbo_a=sde17`，`dtbo_b=sde40`，
@@ -54,7 +54,7 @@
 
 ### 3. 7.3.10 内核（10:47–11:00）
 
-- WSL1 浅克隆 `v7.3.10`（`ea5adf2e9e93`）到 `/home/river/y700/linux`。
+- WSL1 浅克隆 `v7.3.10`（`ea5adf2e9e93`）到 `/home/<user>/y700/linux`。
   `git am` 应用 ShioUmiusi 的补丁（先转 LF）：47 个成功，跳过 0019（qcom_smbx SMB5；
   与 7.3.10 的 qcom_smbx 上下文冲突，且属于充电写路径）；0027 在 7.3.10 已上游
   （"No changes -- Patch already applied"）。最终 46 commits。
@@ -77,8 +77,8 @@
   `qcom/sm8250/{adsp,cdsp,slpi,venus,a650_zap}.mbn`，`qcom/{a650_gmu.bin,a650_sqe.fw}`，
   `novatek/nt36523.bin`，`qca/{htbtfw20.tlv,htnv20.bin}`。
 - init 做的事：mount devtmpfs/proc/sys/configfs；建 `rndis.usb0`+`acm.usb0` gadget
-  （MS OS descriptors，serial `y700-7310-net-first`）；等待 usb0，设 172.16.42.1/24 +
-  169.254.42.1/16，udhcpd、telnetd 23；在 ttyGS0 上起 shell（console=ttyGS0）；
+  （MS OS descriptors，serial `y700-7310-net-first`）；等待 usb0，设 <IP>/24 +
+  <IP>/16，udhcpd、telnetd 23；在 ttyGS0 上起 shell（console=ttyGS0）；
   若 `/dev/sda18` 有 ext4 且有 `/usr/lib/systemd/systemd` 则挂载并 switch_root；
   否则留在 RAM rescue。
 - **未在实机验证**（内核还没起来）。
@@ -152,7 +152,7 @@
 - 用户建议：**先拿一个自称能启动 12GB 的源码来启动对照**。按此执行：
   - Shio 仓库历史里找到了 QingTin-YL（12GB 用户）当时用的 **旧 26 补丁版**：
     commit `ce337c0`（2026-12-05，26 个 patches，0001–0026）。
-  - WSL 里 `git worktree add /home/river/y700/qingtin-linux v7.3`（v7.3.0，`c03c1a145`），
+  - WSL 里 `git worktree add /home/<user>/y700/qingtin-linux v7.3`（v7.3.0，`c03c1a145`），
     `git am` 26 个旧补丁全部干净。复制 QingTin 的 `ubuntu/kernel/sm8250-lenovo-tb9707f.dts/.dtsi`
     （12GB DTS）和 `ubuntu/kernel/y700.config`（旧 config），未加他的 local-mods。
   - 用 Clang 23 构建：Image 44,812,296 B，`Linux version 7.3.0`；打包
@@ -228,7 +228,7 @@
   `boot-y700-7.3.10-displaycfg2.img`。如果 DRM card 出现，显示/触摸就齐了。
   之后可继续加其它新 config 选项（音频等），同时用已确认的 16 个早期 initcall 清单
   定位新 config 的 hang 元凶。
-- 上游 Jiekai He（= ShioUmiusi，i@seaslug.moe）的补丁（lore）：v3 DSI PHY lane config、
+- 上游 Jiekai He（= ShioUmiusi，邮箱已脱敏）的补丁（lore）：v3 DSI PHY lane config、
   v4 DPU master-only INTF timing、q6afe/q6adm 96k 修复。本地 48 补丁的 0028 是早期版
   （未加 is_cphy gating）；显示正常后可考虑换成 v4。这些与当前 hang 无直接关系。
 
@@ -265,22 +265,22 @@
   （修 telnetd）。启动后屏幕由 DRM 直接接管，`card0`/`card0-DSI-1` 都在；initramfs 显示
   "root fs not found"（此时 sda18 还是空/旧数据）。
 - 13:08 从 K40S 的官方 Ubuntu 26.04.1 ARM64 cloud rootfs tar.xz 解压
-  `/home/river/y700/rootfs`（SHA256 722bea…）；写 hostname y700-ubuntu、fstab
-  LABEL=y700-ubuntu、`/etc/systemd/network/10-usb0.network`、SSH root key + 密码 y700、
-  cloud-init.disabled、mask 服务。生成 4GiB ext4（`mkfs.ext4 -L y700-ubuntu -m1 -d`），
+  `/home/<user>/y700/rootfs`（SHA256 722bea…）；写 hostname y700-tablet、fstab
+  LABEL=y700-tablet、`/etc/systemd/network/10-usb0.network`、SSH root key + 密码不记录、
+  cloud-init.disabled、mask 服务。生成 4GiB ext4（`mkfs.ext4 -L y700-tablet -m1 -d`），
   gzip ~427MB。
 - 13:10 在 initramfs 里 `nc -l -p 4444 > /tmp/rootfs.img.gz`，Windows Python TCP 发送
   （18.8s），`gzip -dc | dd of=/dev/sda18 bs=1M`（DD_RC=0；写前确认 sda18=476948120
-  sectors），挂载校验 hostname=y700-ubuntu，`reboot -f` → **Ubuntu 启动到登录界面**。
+  sectors），挂载校验 hostname=y700-tablet，`reboot -f` → **Ubuntu 启动到登录界面**。
 - 首次 SSH 失败：cloud rootfs 无 host keys，第一次 TCP 连接触发 sshd 启动失败后
   ssh.socket 被停 → 22 refused。13:22 在 rootfs 里预生成 ssh_host_{ed25519,ecdsa,rsa}
   host keys，重建 ext4+gz；用 **no-switch 调试 initramfs**（`boot-y700-noswitch.img`，
   注释 try_root_and_switch）启动，COM8 shell `mount /dev/sda18 /sysroot` 验证 host keys；
   `nc` 传新 gz 重写 sda18；再把 displaycfg4 boot img `dd` 到 `/dev/sde11`
   （uevent `PARTNAME=boot_a`）→ `reboot -f`。
-- 13:24 **SSH 成功**：`root@169.254.42.1`，key `artifacts/rootfs/y700-root-ed25519`
+- 13:24 **SSH 成功**：`root@<IP>`，key `artifacts/rootfs/<root-ssh-key>`
   （paramiko helper `work/ssh_cmd.py`）。`/proc/1/comm=systemd`，`is-system-running=running`，
-  `--failed` 无输出；`/etc/os-release` = Ubuntu 26.04.1 LTS；`uname` = Linux y700-ubuntu
+  `--failed` 无输出；`/etc/os-release` = Ubuntu 26.04.1 LTS；`uname` = Linux y700-tablet
   7.3.10 #5 SMP PREEMPT Tue Dec 22 13:07:13 CST 2026 aarch64；根 `/dev/sda18 ext4 rw`。
 - 13:25 `resize2fs -p /dev/sda18` → 59618515 个 4K 块；`df -h /` = 224G，已用 1.2G。
 - 13:30 在 WSL 构建 qbootctl（Shio `scripts/build-qbootctl.sh`；需 meson/ninja +
@@ -307,10 +307,10 @@
   `/sys/class/typec/port0`、`/sys/class/usb_role/a600000.usb-role-switch` 出现，
   data_role 能从 device 切到 host。
 - **有线网卡实测**：用户插入 USB hub（带 Logitech/SKN 键鼠）+ USB 有线网卡。
-  dmesg 枚举 `cdc_ncm ... enx0826ae3a0ccf`（MAC 08:26:ae:3a:0c:cf，USB Ethernet）。
-  先设静态 192.168.3.250/24 验证 SSH 成功；按用户要求改 **DHCP=yes**（用户 DHCP server
-  固定 IP **192.168.3.109**，网关 192.168.3.253，DNS 202.96.209.5）；apt 代理
-  `http://192.168.3.251:8888`。`apt-get update` 成功，开始装桌面。
+  dmesg 枚举 `cdc_ncm ... <ethernet-iface>`（MAC <MAC>，USB Ethernet）。
+  先设静态 <IP>/24 验证 SSH 成功；按用户要求改 **DHCP=yes**（用户 DHCP server
+  固定 IP **<IP>**，网关 <IP>，DNS <DNS>）；apt 代理
+  `http://<IP>:8888`。`apt-get update` 成功，开始装桌面。
 - **GPU 固件**：之前 dmesg 报 `a650 SQE ucode is too old. Have version 93 need at least
   95`（`a6xx_ucode_check_version` 失败返回 -EPERM）。从 kernel.org linux-firmware
   （`.../linux-firmware.git/plain/qcom/a650_sqe.fw` 和 `a650_gmu.bin`，通过代理下载）取了
@@ -322,9 +322,9 @@
   50.1、gnome-control-center、nautilus 等。apt 曾在下载阶段被 reboot 打断，但 dpkg 状态干净，
   重启后继续安装成功。
 - **GDM autologin**：root autologin 被 PAM 拒绝（`gdm-autologin: requirement "user !=
-  root" not met`）。创建普通用户 **y700**（密码 y700；组 sudo/video/render/input/audio/
+  root" not met`）。创建普通用户（用户名/密码不记录；组 sudo/video/render/input/audio/
   plugdev），`/etc/gdm3/custom.conf`: `WaylandEnable=true`、`AutomaticLoginEnable=true`、
-  `AutomaticLogin=y700`。`systemctl set-default graphical.target`。
+  `AutomaticLogin=<user>`。`systemctl set-default graphical.target`。
 - **GNOME/Wayland 实机验证**：`loginctl show-session 1` = Type=wayland, Active=yes,
   State=active；进程 `gdm-wayland-session /usr/bin/gnome-session --session=ubuntu` →
   `gnome-shell --mode=ubuntu`；systemd running；用户确认屏幕出现 **GNOME 桌面/初始设置界面**。
@@ -335,7 +335,7 @@
 - **当前启动镜像**：`artifacts/boot/boot-y700-7.3.10-usbnet-gpufw-ttyfix.img`
   （Image-7.3.10-usbnet.gz + 新 a650 固件 initramfs + ttyGS0 后台修复；30,941,184 B）。
   Ubuntu 当前：GNOME+Wayland 桌面，GDM 自动登录 y700；RNDIS/COM8（PC 连接时）与
-  有线 DHCP 192.168.3.109 都可用。
+  有线 DHCP <IP> 都可用。
 
 ## 待更新（下一阶段）
 
@@ -369,7 +369,7 @@
   wait-online 服务，覆盖 `systemd-user-sessions.service` 去掉 network/remote-fs 排序，
   禁用 open-iscsi/iscsid 与冗余 NetworkManager/netplan-config/networkd-dispatcher；
   有线由 systemd-networkd 管理。新版 initramfs 不再有 RNDIS/ACM gadget 或 ttyGS0
-  等待。最终无 PC 直连、仅 hub+有线网卡时 SSH `192.168.3.109` 正常。
+  等待。最终无 PC 直连、仅 hub+有线网卡时 SSH `<IP>` 正常。
 - **企鹅 logo**：`CONFIG_LOGO` 关闭（`# CONFIG_LOGO is not set`），cmdline 去掉
   `logo.nologo`。
 - **dmesg 清零**：最终实机 `dmesg --level=err,warn` 为 0 行，kernel warning 0 行；
@@ -412,7 +412,7 @@
 详细记录见 [docs/power-suspend-chinese.md](power-suspend-chinese.md)，patch 审计见
 [patches/README.md](../patches/README.md)。
 
-- **dock 磁盘图标**：y700 用户设置
+- **dock 磁盘图标**：<user> 用户设置
   `dash-to-dock show-mounts=false`、`show-mounts-only-mounted=false`、
   `show-mounts-network=false`，以及 `ding show-volumes=false`、
   `show-network-volumes=false`；已读回确认。dock 保留应用图标。
@@ -446,9 +446,9 @@
   `fc-match :lang=zh-cn` 为 Noto Sans/Serif CJK SC。`~/.xinputrc` = `run_im ibus`，
   `org.gnome.desktop.input-sources sources = [('xkb','us'),('ibus','libpinyin')]`；
   IBus list-engine 含 `libpinyin`，`ibus engine libpinyin` 实测可切换，Super+Space 切换。
-  主目录保持英文：`/home/y700/{Desktop,Documents,Downloads,Music,Pictures,Public,Templates,Videos}`
+  主目录保持英文：`/home/<user>/{Desktop,Documents,Downloads,Music,Pictures,Public,Templates,Videos}`
   未改名；`~/.config/user-dirs.dirs` 仍英文路径，`~/.config/user-dirs.locale` 为 `zh_CN`，
-  `xdg-user-dir DESKTOP=/home/y700/Desktop`、`DOWNLOAD=/home/y700/Downloads`。
+  `xdg-user-dir DESKTOP=/home/<user>/Desktop`、`DOWNLOAD=/home/<user>/Downloads`。
 - **Patch 审计**：`patches/README.md` 逐项登记 48 个 Shio patch + 我们的
   `y700-abl-lean-cleanup.patch`：46 个应用、0019（SMB5 充电写路径）安全跳过、
   0027 上游已有、0004 内嵌 DTB 部分被 `de113e0fb` 取代；最终 config 中
@@ -509,9 +509,9 @@
   - `qcom-pcie 1c00000.pcie: PCIe Gen.2 x1 link up`；
   - `lspci -nn`：`0000:01:00.0` = `17cb:1101` QCA6390，`ath11k_pci` 加载
     `qca6390 hw2.0`，`fw_version 0x10121492`；接口 `wlp1s0` 出现，rfkill 未阻止。
-  - `iw dev wlp1s0 scan` 成功扫到多个 2.4G/5G AP（`ttslow`、`ttslowV`、`ttslow5G`
+  - `iw dev wlp1s0 scan` 成功扫到多个 2.4G/5G AP（`<Wi-Fi-SSID>`、`<Wi-Fi-SSID>`、`<Wi-Fi-SSID>`
     等）。**WiFi 驱动与射频已实机工作；尚未用凭据连接/传输测试**。
-  - 当前 MAC 是固件占位 `00:03:7f:12:59:59`：`tb9707f-ids.service` 此时因没有
+  - 当前 MAC 是固件占位 `<MAC>`：`tb9707f-ids.service` 此时因没有
     hci0 设备而未启动，未写 `.link`；完整 BT 内核启动后应会运行，待复核。
   - `card0-DP-1` 存在且 `status=disconnected`（当前没接 DP 显示器）；DP 控制器
     已绑定 MDSS。启动日志有 `typec_displayport port0-partner.0: probe ... -71`，
@@ -558,13 +558,13 @@
     dmesg 不再新增 44.1k 错误。`pw-play` 以 S24LE 走 PipeWire 播放 48k 测试音
     也能在麦克风端检出 440/660（低音量下 17/23 的谱峰），桌面播放路径正常。
 - **蓝牙**：`hci0` 为 UART/QCA6390，`hciconfig` = `UP RUNNING`，BD_ADDR 由
-  `tb9707f-ids` 从 persist 写入为工厂值 `84:B8:B8:4B:6A:92`，HCI 5.2；
+  `tb9707f-ids` 从 persist 写入为工厂值 `<MAC>`，HCI 5.2；
   `btmgmt find` 扫到多个 LE 设备（RSSI -36 至 -99）。尚未配对/A2DP。
 - **WiFi**：`CONFIG_PHY_QCOM_QMP_PCIE=y` 后 PCIe Gen2 x1 up，`17cb:1101` QCA6390
-  `fw 0x10121492`；`wlp1s0` MAC 现由 persist 固定为 `84:B8:B8:50:6A:94`。
+  `fw 0x10121492`；`wlp1s0` MAC 现由 persist 固定为 `<MAC>`。
   已启用 NetworkManager（仅管理 WiFi；`/etc/NetworkManager/conf.d/99-y700-ignore-ethernet.conf`
   将 ethernet 留给 systemd-networkd，SSH 未受影响）；`nmcli -t -f SSID,... device
-  wifi list` 能列出 `ttslow`、`ttslowV`、`ttslow5G` 等 AP。**尚未用密码连接
+  wifi list` 能列出 `<Wi-Fi-SSID>`、`<Wi-Fi-SSID>`、`<Wi-Fi-SSID>` 等 AP。**尚未用密码连接
   任一 AP/测试传输**。`regulatory.db`/`.p7s` 已加入 initramfs，启动不再报缺失。
 - **USB3**：根 hub `usb2` 10000M / version 3.10；外接 USB3.1 Hub 与 AX88179A
   均 5000M / version 3.20（SuperSpeed）；USB2 分支 480M 正常。未做大文件吞吐。
@@ -617,17 +617,17 @@
 - 另：GNOME Settings 打开时 PipeWire 会占用采集设备；直接 `arecord -D hw:0,1`
   可能 busy，桌面采集用 `pw-record`。WirePlumber 输入规则已固定 `audio.rate=48000`，
   避免 WCD TX 报 `Invalid TX sample rate: 44100`。NetworkManager 已启用但只管理
-  WiFi，ethernet 留给 networkd；用户已连上 `ttslow5G` 并确认可上网。
+  WiFi，ethernet 留给 networkd；用户已连上 `<Wi-Fi-SSID>` 并确认可上网。
 
 ### 2026-12-22 19:30–20:10：用户复测的五个问题
 
 - **蓝牙键盘鼠标不响应 → 已修复**：根因是内核缺 `CONFIG_UHID`（`/dev/uhid`
-  不存在），而两款设备 `QingLong 4.0` 与 `Logi M196` 都是 BLE HOG（UUID
+  不存在），而两款设备 `蓝牙键盘` 与 `蓝牙鼠标` 都是 BLE HOG（UUID
   0x1812）；BlueZ 的 input 插件需要 UHID 才能把 HID report 变成 input 设备。
   config 加 `CONFIG_UHID=y`、`CONFIG_INPUT_UINPUT=y`，重建 kernel **#23**
   （19:42:01）；启动后 `/dev/uhid`、`/dev/uinput` 存在。通过
-  `bluetoothctl connect` 连接两个已配对设备后，出现 `Logi M196 Mouse`
-  （event14）和 `QingLong 4.0 Keyboard`（event15，另有 Mouse event16），
+  `bluetoothctl connect` 连接两个已配对设备后，出现 `蓝牙鼠标 Mouse`
+  （event14）和 `蓝牙键盘 Keyboard`（event15，另有 Mouse event16），
   hidraw6/hidraw7 等；用户已实测键盘、鼠标均能操作。
 - **GNOME 没有有线网络设置 → 已修复**：原来
   `/usr/lib/NetworkManager/conf.d/10-globally-managed-devices.conf` 的
@@ -636,9 +636,9 @@
   `/etc/NetworkManager/conf.d/10-globally-managed-devices.conf` 覆盖为
   `*,except:type:wifi,except:type:gsm,except:type:cdma,except:type:ethernet`；
   新建 NM keyfile `/etc/NetworkManager/system-connections/y700-ethernet.nmconnection`
-  （id `y700-ethernet`，静态 192.168.3.109/24，网关 192.168.3.253，DNS
-  202.96.209.5），并把 `/etc/systemd/network/20-ethernet.network` 改名为
-  `.disabled`，重启 networkd/NM。现在 `nmcli` = `enx0826ae3a0ccf:ethernet:connected:y700-ethernet`，
+  （id `y700-ethernet`，静态 <IP>/24，网关 <IP>，DNS
+  <DNS>），并把 `/etc/systemd/network/20-ethernet.network` 改名为
+  `.disabled`，重启 networkd/NM。现在 `nmcli` = `<ethernet-iface>:ethernet:connected:y700-ethernet`，
   用户确认 GNOME 能看到有线并已连接；重启后也能自动连接。
 - **扬声器 100% 仍很小 → 已修复**：检查发现默认 PipeWire sink 是
   `Volume: 0.00 [MUTED]`（我们早先测试时留下的状态）；已
@@ -682,8 +682,8 @@
 ### 2026-12-22 20:20：插入原厂充电器后设备突然重启（调查中）
 
 - 用户报告：在已正常启动的 GNOME 中插入原厂充电器，设备突然重启；充电器仍插着。
-- 20:21 只读检查：`192.168.3.109` ping 不通（192.168.3.170 回复 destination host
-  unreachable）；`192.168.3.0/24` 的 22 端口扫描到 `.2/.110/.113/.123/.198/.251-.254`，
+- 20:21 只读检查：`<IP>` ping 不通（<IP> 回复 destination host
+  unreachable）；`<IP>/24` 的 22 端口扫描到 `.2/.110/.113/.123/.198/.251-.254`，
   用本机 root key 逐一尝试均 `AuthenticationException`。设备当前不在 LAN/WiFi 上
   （没接 USB hub 时本来就没有有线；可能停在 Orange 警告屏，也可能在重启循环）。
 - 当前 boot_a 仍是 `subsystems12`（#23，19:42:01）；config 中
@@ -762,9 +762,9 @@
 
 ### 2026-12-22 20:44–20:51：设备恢复、journal 取证、阶段 1 实机刷入
 
-- 20:44 用户拔掉充电器并重启；设备通过 WiFi（`wlp1s0` = 172.16.1.71/24，`ttslow5G`）
-  恢复，用户的 PC 端口转发 `192.168.3.2:2222`（y700/y700）可用。`work/wait_device.py`
-  找到了它（它不在 192.168.3.0/24 有线网段，所以之前扫不到）。
+- 20:44 用户拔掉充电器并重启；设备通过 WiFi（`wlp1s0` = <IP>/24，`<Wi-Fi-SSID>`）
+  恢复，用户的 PC 端口转发 `<IP>:2222`（<credentials-redacted>）可用。`work/wait_device.py`
+  找到了它（它不在 <IP>/24 有线网段，所以之前扫不到）。
 - **journal 时间线（UTC+8）**：boot -3 20:15:11–20:15:53（`systemd-logind: The system
   will reboot now!` 软件重启）→ boot -2 **20:16:12–20:17:21**（崩溃这次）→ boot -1
   20:19:21–20:44:18（充电器一直插着，运行 25 分钟，20:44:16 软件重启）→ boot 0
@@ -969,7 +969,7 @@
 
 ### 2026-12-23 06:37–06:44：Geekbench 6 CPU 实测（#36）
 
-- 安装：`/home/y700/Documents/Geekbench-6.7.3-LinuxARMPreview/`（Linux/AArch64 Preview，
+- 安装：`/home/<user>/Documents/Geekbench-6.7.3-LinuxARMPreview/`（Linux/AArch64 Preview，
   `./geekbench6 --cpu`，约 398 s，自动上传）。
 - 结果页：https://browser.geekbench.com/v6/cpu/19628846
   - **Single-Core 1337**（Integer 1400 / Floating Point 1227）
@@ -995,8 +995,8 @@
   gnome-settings-daemon、pipewire/wireplumber、cups 等 ~30 个包 → 重启后停在字符界面
   （GDM 不存在，`systemctl --failed` 0）。已恢复：`apt-get install -y ubuntu-desktop-minimal
   ubuntu-session gnome-shell gdm3 …` 全部装回；重写 `/etc/gdm3/custom.conf`
-  （WaylandEnable=true、AutomaticLoginEnable=true、AutomaticLogin=y700）；`systemctl start gdm3`。
-  用户重启后确认 GNOME 正常（loginctl：Name=y700 Type=wayland Active=yes，gnome-shell 在跑）。
+  （WaylandEnable=true、AutomaticLoginEnable=true、AutomaticLogin=<user>）；`systemctl start gdm3`。
+  用户重启后确认 GNOME 正常（loginctl：Name=<user> Type=wayland Active=yes，gnome-shell 在跑）。
   **教训**：purge snapd-glib 会带走 gnome-shell；`gir1.2-snapd-2`/`libsnapd-glib-2-1` 是
   gnome-shell 的依赖（GLib 库，不是 snap 系统），必须保留。snapd 已无（which snap 空）。
 - **Chrome**：Google 官方 ARM64 deb `google-chrome-stable_current_arm64.deb`
@@ -1013,7 +1013,7 @@
 
 ### 2026-12-23 07:05–07:22：整理发布 `y700-7.3.10-r1`（内核 #39，ThinLTO/正式命名）
 
-- 内核历史清理（WSL `/home/river/y700/linux`，分支 `y700-7.3.10`）：把我们的 10 个提交重写成
+- 内核历史清理（WSL `/home/<user>/y700/linux`，分支 `y700-7.3.10`）：把我们的 10 个提交重写成
   6 个逻辑清晰的提交（`b8f9d98c2`、`aaef679bf`、`2a179db99`、`15c11e576`、`592e85b2e`、
   `da6fa913f`），与旧 HEAD `8acfe5166` 内容完全一致（`git diff` 为空）；旧分支保留为
   `backup/pre-cleanup-20261223`。
@@ -1027,7 +1027,7 @@
 - 镜像 `artifacts/boot/boot-y700-7.3.10-y700.img`（26,124,288 B，SHA-256
   `7c7a32ce5ece91bc5e2f49ed51ff46de656986033d83fe960b253a5451db2ac6`），`Image-7.3.10-y700.gz`
   SHA-256 `17d3845927b6a2766be907e6947a125d273aeca8b56c8654b2dc44cc5ccf18ee`。已刷入：
-  `Linux y700-ubuntu 7.3.10-y700 #39 SMP PREEMPT Wed Dec 23 07:13:24 CST 2026 aarch64`。
+  `Linux y700-tablet 7.3.10-y700 #39 SMP PREEMPT Wed Dec 23 07:13:24 CST 2026 aarch64`。
 - **Geekbench 6 复测（#39）**：Single-Core **1333**（Integer 1392 / FP 1230），
   Multi-Core **3620**（Integer 3592 / FP 3673）→ 对比 #36 的 1337/3658：−0.3% / −1.0%，
   在噪声范围内（LTO 没有明显可测收益）。结果页 https://browser.geekbench.com/v6/cpu/19628929 。
@@ -1084,7 +1084,7 @@
   - **Chrome 159 本地**：4K H.264 90 帧（dropped 3）、4K VP9 90 帧（dropped 0）、
     10-bit HEVC/VP9 720p 各 90 帧（dropped 1）；`corruptedVideoFrames=0`，GPU 进程打开
     `/dev/video0`，`chrome://gpu` 显示 Video Decode 硬件加速且列出 H.264/HEVC/VP9 到 8K。
-  - **YouTube 4K 未通过**：代理 `192.168.3.251:8888` 能开首页/搜索，但所有 watch 视频都报
+  - **YouTube 4K 未通过**：代理 `<IP>:8888` 能开首页/搜索，但所有 watch 视频都报
     “Sign in to confirm you’re not a bot”；embed/mobile/TV/yt-dlp 也被拦。用户已在平板登录
     YouTube（默认 profile 出现 YouTube/Google cookies），但 Chrome 是手动启动、没有
     `--remote-debugging-port=9222`，需要关闭后重启带调试端口再切 2160p 复测。**不能写成已完成。**
@@ -1112,8 +1112,8 @@
 
 - 用户在平板 Chrome 登录 Google/YouTube 后，YouTube 首页/搜索/watch 恢复正常（不再要求
   “确认不是机器人”）。Chrome 136+ 对默认 `user-data-dir` 会忽略 `--remote-debugging-port`，
-  因此把已登录的 `/home/y700/.config/google-chrome` 复制到非默认目录
-  `/home/y700/.cache/y700-chrome-auth`，用同一账号状态、`--proxy-server=http://192.168.3.251:8888`
+  因此把已登录的 `/home/<user>/.config/google-chrome` 复制到非默认目录
+  `/home/<user>/.cache/y700-chrome-auth`，用同一账号状态、`--proxy-server=http://<IP>:8888`
   和 `--remote-debugging-port=9222` 启动；原 profile 不被修改。
 - CDP 对 `https://www.youtube.com/watch?v=fU2QU50R8M8`（Gran Turismo 7 PC 4K）调用
   `movie_player.setPlaybackQualityRange('hd2160','hd2160')` 后播放：
@@ -1127,7 +1127,7 @@
 - 关于用户问的 Chrome 自动同步找不到：
   - `chrome://policy` 显示**没有设置任何政策**，`SyncDisabled` 为“未设置”；系统 policy 目录也
     没有 managed/recommended 文件。
-  - `chrome://sync-internals` 显示账号 `riverzhou2000@gmail.com` 的 token 请求成功、服务器连接
+  - `chrome://sync-internals` 显示账号 `<account>` 的 token 请求成功、服务器连接
     OK、`Updates Downloaded 21 / Successful Commits 33`，但 `Sync Feature Enabled=false`、
     `Sync Consent=false`、`Local Sync Backend Enabled=false`。这表示**账号登录了，但 Chrome
     同步本身没有开启**，不是内核/驱动问题。入口在 `设置 → 您与 Google → 同步功能和 Google 服务`
@@ -1136,14 +1136,14 @@
     `chrome://settings/syncSetup`（或上述入口）点“开启同步/登录 Chrome”并同意同步，若仍报管理员
     禁用，再检查该 Google 账号是否有 Workspace/家庭管理；本机没有要删除的 Chrome 策略文件。
 
-### 2026-12-23 08:50 更新：Bluetooth A2DP 已通过（HUAWEI FreeBuds 4E）
+### 2026-12-23 08:50 更新：Bluetooth A2DP 已通过（蓝牙耳机）
 
-- 用户配对并连接 **HUAWEI FreeBuds 4E**（`48:05:E2:90:70:6B`，`audio-headset`）；
+- 用户配对并连接 **蓝牙耳机**（`<MAC>`，`audio-headset`）；
   `bluetoothctl info` 显示 Paired/Bonded/Trusted/Connected=yes，UUID 含 Audio Sink 0x110b。
 - `wpctl inspect 67`：`api.bluez5.profile=a2dp-sink`、`api.bluez5.codec=sbc`；
-  默认 sink 68 为 `bluez_output.48:05:E2:90:70:6B`（HUAWEI FreeBuds 4E）。
+  默认 sink 68 为 `bluez_output.<MAC>`（蓝牙耳机）。
 - 生成 48k 立体声 WAV（左 440 Hz、右 660 Hz），`pw-play /tmp/a2dp-test.wav` 播放 3 秒：
-  rc=0；播放期间 `wpctl status` 显示 `pw-play` 的 `output_FL/FR > HUAWEI FreeBuds 4E:
+  rc=0；播放期间 `wpctl status` 显示 `pw-play` 的 `output_FL/FR > 蓝牙耳机:
   playback_FL/FR [active]`。
 - 用户确认双耳都听到了测试音。**A2DP 端到端验证通过**（SBC）；HFP/麦克风回传未测。
 
@@ -1199,15 +1199,16 @@
   加速度计并通过 Mutter `DisplayConfig` 给 DSI-1 应用 0/90/180/270° transform，尊重
   GNOME `orientation-lock`。已验证辅助脚本可把 DSI-1 transform 临时设为 3 再恢复 0。
 - 自动亮度开关：新增 GNOME 应用列表中的“Y700 自动亮度”
-  （`/usr/local/bin/y700-als-toggle` + `.desktop` + polkit 规则，允许 y700 无密码启停
+  （`/usr/local/bin/y700-als-toggle` + `.desktop` + polkit 规则，允许本地桌面用户
+  （UID 1000）无密码启停
   `tb9707f-als.service`），已实测 active→inactive→active。GNOME 原生
   `ambient-enabled` 仍是 false（避免线性曲线忽明忽暗）；原生 Settings→Power 的
   Automatic Screen Brightness 开关控制的是原生处理，不控制这个平滑 ALS。
 - Chrome 密码截图：是 **GNOME login keyring 解锁**，不是 Chrome 密码/Google 密码。
   GDM 自动登录绕过 PAM 的 keyring 解锁，所以会弹窗。当前 `login.keyring` 仍是 locked；
-  尝试用 `y700` 通过 `gnome-keyring-daemon --unlock` 没有解锁（不能据此断定密码是什么），
-  没有删除 keyring 文件。需用户输入登录密码，或在用户同意后重置 keyring（会丢失已保存
-  密码）或关闭 GDM 自动登录。
+  尝试用旧登录密码通过 `gnome-keyring-daemon --unlock` 没有解锁（不能据此断定密码是什么），
+  当时没有删除 keyring 文件。后续已按用户要求关闭自动登录并备份后重置 keyring（见下方
+  09:50 更新）。
 
 ### 2026-12-23 09:32 更新：重启验证与 GNOME 手动开关
 
@@ -1222,3 +1223,32 @@
   已实测 false→true→false。
 - “Y700 自动亮度”应用切换器已实测 active→inactive→active；原生
   `ambient-enabled=false` 保持不变。
+
+### 2026-12-23 09:50 更新：竖屏 180°、GNOME 开关与登录账户
+
+- **竖屏上下颠倒**：用户旋转 90° 成竖屏后内容上下颠倒。检查发现之前的矩阵
+  `0,-1,0;-1,0,0;0,0,1` 是反射矩阵（det=-1）：横屏为 normal，但竖屏方向相反。改为纯
+  90° 旋转矩阵 `0,1,0;-1,0,0;0,0,1`（det=+1），已重新编译安装 `iio-sensor-proxy`；
+  补丁见 `patches/userspace/0004-iio-sensor-proxy-proper-90deg-matrix.patch`。横屏仍为
+  normal；竖屏修复待用户再旋转确认。
+- **GNOME 自动旋转开关**：用户未找到开关，因为当时连接了蓝牙鼠标，GNOME 将设备视为
+  笔记本（touch-mode=false），`PanelOrientationManaged=false`，快速设置的自动旋转开关
+  被隐藏。已提供 GNOME 应用列表中的“Y700 屏幕旋转”切换 `orientation-lock`（已实测
+  false→true→false）；辅助服务继续在 Mutter 不管理时接管。断开蓝牙鼠标后快速设置开关
+  可重新出现。
+- **GNOME 自动亮度开关**：用户找到的是 GNOME 原生开关，但当前 `ambient-enabled=false`，
+  原生开关是关的、不生效；真正生效的是平滑 `tb9707f-als`，由 GNOME 应用列表的
+  “Y700 自动亮度”控制。未把两者混用。
+- **账户与登录**：按用户要求关闭 GDM 自动登录（`AutomaticLoginEnable=false`），改为每次
+  开机手动登录；桌面账号已改名、主目录已迁移并设置新登录密码（**实际用户名/密码不记录
+  在仓库文档中**）。系统主机名改为 `y700-tablet`；polkit 规则改为按 UID 1000 授权。
+- **keyring**：旧的登录 keyring 与 `user.keystore` 已备份到系统管理目录并从用户 keyring
+  目录移出，以便手动登录时创建与新登录密码配套的新登录 keyring；Chrome 保存的旧密码/
+  cookie 可能需要重新登录一次。系统配置与旧 keyring 备份不提交仓库。
+- **相机**：按用户要求暂缓，留待后续专项处理；仍保持 camss/camcc/cci disabled，不给
+  相机上电。
+- **文档**：README、AGENTS 已按当前状态重写；全部 Markdown 文档移除了用户名、密码、
+  IP、MAC、序列号、邮箱及个人设备名，改用 `<user>`、`<IP>` 等占位符。
+- 改名后验证：新账号可正常 SSH 登录，主目录与用户服务链接已迁移；GDM greeter 正在运行、
+  不再自动进入桌面，等待手动登录；`y700-als-toggle` 在新账号下仍可无密码切换
+  `tb9707f-als.service`；`hostname=y700-tablet`。

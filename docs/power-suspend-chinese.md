@@ -16,7 +16,7 @@ CONFIG_INPUT_PM8941_PWRKEY=y
 ## 1. GNOME dock 磁盘图标过滤
 
 旧值 `org.gnome.shell.extensions.dash-to-dock show-mounts = true`，dock 会把已挂载的
-UFS 分区等显示成磁盘图标。最终在 y700 用户设置：
+UFS 分区等显示成磁盘图标。最终在 <user> 用户设置：
 
 ```bash
 gsettings set org.gnome.shell.extensions.dash-to-dock show-mounts false
@@ -134,20 +134,20 @@ ibus-gtk4
 
 - `/etc/default/locale` / `/etc/locale.conf`：
   `LANG=zh_CN.UTF-8`、`LANGUAGE=zh_CN:zh`；`localectl status` 为 `zh_CN.UTF-8`。
-- AccountsService 用户 y700 的 `Language=zh_CN.UTF-8` 已设置。
+- AccountsService 当前桌面用户的 `Language=zh_CN.UTF-8` 已设置。
 - GNOME Shell 进程环境实机 `LANG=zh_CN.UTF-8`、`LANGUAGE=zh_CN:en`。
 - `fc-match 'sans-serif:lang=zh-cn'` → `Noto Sans CJK SC`；
   `serif:lang=zh-cn` → `Noto Serif CJK SC`。
-- `/home/y700/.xinputrc`：`run_im ibus`（`im-config -n ibus`）。
+- `/home/<user>/.xinputrc`：`run_im ibus`（`im-config -n ibus`）。
 - `gsettings get org.gnome.desktop.input-sources sources` →
   `[('xkb', 'us'), ('ibus', 'libpinyin')]`；`mru-sources` 相同；
   IBus `list-engine` 中有 `libpinyin - Intelligent Pinyin`，`ibus engine libpinyin` 实测可切换。
   默认当前引擎为 `xkb:us::eng`，用 **Super+Space** 切换到中文拼音。
-- 主目录保持英文：`/home/y700/{Desktop,Documents,Downloads,Music,Pictures,Public,Templates,Videos}`
+- 主目录保持英文：`/home/<user>/{Desktop,Documents,Downloads,Music,Pictures,Public,Templates,Videos}`
   未改名；`~/.config/user-dirs.dirs` 仍全部是英文 `$HOME/Desktop` 等；
   `~/.config/user-dirs.locale` 由 xdg-user-dirs 写为 `zh_CN`（与当前 locale 对应，阻止下次登录
-  自动改成中文目录名）。`xdg-user-dir DESKTOP` = `/home/y700/Desktop`，
-  `xdg-user-dir DOWNLOAD` = `/home/y700/Downloads`。
+  自动改成中文目录名）。`xdg-user-dir DESKTOP` = `/home/<user>/Desktop`，
+  `xdg-user-dir DOWNLOAD` = `/home/<user>/Downloads`。
 
 ## 5. Patch 梳理与提交
 
