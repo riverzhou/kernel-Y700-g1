@@ -6,8 +6,9 @@
 
 发布 r1 的源码 HEAD 为 `da6fa913f`，tag `y700-7.3.10-r1`，build **#39**，
 镜像 `artifacts/boot/boot-y700-7.3.10-y700.img`。2026-12-23 的传感器/视频开发版
-HEAD 为 `0934a0ed2`（增加 0055/0056），build **#44**，当前 boot_a 为
-`artifacts/boot/boot-y700-7.3.10-va3.img`。
+HEAD 为 `0934a0ed2`（增加 0055/0056）；发布 r2 从当前源码做 clean rebuild，build **#1**，
+当前 boot_a 为 `artifacts/boot/boot-y700-7.3.10-va6.img`
+（SHA-256 `c7378ed0…34dd531`）。
 
 ## 状态汇总
 
@@ -20,6 +21,11 @@ HEAD 为 `0934a0ed2`（增加 0055/0056），build **#44**，当前 boot_a 为
 - `patches/0049`–`0056`：我们自己的 8 个 patch（`git format-patch` 生成，含 commit message），
   对应当前 WSL 分支顶部 8 个提交；0055/0056 为 2026-12-23 传感器/视频修复。
 - 本目录共 57 个文件 = 48 个 Shio 编号 patch + 8 个我们的 patch + README；没有未审计文件。
+- **2026-12-23 终审**：WSL `v7.3.10..HEAD` 共 54 个提交 = 46 个 Shio 已应用提交 +
+  8 个我们的提交（0049–0056）；0019、0027 未应用。补丁文件按 Subject 对照 53/56 命中，
+  0025 的提交 Subject 为 `usb: dwc3: disable for USB_ROLE_NONE`（文件 Subject 带
+  `[RFC/PATCH 1/2]`，内容对应提交 `33945948b`）。0049–0056 的提交哈希与上表一致。
+  用户态 0003/0005 已在 Shio 0001/0002 之上做过顺序 `patch --dry-run` 验证。
 - `patches/userspace/` 另存用户态补丁（不属于内核补丁计数）：
   - `0003-iio-sensor-proxy-broadcast-presence.patch`：iio-sensor-proxy 3.9 向所有客户端
     广播初始/热插拔 `Has*` 属性，修复 Mutter 的 claim 死锁；构建必须
@@ -34,7 +40,7 @@ HEAD 为 `0934a0ed2`（增加 0055/0056），build **#44**，当前 boot_a 为
 
 | Patch | Subject | 提交 | 状态/说明 |
 |---|---|---|---|
-| `0049` | arm64: y700: boot from the ABL-provided DTB and clean up boot warnings | `b8f9d98c2` | 删除内嵌 DTB（ABL 在 boot.img DTB 段传主线 DTB）；清理 clk/PSCI/GPU/ktz8866/UFS/bq27xxx/NT36523 告警 |
+| `0049` | arm64: y700: boot from the ABL-provided DTB and clean up boot warnings | `b8f9d98c2` | 删除内嵌 DTB（ABL 在 boot.img DTB 段传主线 DTB）；清理 clk/PSCI/GPU/ktz8866/UFS/bq27xxx/NT36523 告警；保留 panel `rotation=<90>`（原生自动旋转所需） |
 | `0050` | ASoC: cs35l45: fix boot remap, SYNC and hibernate handling | `aaef679bf` | flush 下载 work、core soft reset + PM_REMAP、SYNC 开关、`cirrus,firmware-uid`（spk1/spk2）、hibernate gating |
 | `0051` | arm64: dts: qcom: y700: enable WiFi, Bluetooth, audio and DisplayPort | `2a179db99` | QCA6390 WiFi/BT、ADSP/Q6 音频（WCD9385 + 双 CS35L45）、USB-C DP 4-lane/HBR3；实机 4K60 |
 | `0052` | power: supply: bq27xxx: expose the gauge charge voltage | `15c11e576` | 新增 `BQ27XXX_REG_CHGVOLT`(0x30)、`cache.charge_voltage`、`POWER_SUPPLY_PROP_GAUGE_VOLTAGE`；给 EXFG 维护步进用 |
