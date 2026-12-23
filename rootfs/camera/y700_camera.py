@@ -405,8 +405,8 @@ class CameraWindow(Gtk.Window):
                 "-f", "image2pipe", "-vcodec", "ppm", "-framerate", "30",
                 "-i", "-", "-f", "pulse", "-i", "default",
                 "-map", "0:v", "-map", "1:a",
-                # The iris encoder needs a 128-pixel aligned width; pad not crop.
-                "-vf", "pad=ceil(iw/128)*128:ceil(ih/128)*128:0:0:black",
+                # IRIS needs width%128==0, height%16==0.  Pad (centred), never crop.
+                "-vf", "pad=ceil(iw/128)*128:ceil(ih/16)*16:(ow-iw)/2:(oh-ih)/2:black",
                 "-pix_fmt", "nv12", "-c:v", "h264_v4l2m2m", "-b:v", "6M",
                 "-c:a", "aac", "-b:a", "128k", "-shortest",
                 "-y", path,
