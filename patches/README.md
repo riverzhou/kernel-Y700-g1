@@ -1,7 +1,7 @@
 # Kernel patch 清单与审计（最终版，2026-12-23）
 
 基线：上游 Linux v7.3.10（`ea5adf2e9e93`），WSL 源码树 `/home/<user>/y700/linux`，分支 `y700-7.3.10`。
-在 v7.3.10 之上共 55 个提交：ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027），
+在 v7.3.10 之上共 60 个提交：ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027），
 再叠加我们整理后的 **14 个**提交（`0049`–`0062`，线性、每提交一个逻辑主题）。
 
 发布 r1 的源码 HEAD 为 `da6fa913f`，tag `y700-7.3.10-r1`，build **#39**，
@@ -10,9 +10,10 @@ HEAD 为 `0934a0ed2`（增加 0055/0056）；发布 r2 从当前源码做 clean 
 当前 boot_a 为 `artifacts/boot/boot-y700-7.3.10-va6.img`
 （SHA-256 `c7378ed0…34dd531`）。
 
-**最终相机发布版（2026-12-23 晚）**：WSL HEAD 为 `0bfcc8236`（0062，DMA/电源无关的
-gauge sysfs 告警修复），在其下为 `ecf2f366c`（0061）及 0057–0060 相机提交；当前 boot_a
-为 `artifacts/boot/boot-y700-7.3.10-camera14.img`（kernel **#58**，SHA-256
+**最终正式版（2026-12-23 晚，tag `y700-7.3.10-r3` / `y700-7.3.10-camera14-final`）**：
+WSL HEAD 为 `0bfcc8236`（0062，电源供应 gauge sysfs 告警修复），在其下为
+`ecf2f366c`（0061）及 0057–0060 相机提交；当前 boot_a 为
+`artifacts/boot/boot-y700-7.3.10-camera14.img`（kernel **#58**，SHA-256
 `4f9a5250a588d5f33736d642fc271c0c44cecd63ee9b3ea11e41324490cc0e9d`）。
 历史相机测试内核：`artifacts/boot/boot-y700-7.3.10-camera13.img`（kernel #57，
 SHA-256 `ac6182d9ff7b682f5e00cc52a72fb43495545dea1feed2416fa3e5277cef6d42`）。
@@ -31,15 +32,24 @@ SHA-256 `ac6182d9ff7b682f5e00cc52a72fb43495545dea1feed2416fa3e5277cef6d42`）。
   `GAUGE_VOLTAGE` sysfs 属性（消掉启动 `Property 76 skipped` 告警）。
 - 本目录共 62 个 `.patch` = 48 个 Shio 编号 patch + 14 个我们的 patch；另有 README 与
   `userspace/`。没有未审计文件。
-- **2026-12-23 终审**：WSL `v7.3.10..HEAD` 共 54 个提交 = 46 个 Shio 已应用提交 +
-  8 个我们的提交（0049–0056）；0019、0027 未应用。补丁文件按 Subject 对照 53/56 命中，
-  0025 的提交 Subject 为 `usb: dwc3: disable for USB_ROLE_NONE`（文件 Subject 带
-  `[RFC/PATCH 1/2]`，内容对应提交 `33945948b`）。0049–0056 的提交哈希与上表一致。
-  用户态 0003/0005 已在 Shio 0001/0002 之上做过顺序 `patch --dry-run` 验证。
-- **2026-12-23 相机专项追加**：WSL `ea5adf2e9e93..HEAD` 共 59 个提交 = 46 个 Shio
-  已应用提交 + 13 个我们的提交（0049–0061），HEAD `ecf2f366c`。0057–0061 新增
-  `drivers/media/i2c/y700-camera.c` / `y700-camera-regs.h`（S5K4H7 + OV13B10，
-  寄存器表来自本机原厂 sensor module），0058 启用 CAMSS/CAMCC/CCI 与两摄节点。
+- **2026-12-23 最终审计（HEAD `0bfcc8236`）**：WSL `git log` 共 61 条 =
+  上游 v7.3.10 基线 1 + 46 个 Shio 已应用提交 + 14 个我们的提交（0049–0062）；
+  `ea5adf2e9e93..HEAD` 共 60 个提交。0019、0027 未应用。
+  - 14 个我们的 patch 文件逐项解析 `From <sha>`，对每个 commit 运行
+    `git show | git patch-id --stable` 与 patch 文件的 `git patch-id --stable` 比较：
+    **14/14 哈希存在且 patch-id 完全一致**；提交顺序与 0049→0062 一致。
+  - 总文件数：62 个 `.patch` = 48 个 Shio 编号 patch + 14 个我们的 patch；
+    另有 `userspace/` 的 2 个用户态补丁（0003/0005）与 README，无未审计文件。
+  - 历史 Shio 审计备注（保留）：0025 的提交 Subject 为
+    `usb: dwc3: disable for USB_ROLE_NONE`（文件 Subject 带 `[RFC/PATCH 1/2]`，
+    对应提交 `33945948b`）；用户态 0003/0005 曾在 Shio 0001/0002 上做过顺序
+    `patch --dry-run` 验证。0057–0061 的用户态配套源码在 `rootfs/camera/`
+    （不增加内核补丁编号）。
+  - 依赖/主题分组：0049–0051 启动/音频/连接基础；0052–0054 电池计量与充电策略；
+    0055–0056 IRIS 硬解与 SLPI/CDSP/Venus；0057–0061 相机驱动/DTS/VCM/libcamera
+    接口；0062 仅修复 `GAUGE_VOLTAGE` sysfs 属性表项。0053 的充电策略是唯一
+    涉及充电参数写入的提交，最终回归后仍保持 Charging；异常 AICL 滞留的排障见
+    docs/charging.md §11，未新增写参数补丁。
 - `patches/userspace/` 另存用户态补丁（不属于内核补丁计数）：
   - `0003-iio-sensor-proxy-broadcast-presence.patch`：iio-sensor-proxy 3.9 向所有客户端
     广播初始/热插拔 `Has*` 属性，修复 Mutter 的 claim 死锁；构建必须

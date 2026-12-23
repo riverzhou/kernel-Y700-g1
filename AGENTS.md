@@ -14,7 +14,7 @@
 > 必须逐项与**本机**原厂 DTBO / 官方固件 / 实测证据核对后才能写入；不能从其它 SM8250
 > 机型猜参数；不确定就保持原厂状态或不启用驱动。详见 [docs/safety.md](docs/safety.md)。
 
-## 1. 当前状态（2026-12-23，release r2 + camera bring-up）
+## 1. 当前状态（2026-12-23，最终正式版 r3 / camera14）
 
 - 设备：Lenovo Legion Y700 Gen1，**TB-9707F**，SM8250-AC（Snapdragon 870），12 GB RAM，
   256 GB UFS。Bootloader 已解锁；**不要再上锁**。
@@ -23,10 +23,10 @@
   `4f9a5250a588d5f33736d642fc271c0c44cecd63ee9b3ea11e41324490cc0e9d`）。
   WSL 源码树 HEAD `0bfcc8236`，分支 `y700-7.3.10`；46 个 ShioUmiusi patch +
   14 个 Y700 patch（`0049`–`0062`），详见 [patches/README.md](patches/README.md)。
-- 当前发布 tag：`y700-7.3.10-r2`（clean rebuild，源码与 #44 相同，boot 仍为
-  `artifacts/boot/boot-y700-7.3.10-va6.img`，SHA-256 `c7378ed0…34dd531`）。
-- **最终相机发布 tag：`y700-7.3.10-camera14-final`**（kernel #58 / camera14；回退
-  `va6` 与 camera13 镜像保留）。
+- **最终正式版 tag：`y700-7.3.10-r3`**，同一提交的相机发布别名
+  `y700-7.3.10-camera14-final`（kernel #58 / camera14）。
+- 前一发布 tag：`y700-7.3.10-r2`；回退镜像 `boot-y700-7.3.10-va6.img` 与 camera13
+  继续保留。
 - 历史发布：`y700-7.3.10-r1`（build #39，tag `y700-7.3.10-r1`）保留作回退参考。
 - 运行环境：Ubuntu 26.04.1 ARM64，GNOME 50.1/Wayland + Vulkan Turnip，Chrome 159，
   IBus 中文输入；已关闭 GDM 自动登录，开机后手动登录。旧登录 keyring 已备份并重置，
@@ -35,18 +35,19 @@
   s2idle、电源键/息屏、中文输入、SLPI 传感器（重力/陀螺/光线/距离/罗盘）、
   Bluetooth A2DP、视频硬解（H.264/HEVC/VP9 8/10-bit）及 Chrome 经用户指定代理的
   YouTube 2160p60。
-- 相机（最终发布 camera14，kernel #58）：前摄 S5K4H7 与后摄 OV13B10 已由
-  `CONFIG_VIDEO_Y700_CAMERA=y` 驱动 probe、实机采集 RAW10；新增
-  `camss`/`camcc`/`cci0`/`cci1` 内建启用与 `&cci0_i2c1`/`&cci1_i2c1` 节点。
-  “Y700 相机” GTK4 应用可切换前后摄、自动曝光/软件白平衡、对焦并保存 JPEG；
-  GT9768 VCM 在 7-bit 0x0c，经同 CCI 总线写入（VAF=PM8150A L7 3.008V）并做
-  粗/细 DAC 扫描的梯度自动对焦；应用“拍照”用全分辨率双线性去马赛克（前
-  3264×2448、后 4208×3120；全幅拍照优先 EGL/GLES GPU 去马赛克、失败回退 CPU），预览默认 raw→4×4 binning（约 30/30 fps，Xvfb 实测；前 GRBG / 后 BGGR；后摄预览先出缓存首帧再同流自动 AF，模糊绿边评分+64-DAC 爬山约 1–2 秒）
-  的软件 ISP；录像用 IRIS 编码器 `/dev/video15`（h264_v4l2m2m + Pulse 默认
-  麦克风 AAC，ffmpeg pad 到宽度 128 对齐）；
-  libcamera 0.7 已能枚举两摄并以 30 fps 采全分辨率软件 ISP 流，但因缺 sensor helper
-  输出偏暗（实验性），尚未打通 PipeWire；不得写成“发布完成”。上电参数均已回到本机 DTBO/vendor module 证据，
-  后续仍须遵守最高原则，详见 [docs/camera-bringup.md](docs/camera-bringup.md)。
+- 相机（最终正式版 camera14，kernel #58）：前摄 S5K4H7 与后摄 OV13B10 经
+  `CONFIG_VIDEO_Y700_CAMERA=y` + `camss`/`camcc`/`cci0`/`cci1` 采 RAW10。
+  “Y700 相机” GTK4 应用：前后摄切换、旋转、AE、软件 AWB、对焦、保存 JPEG；
+  拍照始终全幅（前 3264×2448 / 后 4208×3120）；全幅拍照优先 EGL/GLES GPU
+  去马赛克（freedreno FD650，失败回退 CPU）；预览 4×4 binning（Xvfb 前 30.0 /
+  后 29.8 fps）；录像 `/dev/video15` IRIS 硬件 H.264 + Pulse 麦克风 AAC。
+  **前摄 GRBG / 后摄 BGGR**；后摄先出缓存焦点首帧，再同流自动对焦
+  （模糊绿边评分 + 64-DAC 爬山），典型首帧约 0.5 s，对焦后下一帧约 1.1–1.4 s。
+  ISP 仍是自研用户态/软件 ISP；Spectra IPE/BPS/ICP/DSP 未接入主线（调研见
+  [docs/camera-isp-dsp-research.md](docs/camera-isp-dsp-research.md)）；
+  libcamera 0.7 simple pipeline 仅实验、缺 sensor helper 后摄偏暗。
+  上电参数均来自本机 DTBO/vendor module 证据，详见
+  [docs/camera-bringup.md](docs/camera-bringup.md)、[rootfs/camera/README.md](rootfs/camera/README.md)。
 - 未完成/暂缓：
   - GPS/GNSS：本机 APQ 无 GNSS 固件/DT/权限声明，硬件链路不存在，不能通过驱动修复。
   - 45 W PPS 充电（需 2× SMB1396 泵）尚未移植。
@@ -103,6 +104,52 @@
   新的登录 keyring。旧 Chrome 保存的密码/cookie 可能需要重新登录。
 - 旧的系统备份（`/etc`、旧 keyring）在系统管理目录，不在仓库；不要在文档记录其完整路径
   中的用户名。
+
+### 相机 / GPU / 对焦 / 最终验证（不要回退）
+
+- **CFA**：前摄 S5K4H7=GRBG，后摄 OV13B10=**BGGR**。证据是 vendor ov13b10 init
+  `0x3813=0x08` 与 upstream SGRBG 模式 `0x3813=0x09` 的行偏移差。`camera_desc.cfa_bggr`
+  必须贯通所有 bin/full/GPU/AF 路径；改回 GRBG 会使红物体明显变绿。颜色已
+  用户确认正常，不再深调。vendor CCM 直接套用会造成严重偏色，不要在没有 AWB
+  匹配/标定的情况下启用。
+- **预览与拍照**：预览为 RAW10→4×4 binning 的 gamma LUT + MemoryTexture；
+  “拍照”始终 `--full`。全幅 GPU 路径（`y700-cam-gpu.inc`）通过 EGL surfaceless +
+  GLES3、`GL_R16UI` 输入、RGBA FBO 输出；必须用 `GL_RGBA` readback（GL_RGB 会
+  产生 GL_INVALID_OPERATION），应用 20 s 超时后回退 CPU。GPU helper 必须动态
+  构建（旧静态 glibc 中 dlopen EGL 会段错误）。GPU bin4 预览
+  (`y700-cam-gpu-bin4.inc`) 功能可用但 CPU ticks 反而略增，应用默认仍用 CPU 预览。
+- **录像**：`/dev/video15` IRIS 编码器 `h264_v4l2m2m` 要求宽 128/高 16 对齐，
+  用居中 pad 到前 896×624 / 后 1152×784（不要裁切/缩放）；并带 Pulse 默认麦克风
+  AAC 48 kHz 双声道。ffmpeg stderr 写 `/tmp/y700-camera-ffmpeg-<uid>.log`。
+  解码首包可有一条 missing picture 提示；完整解码返回 0。
+- **对焦**：后摄 VCM GT9768 0x0c，DAC 0..1023，缓存 `/tmp/y700-cam-focus-<uid>`。
+  `raw_sharpness` = 半分辨率绿平面 + 两遍 5-tap 高斯（σ≈1.4）+ 梯度平方均值；
+  `autofocus_sweep` = 从缓存点做 64-DAC hill-climb（4–6 次典型）。不要恢复旧的
+  16×16 块 luma 评分或 18 点全扫（会选错 DAC/慢）。`capture_at_focus` 默认 settle
+  250 ms + drain 4 帧（`Y700_AF_SETTLE_MS` 可调）；预览先在缓存/默认焦点输出首帧，
+  再做 AF，因此“打开快 + 自动对焦”同时成立；后摄 preview 每次带 `--autofocus`，
+  全幅拍照也先 AF。用户确认最终对焦正常，不要退回“仅重新对焦才扫”的 20.2 旧策略。
+- **V4L2 停流**：预览 helper 必须收到 SIGTERM/SIGINT 后正常 `v4l2_stream(0)`；
+  `v4l2_dequeue_copy` 必须保留 3 s poll 超时。直接杀进程会触发
+  `v4l2-subdev.c:484 call_s_stream` WARNING、CCI timeout 或卡死 DQBUF。
+- **最终内核 #58 / dmesg**：WSL HEAD `0bfcc8236`（patch 0062 补
+  `POWER_SUPPLY_ATTR(GAUGE_VOLTAGE)`，消除 `Property 76 skipped` 并暴露
+  `gauge_voltage`）。最终干净启动：tainted=0，无 `WARNING:`/Call trace；
+  仍有 11 条既有 err/warn 提示（DSI PHY deferred、fastrpc DMA range、BT HCI_IBS×2、
+  rx_macro reg_defaults、SoundWire port mismatch×4+SWR×1、ASoC MultiMedia1），
+  均核对为不影响功能，不要声称 dmesg 完全无错误。旧测试日志的相机 WARNING 是
+  反复强杀测试造成，重启后恢复正常使用不再出现。
+- **充电排障**：如果“PD 9V/3A 已协商、charger status=Charging 但电池 Discharging”，
+  先看 gauge `current_now/status` 与 PM8150B `0x1106=ICL_STATUS`、`0x1108=AICL_STATUS`；
+  2026-12-23 18:00 实际是 AICL_STATUS=0x0a(500mA)滞留（不是 USBIN_OV，不是硬件损坏）。
+  **重启恢复**：随后 battery Charging +3.9–4.3A，capacity 28→40%。不要写 FV/FCC/ICL
+  绕过；PD / BC1.2 / 第三方适配器的安全边界见 [docs/charging.md](docs/charging.md)。
+- **发布流程**：改内核后只提交到 `patches/NNNN-*.patch` 并登记；构建
+  `work/build_final.sh` → `work/pack_stage.sh <name>` → `work/camera/flash_camera.py`；
+  仅写 boot_a、回读 SHA、重启确认 `uname`；保留 va6/camera13 回退。最终正式版
+  tag `y700-7.3.10-r3`，提交后 push 到 `origin` 与 `github`（含 tag）。
+- 证据/细节：`docs/status.md` 最后几节、`docs/camera-bringup.md` §20–21、
+  `docs/charging.md` §11、`docs/lessons-learned.md` §17。
 
 ## 3. 环境与路径（占位符）
 

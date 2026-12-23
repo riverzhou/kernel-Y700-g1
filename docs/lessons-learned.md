@@ -310,7 +310,9 @@
 - 结论要写明证据、失败尝试和边界；未验证的能力写“未验证/暂缓”，不要夸大。
 - 用用户实测作为体验问题的最终判定；用户确认后把结果写回 README/AGENTS/status。
 
-## 16. 相机 bring-up（2026-12-23 晚）
+## 16. 相机 bring-up 历史记录（2026-12-23 晚）
+
+> 本节是 bring-up 过程记录；后摄 CFA、最终对焦算法、IRIS pad 对齐和拍照质量策略在 §17 有最终修正，以 §17 为准。
 
 - **CCI 拓扑要从 DTBO `__fixups__` 读**：`fragment@44:target` = `cam_cci0`，
   `fragment@45:target` = `cam_cci1`；两者 `cci-master=<1>` 指各自 CCI 的
@@ -380,3 +382,94 @@
   H.264。直接喂 816×612 或 832×640 会花屏，pad 到宽高均为 128 倍数
   （front 896×640 / rear 1152×896）后正常；不要误以为是 DTS/首包警告。ffmpeg 解码
   首包仍会报一次 `missing picture in access unit with size 27`，完整解码返回 0。
+
+## 17. 相机/GPU/对焦/充电/dmesg 最终复盘（2026-12-23 晚）
+
+### 17.1 颜色：先验证 CFA，再谈校色
+- 用户描述“红色完全变绿”时，首先怀疑 Bayer 相位，而不是继续调 AWB/饱和：
+  错相位会把红色主光线计入 G 通道。原先把前后摄都按 SGRBG 解；查 vendor
+  `ov13b10` init `0x3813=0x08` 与 upstream SGRBG 模式 `0x3813=0x09` 差一行，
+  得出后摄应为 **BGGR**。`camera_desc.cfa_bggr` 必须传遍 bin2/bin4/full/GPU/AF
+  所有位置；用户确认修正后红/黑变绿消失。这是 2026-12-23 后摄颜色的真正修复。
+- 用户明确“校色大概即可，不用精细”。vendor CCM 分离实验多次出现绿/品红/青偏
+  （自有的 gray-world AWB 与 CCM 不匹配）；不要为了“用了原厂矩阵”而硬上造成回归。
+  当前 gray-world + 动态饱和 + 低光保守去饱和即可，原厂 CCM 仅记录研究。
+- 所有“看起来像修好”的颜色变更都必须由用户实际红物/肤色/黑物目视确认；仅截图
+  均值或灰色场景不能证明颜色正确。
+
+### 17.2 自动对焦：好评分 + 少移动 + 先出画面
+- 旧 `raw_sharpness`（16×16 block luma 均值梯度）对细密网罩/网格会混叠，同一 DAC
+  的分数可差 2 倍，AF 会选中 0/56/128 等明显错误位置；85ms settle 也不足。
+  试过 250/450/700ms 与 18 点 coarse/fine，证明“只缩步数或加等待”不够。
+- 最终评分：取半分辨率绿色平面（按 BGGR/GRBG 正确位置），两遍 5-tap Gaussian
+  (σ≈1.4) 后算全图中心差分梯度平方均值。30 帧/焦点固定曝光扫描：峰值在
+  448–576 DAC，896/1023 明显低；与目视清晰度一致。
+- 最终搜索：从缓存 DAC（无则512）出发，64-DAC hill-climb，左右邻点各评估，
+  向更高分方向走直至两边不再提升；典型 4–6 次评估。**不要退回固定的 18 点全扫**。
+  250ms settle + drain 4 帧；起始 `gain=cam->gain_max` (0x7c0) 再 AE 到3180，提高评分信噪比。
+- 写出 `/tmp/y700-cam-focus-<uid>`，无缓存时用 driver default 512；`Y700_AF_SETTLE_MS`
+  只供调试。DAC 448/512 多次实验都能明确合焦。
+- **打开速度和自动对焦不是二选一**：预览先输出一帧（缓存/默认焦点），然后在同一
+  stream 做 AF；用户先看到画面（实测首帧 0.494/0.523s），1.1–1.4 秒后出清晰帧
+  （总计 1.65–1.87s）。后摄预览每次带 `--autofocus`；按“重新对焦”只是重启这个流程。
+  `--autofocus` 不是每帧都跑，只在 frame_no==1 时跑一次。
+- 别把“AF 不准”当成“色彩/曝光/暂停”问题；能打印每个候选 DAC 的分数和选中的 DAC，
+  并对照固定曝光的实拍/扫焦图，才能定位。
+
+### 17.3 GPU 与录像：硬件加速要看真实收益与回退
+- EGL surfaceless 在 SSH/无显示也能用 Mesa/freedreno：`EGL_PLATFORM=surfaceless`
+  → EGL 1.5/GLES3.2，renderer `freedreno FD650`，可用 dlopen 避免硬依赖。
+- GPU 全幅去马赛克：raw 用 `GL_R16UI`，输出 RGBA8 FBO；**GLES3 glReadPixels 只有
+  GL_RGBA/UNSIGNED_BYTE 可靠**，GL_RGB 会 GL_INVALID_OPERATION。旧静态 glibc 二进制
+  dlopen Mesa EGL 会段错误，GPU 版 helper 必须动态链接（或保证同等加载环境）。
+- 实测收益有限：后摄全幅固定曝光 CPU 738–865ms → GPU 630–688ms（约80–150ms）；
+  前摄 GPU 几乎不省，一次还出现进程退出/EGL清理 60s timeout。因此应用把 GPU
+  放首选、20s 超时自动回退 CPU，不能只留 GPU 单路径。GPU bin4 预览虽能正确出图，
+  2秒 helper CPU ticks 反而升高（前106→123、后127→137），默认预览保持 CPU。
+  **“用了 GPU”不是成功，必须实测端到端时间/画质/CPU 和回退。**
+- IRIS H.264：宽必须128倍数、高16倍数（896×612 测试段错误、896×624 正常），
+  因此 pad 到前896×624/后1152×784并保持居中；不要只 `-b:v 6M` 假设能控制码率
+  （实测仍约30Mbps，V4L2没有成功）。ffmpeg Pulse 默认源录 AAC；root 因 pulse uid
+  检查不行，真实测试/运行要登录用户；ffmpeg log 按 uid 命名，避免 root 遗留文件
+  导致用户会话打开日志 PermissionError 的静默失败。
+- `-shortest`、-map 0:v/1:a、H264 hw + AAC 全链路；解码首个 SPS 包一次
+  “missing picture”警告但完整解码 rc=0。Xvfb/root 测试结束清理，不留文件/包。
+
+### 17.4 V4L2 生命周期与 dmesg 审计
+- `_stop_preview` 直接 SIGTERM 会留下 subdev `s_stream_enabled=true`；后续
+  STREAMON 报 `v4l2-subdev.c:484 call_s_stream` WARNING，DQBUF 永久卡住。
+  正确做法：helper 安装 SIGTERM/SIGINT handler，设置 flag、退出循环后
+  `v4l2_stream(0)`+`v4l2_close`；`v4l2_dequeue_copy` 前 `poll(3s)` 防无限睡。
+  测试相机时要正常停流或彻底重启；不要用杀进程反复压测后把其 warning 当作 boot 状态。
+- 大量压力/异常终止测试会让 dmesg 留下多条 WARNING/CCI timeout；最终验收必须
+  **重启得到干净 boot dmesg** 后测正常用例，再看 `dmesg --level=err,warn` 与
+  `/proc/sys/kernel/tainted`。最终 #58：tainted=0，无 WARNING:/Call trace，仍保留
+  11 条既有已知驱动 err/warn（见 status 最终审计）；不能宣称“完全干净”。
+- 自己新增 property 要同步 sysfs 表：`include/linux/power_supply.h` 加 enum 但
+  `power_supply_attrs[]` 漏项会启动警告 `Property 76 skipped...`，且 sysfs/uevent
+  出现 `(null)`。patch0062 添加后 `gauge_voltage` 可读4480，警告消失。
+
+### 17.5 充电异常：先读 battery 和 AICL，再决定是否动参数
+- “充电器显示 Charging、PD 9V/3A、USB online=1，但电池 Discharging -2.1A”时，
+  不能只看 charger 的 status。要同时看 bq27 gauge `status/current_now/voltage_now/
+  capacity`，以及 PMIC `ICL_STATUS=0x1106`、`AICL_STATUS=0x1108`。本次
+  0x1106=0x3c(3A) 但 0x1108=0x0a(500mA)，0x1310=0x10 无USBIN_OV，0x1340=0 无suspend，
+  0x1042=01 充电使能，说明 AICL 状态滞留。
+- 不要急着写 FV/FCC/ICL 或 unbind 驱动；先 `reboot`。本次重启后 charger
+  3A、battery Charging +4.0A，capacity 28→32→38→40%，刷 #58 后仍正常。相机提交
+  没有动充电寄存器/逻辑：这是软件 AICL 状态，不是硬件被调坏。复发先拔插/换原厂
+  线，仍无效则重启；详见 charging.md §11。
+- 重启/刷机后充电会恢复，但还需持续观测：用多时间点 capacity/current 确认不是瞬时。
+
+### 17.6 发布前收口
+- 交付给用户前重新：
+  1) 记录最终 `git status`、未跟踪文件、通配敏感字符检查（用户名/IP/MAC/邮箱）；
+  2) `git diff --check`、文档内链接、patch-id 对照（14/14 一致）；
+  3) `work/build_final.sh` → pack → 只刷 boot_a → 回读 SHA → 重启 → uname/充电/dmesg；
+  4) 正常相机 preview/AF/full/（至少一次 GUI 或直接 stdout 首帧计时）；
+  5) 清理 /tmp 测试文件、Xvfb 包、无残留 y700-cam/app 进程；
+  6) 更新 README/AGENTS/status/lessons/patch README；commit + annotated tag
+     `y700-7.3.10-r3`（别名 camera14-final），push branch+tag 到 origin 和 github。
+- 不夸大：Spectra IPE/BPS/ICP/DSP 仍未接入主线；硬件 ISP 调研/移植风险文档保留。
+  颜色/AWB 保持“rough enough”，不要再碰稳定默认；任何新改动都要保留 va6/camera13
+  回退镜像和技术边界。

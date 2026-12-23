@@ -1695,3 +1695,18 @@
 - **结论**：相机最终用户态版本（`56a9d66`）与本内核 #58 可直接作为最终版；
   充电已恢复且经验证持续增加电量；dmesg 中可安全修复的自身属性告警已消除，
   其余已逐条核对为不影响功能的既有提示。本轮未再更改任何充电硬件参数。
+
+### 2026-12-23 18:20 文档终整与正式版发布
+
+- 依据用户最终要求全面更新 [README.md](../README.md) 与 [AGENTS.md](../AGENTS.md)；
+  将全部相机/GPU/AF/录像/V4L2/充电/dmesg 经验写入
+  [docs/lessons-learned.md](lessons-learned.md) §17（§16 标注为历史）。
+- Patch 终审：`patches/` 共 62 个 `.patch`（48 Shio 编号文件 + 14 个我方 0049–0062）；
+  WSL `git log` 共 61 条 = 1 v7.3.10 基线 + 46 已应用 Shio + 14 我方；
+  `ea5adf2e9e93..HEAD` 60 条。我方 14 个 patch 的 `From` 提交均在树中，且逐一对
+  `git show | git patch-id --stable` 与 patch 文件的 `patch-id` 比较 **14/14 一致**。
+  详情和分组见 [patches/README.md](../patches/README.md)。
+- 正式版 tag：**`y700-7.3.10-r3`**（同一提交别名 `y700-7.3.10-camera14-final`）；
+  最终镜像仍为 `artifacts/boot/boot-y700-7.3.10-camera14.img` / kernel #58 /
+  WSL HEAD `0bfcc8236`；本次仅文档与发布收口，不再改内核。分支与 tag 均推送到
+  `origin`、`github`。设备运行 #58，充电 Charging、capacity≥40%。
