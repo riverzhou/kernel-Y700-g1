@@ -361,3 +361,23 @@ vendor 二进制。解析结果保存在 `work/*-module-summary.txt` 与
 - 结论：下一步必须先把 **AWB / 色彩空间 / ISP 阶段顺序** 对齐原厂（或做灰卡/色卡
   标定），不能把从 tuned 文件拿到的 3×3 矩阵直接套在现有 gray-world 后面。
   当前软件 ISP 的颜色仍基于 gray-world + 低光去饱和；这是已知差距。
+
+## 16. 2026-12-23 15:46 录像对齐/居中与颜色补充实验
+
+- **编码对齐条件更精确**：ffmpeg testsrc 测试 896×612 返回 139（段错误），896×624
+  正常；camera PPM 流经 896×624 输出 31 帧、ffprobe 正常。结论：IRIS encoder
+  宽度需 128 对齐，高度需 16 对齐（先前 896×640 可用，是因为高度是 16 的倍数）。
+  ffmpeg filter 改为
+  `pad=ceil(iw/128)*128:ceil(ih/16)*16:(ow-iw)/2:(oh-ih)/2:black`：
+  front 896×624（仅 12px 底边），rear 1152×784；画面居中，黑边更小。新 filter
+  已直接通过 camera PPM→ffmpeg 流水线验证 896×624/31 帧；AAC 同时录制的 GUI
+  完整流程沿用上一节已验证的 Pulse 参数，新尺寸的 GUI 复测尚未做。
+- **码率控制试验**：IRIS encoder 暴露 `video_bitrate` (V4L2, default 20,000,000)
+  与 `video_bitrate_mode`(VBR) 等控件，但 `ffmpeg -b:v 6M` 运行期间
+  `v4l2-ctl -C video_bitrate` 仍读 20,000,000；非录制时 `v4l2-ctl -c video_bitrate=6000000`
+  后回读仍是 20,000,000。即当前 ffmpeg / IRIS 路径没有成功调节码率，实测 MP4
+  仍约 30 Mbps；不要以“-b:v 6M”为依据声称已限码率。
+- **CCM 进一步对比**：矩阵转置（列主序假设）会使图像几乎全黑；前摄也套用
+  同一套 CCM 出现严重红/青色偏（即使 gamma 域灰度均衡，视觉仍明显失真）。
+  行主序、按 CCT 区间取矩阵的读法正确，但直接套在现有 AWB 输出上不可用；
+  颜色调校仍需先做可靠的 AWB/色彩空间匹配或标定。
