@@ -1453,3 +1453,17 @@
   后摄 autofocus（DAC464）及前摄 snapshot 仍正常。
 - 尚未完成：为两摄实现 libcamera sensor helper/tuning、接通 PipeWire/Quick
   （Chrome）摄像头源；自带应用仍 4–7fps 半分辨率。目标保持 active。
+
+### 2026-12-23 13:55–14:00 更新：全分辨率静态拍照（用户态）
+
+- `y700-cam --full`：全分辨率双线性 Bayer 去马赛克（全图 AWB、p15/p97 亮度、
+  去饱和、gamma、0/90/180/270 旋转），预览继续用 2×2 binning 快通路。
+  后摄 `--full --autofocus --iters 4` 约 4.4s 输出 3120×4208（rot90）；
+  前摄 `--full --iters 4` 约 1.2s 输出 2448×3264（rot270），实拍图可读。
+- GTK 应用新增“高清拍照”：暂停预览→后台 full snapshot→PIL PPM 解码→JPEG
+  `*_HD.jpg`→恢复预览。Xvfb 实点验证：后摄高清 JPEG 4208×3120
+  （6,994,755 B，文件名带 `_HD`）写出，随后预览进程恢复；普通“拍照”仍即时保存
+  半分辨率预览帧。测试用 Xvfb/openbox/xdotool 已卸载，`systemctl --failed`
+  为空，gdm3/NetworkManager active，WiFi 连接正常。
+- 仍有限制：双线性全幅无 CCM/降噪/LSC；高清拍照期间预览暂停约 4–5s；
+  libcamera helper/tuning 与 PipeWire 未完成。目标仍 active。

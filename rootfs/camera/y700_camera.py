@@ -86,6 +86,7 @@ class CameraWindow(Gtk.Window):
         self.pending_frame = None
         self.idle_scheduled = False
         self.closing = False
+        self.capture_busy = False
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         root.set_hexpand(True)
@@ -124,6 +125,11 @@ class CameraWindow(Gtk.Window):
         self.refocus_button.add_css_class("camera-button")
         self.refocus_button.connect("clicked", self.on_refocus_clicked)
         bar.append(self.refocus_button)
+
+        self.hd_button = Gtk.Button(label="高清拍照")
+        self.hd_button.add_css_class("camera-button")
+        self.hd_button.connect("clicked", self.on_hd_clicked)
+        bar.append(self.hd_button)
 
         spacer = Gtk.Box()
         spacer.set_hexpand(True)
@@ -278,32 +284,90 @@ class CameraWindow(Gtk.Window):
 
     # ---------- buttons ----------
     def on_switch_clicked(self, _button):
+        if self.capture_busy:
+            return
         self.camera = "rear" if self.camera == "front" else "front"
         self.start_preview()
 
     def on_rotate_clicked(self, _button):
+        if self.capture_busy:
+            return
         self.rotation_index = (self.rotation_index + 1) % len(ROTATIONS)
         self.start_preview()
 
     def on_refocus_clicked(self, _button):
+        if self.capture_busy:
+            return
         self.start_preview()
 
+    def _picture_out_dir(self):
+        pictures = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
+        out_dir = os.path.join(pictures or os.path.expanduser("~"), "Y700 Camera")
+        os.makedirs(out_dir, exist_ok=True)
+        return out_dir
+
     def on_shutter_clicked(self, _button):
+        if self.capture_busy:
+            return
         with self.latest_lock:
             img = self.latest_image
         if img is None:
             self._set_status("还没有收到画面，请稍等")
             return
-        pictures = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
-        out_dir = os.path.join(pictures or os.path.expanduser("~"), "Y700 Camera")
         try:
-            os.makedirs(out_dir, exist_ok=True)
+            out_dir = self._picture_out_dir()
             name = datetime.now().strftime("IMG_%Y%m%d_%H%M%S.jpg")
             path = os.path.join(out_dir, name)
             img.save(path, "JPEG", quality=92, optimize=True)
             self._set_status(f"已保存：{path}")
         except Exception as ex:
             self._set_status(f"保存失败：{ex}")
+
+    def on_hd_clicked(self, _button):
+        """Stop preview and ask the helper for native-resolution stills."""
+        if self.capture_busy:
+            return
+        self.capture_busy = True
+        camera = self.camera
+        rotation = ROTATIONS[self.rotation_index]
+        self._stop_preview()
+        self._set_status("正在拍摄高清照片，请稍候…")
+        args = [
+            HELPER,
+            "--camera", camera,
+            "--full",
+            "--rotation", str(rotation),
+            "--out", "-",
+        ]
+        if camera == "rear":
+            args.append("--autofocus")
+        threading.Thread(target=self._hd_worker, args=(args,), daemon=True).start()
+
+    def _hd_worker(self, args):
+        try:
+            proc = subprocess.run(
+                args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120
+            )
+            if proc.returncode != 0 or not proc.stdout.startswith(b"P6"):
+                raise RuntimeError(f"y700-cam 退出码 {proc.returncode}")
+            img = Image.open(io.BytesIO(proc.stdout))
+            img.load()
+            img = img.convert("RGB")
+            out_dir = self._picture_out_dir()
+            name = datetime.now().strftime("IMG_%Y%m%d_%H%M%S_HD.jpg")
+            path = os.path.join(out_dir, name)
+            img.save(path, "JPEG", quality=92, optimize=True)
+            self._hd_done(f"已保存高清照片（{img.width}×{img.height}）：{path}")
+        except Exception as ex:
+            self._hd_done(f"高清拍照失败：{ex}")
+
+    def _hd_done(self, message):
+        self.capture_busy = False
+        if self.closing:
+            return False
+        self.start_preview()
+        self._set_status(message)
+        return False
 
     def on_close(self, _window):
         self.closing = True

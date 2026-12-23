@@ -223,3 +223,21 @@ vendor 二进制。解析结果保存在 `work/*-module-summary.txt` 与
   `Recommended V4L2 control 0x009a0922 not supported`（不影响创建）；
   Quick/Chrome/PipeWire 摄像头源尚未打通。下一步需要为 S5K4H7/OV13B10 写
   libcamera CameraSensorHelper（曝光/增益转换）并配置调优与 PipeWire。
+
+## 9. 全分辨率静态拍照（应用 + helper，camera13 #57 下验证）
+
+- 用户态 helper 增加 `--full`：保留预览用 2×2 binning 快通路，静态拍照用
+  全分辨率双线性 Bayer 去马赛克（SGRBG 四相位），在 3 个 float 平面上做全图平均
+  AWB、p15/p97 亮度拉伸、低光去饱和、gamma 2.2，并支持 0/90/180/270 旋转。
+  `--out -` 写 P6 PPM 到 stdout；`--iters` 与 `--autofocus` 仍适用。
+- 实拍：后摄 `--full --autofocus --iters 4` 约 4.4 s，输出 3120×4208（原生
+  4208×3120，rot90）；前摄 `--full --iters 4` 约 1.2 s，输出 2448×3264
+  （rot270）。两张全幅图均可读，细节明显多于半分辨率预览。
+- GTK 应用新增“高清拍照”：暂停预览 → 后台 `y700-cam --full [--autofocus]` →
+  PIL 解码 PPM → JPEG（quality 92，`*_HD.jpg`）→ 恢复预览。Xvfb 实测：后摄
+  点“高清拍照”写出 `_HD.jpg` 4208×3120（6,994,755 B），随后预览进程
+  `--camera rear --preview --iters 0 --out - --autofocus` 恢复运行；“拍照”仍
+  即时保存当前半分辨率预览帧。
+- 仍有限：全幅双线性去马赛克无 CCM/降噪/LSC；高清拍照期间预览暂停约 4–5 s；
+  libcamera helper/tuning 仍未完成。测试用 Xvfb/openbox/xdotool 已卸载，
+  `systemctl --failed` 为空、gdm3/NetworkManager active、WiFi 正常。
