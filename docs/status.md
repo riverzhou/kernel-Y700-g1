@@ -1429,3 +1429,27 @@
   无新增相机/GT9768 错误。
 - 仍未完成：软件 ISP、半分辨率、4–7 fps、无 libcamera/PipeWire，单模式/摄；
   未做用户登录后的音频/USB/传感器完整回归。目标继续保持 active。
+
+### 2026-12-23 13:38–13:53 更新：libcamera 0.7 枚举/软件 ISP 实验（camera11–13）
+
+- 安装 Ubuntu libcamera 0.7.0-1ubuntu2（tools/IPA/libcamera0.7/v4l2）作为实验；
+  SimplePipeline 最初报缺 V4L2 HBLANK/VBLANK controls 与 pad get_selection。
+- 驱动新增 HBLANK/VBLANK 只读 control（前 424/82，后 197/76；后摄由 stock
+  pixel_clock/fps/frame_length_lines 推导并在源码注释）和 selection
+  CROP/CROP_DEFAULT/CROP_BOUNDS/NATIVE_SIZE callbacks。对应新 patch `0061`
+  （WSL HEAD `ecf2f366c`，共 59 提交/13 个我们的 patch）。
+- 配置 `CONFIG_DMABUF_HEAPS_SYSTEM=y`、`# CONFIG_DMABUF_HEAPS_CMA is not set`；
+  camera12 的 CMA heap 选 cma 分配 52MB frame 失败，camera13 仅 system heap
+  后成功。camera13 kernel **#57**、image
+  `artifacts/boot/boot-y700-7.3.10-camera13.img` SHA-256
+  `ac6182d9ff7b682f5e00cc52a72fb43495545dea1feed2416fa3e5277cef6d42`。
+- 实机：`cam --list` 枚举两个 `'y700-camera'`（后 camera@36、前 camera@10）；
+  `cam -c1 -C20 -F'/tmp/lc_#.ppm'` 采到 4200×3120 RGB 软件 ISP PPM 20 帧，
+  seq0 全白（未初始化），seq4+有真实画面；`cam -C40` 约 29.8 fps。
+  `cam -c2 -C8 -F'/tmp/lcf_#.ppm'` 前摄 3264×2448 约 30.0 fps，末帧 RGB
+  均值约 78/84/81（可用亮度）；但后摄缺 `CameraSensorHelper`/调优文件，AGC
+  升到 gain≈1930 后输出均值仅约 38。libcamera 目前只作为实验通路，不是主相机。
+  已测 camera13 下自带 helper
+  后摄 autofocus（DAC464）及前摄 snapshot 仍正常。
+- 尚未完成：为两摄实现 libcamera sensor helper/tuning、接通 PipeWire/Quick
+  （Chrome）摄像头源；自带应用仍 4–7fps 半分辨率。目标保持 active。
