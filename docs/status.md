@@ -1467,3 +1467,23 @@
   为空，gdm3/NetworkManager active，WiFi 连接正常。
 - 仍有限制：双线性全幅无 CCM/降噪/LSC；高清拍照期间预览暂停约 4–5s；
   libcamera helper/tuning 与 PipeWire 未完成。目标仍 active。
+
+### 2026-12-23 14:30–14:38 更新：熄屏守护遵循 GNOME idle inhibitor
+
+- 用户反馈实际状态：GNOME `idle-delay=300`、`idle-dim=true` 回到默认值，和独立
+  `y700-screen-toggle` 同时在跑；视频播放时 `IsInhibited(8)=true`（Chrome
+  Video Wake Lock flags=8 / Playing audio flags=4；mutter 也有 idle-inhibit），
+  旧守护仍按无输入 180s 熄背光。
+- 取舍：用户明确短按电源键只熄背光不挂起是刚需，GNOME 原生做不到；因此保留独立
+  守护作为唯一熄屏执行器，并让它查询 GNOME SessionManager idle inhibitor。
+  dconf 重设 `idle-delay=0`、`idle-dim=false`；screensaver idle/lock=false、
+  power-button-action='nothing'、sleep-inactive-*-type='nothing'。
+- 修改 `scripts/y700-screen-toggle.py`（已部署 `/usr/local/sbin/y700-screen-toggle.py`）：
+  每 2s 经 `setpriv --reuid --regid --init-groups` 降权后调用
+  `gdbus ... org.gnome.SessionManager.IsInhibited 8`；inhibited 时刷新
+  `last_activity`、不自动关背光；解除后重新计完整 180s。跳过 uid0；用 setpriv
+  避免 runuser 每 2s 产生 PAM session 日志刷屏。
+- 验证：视频仍播放（IsInhibited 8=true），`IDLE_TIMEOUT` 临时 15s 从 bl_power=0
+  重启，22s 后 bl_power 仍为 0、只有 `idle inhibitor ON` 没有 screen off；恢复
+  IDLE_TIMEOUT=180、服务 active、journal 无 PAM 刷屏。假 backlight 目录模拟
+  （2s）：无 inhibit → bl_power=1；inhibit true → 仍为 0。屏幕当前 bl_power=0。
