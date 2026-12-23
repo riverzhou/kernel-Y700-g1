@@ -39,7 +39,7 @@
   “Y700 相机” GTK4 应用可切换前后摄、自动曝光/软件白平衡、对焦并保存 JPEG；
   GT9768 VCM 在 7-bit 0x0c，经同 CCI 总线写入（VAF=PM8150A L7 3.008V）并做
   粗/细 DAC 扫描的梯度自动对焦；应用“拍照”用全分辨率双线性去马赛克（前
-  3264×2448、后 4208×3120），预览默认 raw→4×4 binning（约 30/30 fps，Xvfb 实测）
+  3264×2448、后 4208×3120；全幅拍照优先 EGL/GLES GPU 去马赛克、失败回退 CPU），预览默认 raw→4×4 binning（约 30/30 fps，Xvfb 实测）
   的软件 ISP；录像用 IRIS 编码器 `/dev/video15`（h264_v4l2m2m + Pulse 默认
   麦克风 AAC，ffmpeg pad 到宽度 128 对齐）；
   libcamera 0.7 已能枚举两摄并以 30 fps 采全分辨率软件 ISP 流，但因缺 sensor helper

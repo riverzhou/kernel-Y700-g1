@@ -5,6 +5,7 @@ import io
 import os
 import select
 import subprocess
+import sys
 import threading
 import time
 from datetime import datetime
@@ -361,9 +362,20 @@ class CameraWindow(Gtk.Window):
 
     def _photo_worker(self, args):
         try:
-            proc = subprocess.run(
-                args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120
-            )
+            proc = None
+            # Prefer the EGL/GLES demosaic path; a GPU error or stall falls
+            # back to the long-standing CPU path without breaking the shutter.
+            try:
+                proc = subprocess.run(
+                    args + ["--gpu"], stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE, timeout=20
+                )
+            except subprocess.TimeoutExpired:
+                proc = None
+            if proc is None or proc.returncode != 0 or not proc.stdout.startswith(b"P6"):
+                proc = subprocess.run(
+                    args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120
+                )
             if proc.returncode != 0 or not proc.stdout.startswith(b"P6"):
                 raise RuntimeError(f"y700-cam 退出码 {proc.returncode}")
             img = Image.open(io.BytesIO(proc.stdout))
@@ -373,7 +385,13 @@ class CameraWindow(Gtk.Window):
             name = datetime.now().strftime("IMG_%Y%m%d_%H%M%S.jpg")
             path = os.path.join(out_dir, name)
             img.save(path, "JPEG", quality=92, optimize=True)
-            self._photo_done(f"已保存最高画质照片（{img.width}×{img.height}）：{path}")
+            gpu_used = b"isp(gpu)" in (proc.stderr or b"")
+            print(f"photo: {'gpu' if gpu_used else 'cpu'} demosaic, "
+                  f"{img.width}x{img.height} -> {path}", file=sys.stderr, flush=True)
+            self._photo_done(
+                f"已保存最高画质照片（{'GPU 去马赛克' if gpu_used else 'CPU 去马赛克'}，"
+                f"{img.width}×{img.height}）：{path}"
+            )
         except Exception as ex:
             self._photo_done(f"拍照失败：{ex}")
 
