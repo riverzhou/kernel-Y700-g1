@@ -128,11 +128,6 @@ class CameraWindow(Gtk.Window):
         self.refocus_button.connect("clicked", self.on_refocus_clicked)
         bar.append(self.refocus_button)
 
-        self.hd_button = Gtk.Button(label="高清拍照")
-        self.hd_button.add_css_class("camera-button")
-        self.hd_button.connect("clicked", self.on_hd_clicked)
-        bar.append(self.hd_button)
-
         spacer = Gtk.Box()
         spacer.set_hexpand(True)
         bar.append(spacer)
@@ -316,31 +311,14 @@ class CameraWindow(Gtk.Window):
         return out_dir
 
     def on_shutter_clicked(self, _button):
-        if self.capture_busy:
-            return
-        with self.latest_lock:
-            img = self.latest_image
-        if img is None:
-            self._set_status("还没有收到画面，请稍等")
-            return
-        try:
-            out_dir = self._picture_out_dir()
-            name = datetime.now().strftime("IMG_%Y%m%d_%H%M%S.jpg")
-            path = os.path.join(out_dir, name)
-            img.save(path, "JPEG", quality=92, optimize=True)
-            self._set_status(f"已保存：{path}")
-        except Exception as ex:
-            self._set_status(f"保存失败：{ex}")
-
-    def on_hd_clicked(self, _button):
-        """Stop preview and ask the helper for native-resolution stills."""
+        """Shutter always takes a native full-resolution still (AF on rear)."""
         if self.capture_busy:
             return
         self.capture_busy = True
         camera = self.camera
         rotation = ROTATIONS[self.rotation_index]
         self._stop_preview()
-        self._set_status("正在拍摄高清照片，请稍候…")
+        self._set_status("正在拍摄最高画质照片，请稍候…")
         args = [
             HELPER,
             "--camera", camera,
@@ -350,9 +328,9 @@ class CameraWindow(Gtk.Window):
         ]
         if camera == "rear":
             args.append("--autofocus")
-        threading.Thread(target=self._hd_worker, args=(args,), daemon=True).start()
+        threading.Thread(target=self._photo_worker, args=(args,), daemon=True).start()
 
-    def _hd_worker(self, args):
+    def _photo_worker(self, args):
         try:
             proc = subprocess.run(
                 args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120
@@ -363,14 +341,14 @@ class CameraWindow(Gtk.Window):
             img.load()
             img = img.convert("RGB")
             out_dir = self._picture_out_dir()
-            name = datetime.now().strftime("IMG_%Y%m%d_%H%M%S_HD.jpg")
+            name = datetime.now().strftime("IMG_%Y%m%d_%H%M%S.jpg")
             path = os.path.join(out_dir, name)
             img.save(path, "JPEG", quality=92, optimize=True)
-            self._hd_done(f"已保存高清照片（{img.width}×{img.height}）：{path}")
+            self._photo_done(f"已保存最高画质照片（{img.width}×{img.height}）：{path}")
         except Exception as ex:
-            self._hd_done(f"高清拍照失败：{ex}")
+            self._photo_done(f"拍照失败：{ex}")
 
-    def _hd_done(self, message):
+    def _photo_done(self, message):
         self.capture_busy = False
         if self.closing:
             return False
