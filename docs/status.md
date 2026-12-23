@@ -1267,3 +1267,49 @@
   GTK4 应用 `y700-rotate-app`（`org.y700.RotateStatus`），显示“自动旋转已开启/旋转已锁定”
   和当前 Switch，并绑定 `orientation-lock` GSetting；desktop 文件改为启动该窗口。
   已确认它在当前 Wayland 会话中能启动并保持运行；旧 `y700-rotate-toggle` 保留作 CLI。
+
+### 2026-12-23 10:35 更新：GDM 方向、开机慢与第三方充电器
+
+- **GDM 登录屏多转 90°**：GDM greeter 的 `PanelOrientationManaged=true`、orientation
+  normal，但 DSI-1 初始 `transform=1`；用户会话的 helper 不在 greeter 中运行。
+  已将 `y700-autorotate.service` 同时安装为系统级用户单元（`/etc/systemd/user/` +
+  `graphical-session.target.wants`，`Environment=XDG_RUNTIME_DIR=%t`），GDM greeter 也会
+  启动它；gdm-greeter 的 `ClaimAccelerometer` 被 polkit 拒绝时只读 orientation。
+  验证：重启 GDM/整机后 greeter 中 helper active、DSI-1 transform=0。
+- **旋转解锁先竖屏**：helper 增加每 300ms 的 orientation 轮询并在解锁时立即应用当前
+  transform，不再依赖 Mutter 的旧缓存；`orientation-lock` 仍被尊重。用户会话中的
+  `y700-autorotate` 与 GDM helper 使用同一脚本。
+- **开机黑屏时间变长**：此前给 iio 加了 `ExecStartPre=/bin/sleep 8`，而 `tb9707f-als`
+  和 `y700-screen-toggle` 排在 iio 之后，导致屏幕约 10s 后才亮。已移除该 sleep，
+  保留 `Restart=always`/`RestartSec=1`/`StartLimitIntervalSec=0`，由广播补丁保证
+  Mutter 能收到后到的传感器。测得：修改前 kernel 1.642s + userspace 10.225s =
+  11.868s、graphical.target 10.218s；修改后 kernel 1.656s + userspace 4.239s =
+  5.896s、graphical.target 4.201s。
+- **第三方充电器**：插入后 `pm8150b-charger` 报 `Not charging`、电池放电；Type-C
+  partner `supports_usb_power_delivery=no`，`power_operation_mode=1.5A`，tcpm 报 5V。
+  重插后 APSD 结果 DCP，但仍不充电。读取 PM8150B 寄存器：`0x1006=0x47`
+  （DISABLE_CHARGE + ZERO_CHARGE_CURRENT）、`0x1007=0x08`、`0x1310=0x18`
+  （USBIN_PLUGIN + USBIN_OV）、`0x1360=0x00`（只允许 5V）、`0x1370=0x1e`（1.5A）。
+  PM8150B ADC `in_voltage_usb_in_v_div_16_input≈12111072 µV`（**实际 VBUS≈12.1V**），
+  而 tcpm 仍报 5V。结论：该充电器不是 USB PD 源，却输出约 12V，PMIC 的 USBIN 过压保护
+  正确禁止充电；不能为了它把 `adapter_allow` 改成 12V（没有 PD 合约，不安全）。
+  请使用标准 5V USB-C 或支持 PD 的充电器；原厂 PD 充电器此前已验证 9V/3A。
+
+### 2026-12-23 10:42 更新：GDM 亮度闪烁与原生旋转边界
+
+- **GDM 登录界面亮度忽明忽暗**：GDM greeter 的 GNOME 原生 `ambient-enabled` 为 true，
+  与系统 `tb9707f-als` 并存时会争抢背光。使用 greeter 实际的
+  `XDG_CONFIG_HOME=/var/lib/gdm3/seat0/config` 设置
+  `org.gnome.settings-daemon.plugins.power ambient-enabled=false`；验证 greeter
+  读回 false，`tb9707f-als` active，10 秒内背光稳定 1926（无跳动）。用户会话的
+  `ambient-enabled` 也已是 false。
+- **关于用原生校准代替补丁服务**：传感器侧的原生修正是 iio 纯 90° 矩阵 +
+  iio 属性广播；`y700-autorotate` 不做校准，只处理 GNOME Mutter 不按传感器值应用
+  transform 的情况。实测证据：
+  - GDM greeter 中 `AccelerometerOrientation=normal`，Mutter 初始 DSI transform=1；
+  - 连接蓝牙鼠标时 Mutter 把 `touch-mode` 设为 false，`PanelOrientationManaged=false`；
+  - 解锁 `orientation-lock` 时 Mutter 先应用缓存的旧朝向（transform=1），约 0.1–0.3s
+    后才读到 normal；helper 轮询已缩短到 50ms 以尽快纠正。
+  因此只靠校准不能一次性解决这些 Mutter/GDM 行为；若坚持移除 helper，需要继续改
+  Mutter/输入模式（例如可用的虚拟 tablet-mode switch）或接受鼠标连接时无法自动旋转。
+  helper 同时作为 GDM 初始 transform 与解锁缓存的兜底，目前保留。

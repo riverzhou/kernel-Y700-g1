@@ -1,0 +1,16 @@
+--- a/src/iio-sensor-proxy.c	2026-12-23 10:37:16.294813500 +0800
++++ b/src/iio-sensor-proxy.c	2026-12-23 10:37:16.294813500 +0800
+@@ -373,6 +373,13 @@
+ 	while (g_hash_table_iter_next (&iter, &key, &value))
+ 		send_dbus_event_for_client (data, (const char *) key, GPOINTER_TO_UINT (value));
+ 	g_hash_table_destroy (ht);
++
++	/* Keep non-claiming clients (Mutter while orientation-lock is set)
++	 * up to date too. Their GDBusProxy cache is then current when they
++	 * claim again after unlock, avoiding a stale portrait transform. */
++	if (mask & (PROP_ACCELEROMETER_ORIENTATION | PROP_ACCELEROMETER_TILT))
++		send_dbus_event_for_client (data, NULL,
++			mask & (PROP_ACCELEROMETER_ORIENTATION | PROP_ACCELEROMETER_TILT));
+ }
+ 
+ static void

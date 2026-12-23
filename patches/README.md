@@ -26,6 +26,9 @@ HEAD 为 `0934a0ed2`（增加 0055/0056），build **#44**，当前 boot_a 为
     `-Dssc-support=enabled`。
   - `0004-iio-sensor-proxy-proper-90deg-matrix.patch`：把 Shio 0002 的 180° fallback 矩阵
     改为纯 90° 旋转 `0,1,0;-1,0,0;0,0,1`（det=+1）；早期反射矩阵会导致竖屏上下颠倒。
+  - `0005-iio-sensor-proxy-broadcast-orientation.patch`：把 orientation/tilt 属性变化也
+    广播给未 claim 的客户端，试图保持 Mutter 在 orientation-lock 期间的属性缓存新鲜；
+    实测解锁时仍有约 0.1–0.3s 的旧 transform，helper 50ms 轮询用于尽快纠正。
 
 ## 我们的 patch（0049–0056）
 

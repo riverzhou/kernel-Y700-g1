@@ -105,6 +105,7 @@ class Helper:
         self.ses = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         self.settings = Gio.Settings.new(TSCHEMA)
         self.claimed = False
+        self._last_state = None
         self.iio = Gio.DBusProxy.new_sync(
             self.sys, Gio.DBusProxyFlags.NONE, None,
             IIO_NAME, IIO_PATH, IIO_NAME, None)
@@ -124,6 +125,11 @@ class Helper:
             self.log("claimed accelerometer")
         except Exception as exc:  # noqa: BLE001
             self.log("ClaimAccelerometer failed: %s" % exc)
+            if "Not Authorized" in str(exc) or "AccessDenied" in str(exc):
+                # gdm-greeter may not claim, but it can still read the
+                # orientation that the greeter's Mutter has claimed.
+                self.claimed = True
+                self.log("claim not permitted; polling orientation")
 
     def retry_claim(self):
         if not self.claimed:
@@ -145,8 +151,19 @@ class Helper:
         if transform is None:
             self.log("unknown orientation %r" % orientation)
             return
-        self.log("orientation=%s -> transform=%d" % (orientation, transform))
+        state = (orientation, transform)
+        if state != self._last_state:
+            self.log("orientation=%s -> transform=%d" % (orientation, transform))
+            self._last_state = state
         apply_transform(self.ses, transform, self.log)
+
+    def ensure_current(self):
+        if not self.settings.get_boolean("orientation-lock"):
+            fresh = get_orientation(self.sys)
+            if fresh:
+                self.orientation = fresh
+            self.apply_current()
+        return True
 
     def on_props(self, _proxy, changed, _invalidated):
         d = changed.unpack()
@@ -167,6 +184,7 @@ class Helper:
     def run(self):
         self.claim()
         GLib.timeout_add_seconds(2, self.retry_claim)
+        GLib.timeout_add(50, self.ensure_current)
         self.orientation = get_orientation(self.sys)
         self.apply_current()
         GLib.MainLoop().run()

@@ -8,18 +8,19 @@ Documentation=https://github.com/hadess/iio-sensor-proxy
 After=hexagonrpcd-sdsp.service
 Wants=hexagonrpcd-sdsp.service
 ConditionPathExists=/usr/share/qcom/sm8250/Lenovo/tb9707f/sensors/config
+StartLimitIntervalSec=0
 
 [Service]
 Type=dbus
 BusName=net.hadess.SensorProxy
 # hexagonrpcd can be active several seconds before the SLPI finishes sensor
-# discovery. Starting immediately makes iio-sensor-proxy exit with "No
-# sensors", and Mutter can miss the later instance (leaving auto-rotation
-# disabled until a reboot). Wait for discovery, and retry if it still races.
-ExecStartPre=/bin/sleep 8
+# discovery. Starting immediately may make iio-sensor-proxy exit with "No
+# sensors"; Restart=always retries until the sensors are ready. Do NOT add a
+# long ExecStartPre sleep: tb9707f-als and y700-screen-toggle wait for this
+# unit, and a delay keeps the panel black for that long during boot.
 ExecStart=/usr/libexec/iio-sensor-proxy
 Restart=always
-RestartSec=2
+RestartSec=1
 #Uncomment this to enable debug
 #Environment="G_MESSAGES_DEBUG=all"
 

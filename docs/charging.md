@@ -236,3 +236,19 @@ vendor `drivers/usb/pd/policy_engine.c` 只读这一条属性（没有运行时�
   0x1107/0x1108=0x1f（AICL 稳定 1.55A，5V 被拉到 ~4.74V 自动降流）；0x1370=0x3c；
   0x1310=0x10；电池 Charging +0.236A、100%、4.479V。比之前 0.9A 有提高。
 - 未验证：CDP/DCP 源实测；SDP Rp default 时是否需 SW_OVERRIDE_USB51_MODE。
+
+## 10. 2026-12-23：第三方非 PD 12V 充电器（安全拒绝）
+
+- 现象：插入某第三方充电器后 `pm8150b-charger` 为 `Not charging`、`online=1`，
+  `usb_type` 初始 Unknown，重插后 APSD 结果为 DCP；电池仍在放电（约 −0.8A）。
+- Type-C partner：`supports_usb_power_delivery=no`、`power_operation_mode=1.5A`，
+  `power_role=source [sink]`；tcpm 的 `voltage_now=5V` 并不代表 PMIC 输入实际电压。
+- PM8150B 寄存器（regmap 0-02，基址 0x1000）：`0x1006=0x47`（DISABLE_CHARGE、
+  ZERO_CHARGE_CURRENT）、`0x1007=0x08`、`0x1310=0x18`（USBIN_PLUGIN + **USBIN_OV**）、
+  `0x1360=0x00`（USBIN_ADAPTER_ALLOW=5V）、`0x1370=0x1e`（ICL=1.5A）。
+  PM8150B ADC 的 `in_voltage_usb_in_v_div_16_input≈12,111,072 µV`（约 **12.1V**）。
+- 结论：充电器不是 PD 源，却输出约 12V；PMIC 的 USBIN 过压保护正确禁止充电。
+  不能将 `USBIN_ADAPTER_ALLOW` 改为 12V（没有 PD 合约，不安全），也不能绕过 USBIN_OV。
+  应使用标准 5V USB-C 或支持 PD 的充电器；原厂 PD 充电器已验证 9V/3A。
+- 调试时曾 unbind 再 bind 充电驱动以尝试重跑 init；bind 因 wake IRQ 已存在返回
+  -EEXIST，随后重启恢复。此操作未改善充电，不应作为常规手段。

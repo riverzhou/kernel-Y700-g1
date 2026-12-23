@@ -146,10 +146,14 @@ AccelerometerTilt        = 'tilted-up'
 `patches/userspace/0003-iio-sensor-proxy-broadcast-presence.patch` 并启用
 `-Dssc-support=enabled` 重新构建后，iio 在初始与驱动变化时广播 `Has*` 属性，Mutter 的
 `PanelOrientationManaged` 变为 true，Mutter 自己 claim 并管理方向，GNOME 快速设置中的
-“自动旋转”开关恢复可见。另有用户服务 `y700-autorotate.service`：它始终 claim
-加速度计，并在启动/朝向变化时通过 Mutter `DisplayConfig` 应用 DSI-1 transform（即使
-Mutter 也管理方向）；这修复了“初次登录 GNOME 时短暂竖屏、动一下才恢复”的问题
-（已用 `transform=1` 模拟后重启 helper 验证会纠正到 0；下次登录待用户确认）。
+“自动旋转”开关恢复可见。另有 `y700-autorotate.service`：每 50ms 轮询并在启动/朝向
+变化/解锁时通过 Mutter `DisplayConfig` 应用 DSI-1 transform（即使 Mutter 也管理方向），
+同时尊重 `orientation-lock`；它通过 `/etc/systemd/user` + `graphical-session.target.wants`
+也在 GDM greeter 中运行（gdm-greeter 的 claim 被拒时只读 orientation）。这修复了
+GDM 登录屏多转 90°、初次登录短暂竖屏、以及从锁定切到旋转先转竖屏的问题；验证过
+GDM greeter 中 helper active 且 DSI-1 transform=0，模拟 `transform=1` 后重启 helper
+会纠正到 0。`iio-sensor-proxy.service` 已移除 8 秒 ExecStartPre sleep，改用
+`Restart=always`/`RestartSec=1`，开机 userspace 从约 10.2s 降到约 4.2s。
 自动亮度新增
 GNOME 应用列表的“Y700 自动亮度”切换器（控制 `tb9707f-als.service`）；原生
 `ambient-enabled` 仍为 false，原生 Settings 中的 Automatic Screen Brightness 不控制
