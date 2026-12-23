@@ -169,3 +169,34 @@ ibus-gtk4
   触摸/电源键/RTC/有线网卡都在；`systemctl --failed` 0 个。
 - 仍需注意：真正的 hibernate-to-disk（S4）没有 swap/resume 配置，当前“休眠”菜单是
   **s2idle 挂起**；Y700 的挂起唤醒依赖 PMIC pwrkey/RTC，实测可用。
+
+## 7. 2026-12-23 更新：单一熄屏执行器 + GNOME idle inhibitor
+
+- 实机复查发现用户 dconf 曾回到默认值：`idle-delay=300`、`idle-dim=true`，
+  而旧文档所写的 `0`/关闭并未保持；同时独立守护仍在跑。用户播放视频时
+  `org.gnome.SessionManager.IsInhibited(8)` 为 true（Chrome 的
+  `Video Wake Lock` flags=8、`Playing audio` flags=4，mutter 也有 idle-inhibit）。
+  旧守护只按输入事件计时，会在看视频时 180 s 熄背光，这是实际痛点。
+- 决定：保留独立守护为**唯一熄屏执行器**（短按电源键只切背光、不挂起是刚需），
+  不给 GNOME 原生 idle blank/dim；GNOME SessionManager 只提供 idle-inhibit 信号。
+  重新设用户设置：`org.gnome.desktop.session idle-delay=0`、
+  `org.gnome.settings-daemon.plugins.power idle-dim=false`；
+  `screensaver idle-activation-enabled=false`、`lock-enabled=false`、
+  `power-button-action='nothing'`、`sleep-inactive-ac-type/battery-type='nothing'`
+  保持。
+- `scripts/y700-screen-toggle.py` 新增 `gnome_idle_inhibited()`：每 2 s 扫描
+  `/run/user/*/bus`（跳过 uid 0），通过 `setpriv --reuid --regid --init-groups`
+  降到该 uid 后调用 `/usr/bin/gdbus ... org.gnome.SessionManager.IsInhibited 8`。
+  有 idle inhibitor 时刷新 `last_activity`、不自动关背光；inhibitor 解除后重新给
+  完整 `IDLE_TIMEOUT`。日志记录 `idle inhibitor ON/off`。用 setpriv 而非
+  runuser，避免每 2 s 在 journal 产生 PAM session 开/关记录。
+- 部署：更新 `/usr/local/sbin/y700-screen-toggle.py`，重启服务；最终
+  `IDLE_TIMEOUT=180`（/etc/default/y700-screen），journal 无 PAM 刷屏。
+  验证：视频播放中 `IsInhibited(8)=(true,)`；暂时 `IDLE_TIMEOUT=15` 并从
+  `bl_power=0` 重启，约 22 s 后 `bl_power` 仍为 0，日志只有
+  `idle inhibitor ON`、没有 `screen off`；恢复 180 s 后再查服务 active。
+  另用假 backlight 目录的模拟测试（`IDLE_TIMEOUT=2`）：未 inhibited 时
+  bl_power 写 1；inhibited 时保持 0。
+- 电源键亮/熄屏、任意输入唤醒和挂起恢复的代码路径未改（之前已验证）；仍需在
+  用户实际暂停视频后观察一次“无 inhibitor → 180 s 自动熄屏”。测试结束当前屏幕
+  `bl_power=0`、brightness=1926，守护 active。

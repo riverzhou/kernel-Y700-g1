@@ -360,3 +360,10 @@
   `CONFIG_DMABUF_HEAPS_CMA` 禁用，重启后只有 `/dev/dma_heap/system`）。
   `cam -c1 -C1` 第一帧可能全 255，应多帧（≥5）再判断。能枚举/30fps 出流不等于
   可用：缺 CameraSensorHelper 时后摄 AGC 无法正确提亮，仍是实验。
+- **熄屏：单一执行器**：用户 dconf 可能回落到 GNOME 默认
+  `idle-delay=300/idle-dim=true`，而自定义 `y700-screen-toggle` 还在跑，会变成
+  双系统且看视频 180s 被熄背光。GNOME 的 `org.gnome.SessionManager.IsInhibited(8)`
+  能正确反映 Chrome “Video Wake Lock”等；root 守护查询用户 bus 需降到对应 uid
+  （`setpriv --reuid/--regid --init-groups`，不要每秒用 runuser，会刷 PAM 日志）。
+  GNOME 的 `power-button-action` 没有“只熄背光不挂起”的选项，所以这条刚需只能
+  由独立守护实现，并让 GNOME 原生 idle blank/dim 保持关闭。
