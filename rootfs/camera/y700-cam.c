@@ -505,59 +505,37 @@ static inline uint8_t gamma_u8(float v)
 	return gamma_lut[(int)(v * (GAMMA_LUT_SIZE - 1) + 0.5f)];
 }
 
-static int demosaic_binned(const uint16_t *px, unsigned int w, unsigned int h,
-			   unsigned int rotation, struct rgb_image *out,
-			   unsigned int bin)
+static void demosaic_finish(float *r, float *g, float *b,
+			    unsigned int ow, unsigned int oh,
+			    unsigned int rotation, struct rgb_image *out,
+			    unsigned int bin, struct frame_stats *st)
 {
-	if (bin != 2 && bin != 4)
-		bin = 2;
-	unsigned int ow = w / bin, oh = h / bin;
-	float *r = malloc((size_t)ow * oh * sizeof(float));
-	float *g = malloc((size_t)ow * oh * sizeof(float));
-	float *b = malloc((size_t)ow * oh * sizeof(float));
-	if (!r || !g || !b)
-		die("malloc");
+	size_t np = (size_t)ow * oh;
+	double sr = 0, sg = 0, sb = 0;
 	init_gamma_lut();
-
-	double sr = 0, sg = 0, sb = 0, sc = 0;
-	for (unsigned int y = 0; y < oh; y++) {
-		for (unsigned int x = 0; x < ow; x++) {
-			size_t i = (size_t)y * ow + x;
-			/* SGRBG10: row0 G R G R, row1 B G B G */
-			float rr, gg, bb;
-			if (bin == 2) {
-				float gr = px[(size_t)(2 * y) * w + 2 * x];
-				float gb = px[(size_t)(2 * y + 1) * w + 2 * x + 1];
-				rr = px[(size_t)(2 * y) * w + 2 * x + 1];
-				bb = px[(size_t)(2 * y + 1) * w + 2 * x];
-				gg = (gr + gb) * 0.5f;
-			} else {
-				/* 4x4 block average: 4 R, 8 G, 4 B pixels. */
-				float rs = 0, gs = 0, bs = 0;
-				for (unsigned int dy = 0; dy < bin; dy++) {
-					const uint16_t *row = px +
-						(size_t)(y * bin + dy) * w + x * bin;
-					for (unsigned int dx = 0; dx < bin; dx++) {
-						if ((dy & 1) == 0) {
-							if ((dx & 1) == 0)
-								gs += row[dx];
-							else
-								rs += row[dx];
-						} else {
-							if ((dx & 1) == 0)
-								bs += row[dx];
-							else
-								gs += row[dx];
-						}
-					}
-				}
-				rr = rs / (float)(bin * bin / 4);
-				bb = bs / (float)(bin * bin / 4);
-				gg = gs / (float)(bin * bin / 2);
-			}
-			r[i] = rr; g[i] = gg; b[i] = bb;
-			sr += rr; sg += gg; sb += bb; sc += 1;
-		}
+	for (size_t i = 0; i < np; i++) {
+		sr += r[i];
+		sg += g[i];
+		sb += b[i];
+	}
+	if (st) {
+		double sum = 0;
+		for (size_t i = 0; i < np; i++)
+			sum += g[i];
+		st->mean = sum / np;
+		size_t cap = 20000;
+		uint16_t *v = malloc(cap * sizeof(*v));
+		if (!v)
+			die("malloc");
+		size_t k = 0;
+		for (unsigned int y = 4; y < oh && k < cap; y += 8)
+			for (unsigned int x = 4; x < ow && k < cap; x += 8)
+				v[k++] = (uint16_t)(g[(size_t)y * ow + x] + 0.5f);
+		qsort(v, k, sizeof(*v), cmp_u16);
+		st->p01 = v[k / 100];
+		st->p995 = v[(k * 995) / 1000];
+		st->signal = st->mean - st->p01;
+		free(v);
 	}
 	float gain_r = sr > 0 ? (float)(sg / sr) : 1.0f;
 	float gain_b = sb > 0 ? (float)(sg / sb) : 1.0f;
@@ -625,6 +603,111 @@ static int demosaic_binned(const uint16_t *px, unsigned int w, unsigned int h,
 		gain_r, gain_b, low, high, rotation, bin);
 	free(r); free(g); free(b);
 	return 0;
+}
+
+static int demosaic_binned(const uint16_t *px, unsigned int w, unsigned int h,
+			   unsigned int rotation, struct rgb_image *out,
+			   unsigned int bin)
+{
+	if (bin != 2 && bin != 4)
+		bin = 2;
+	unsigned int ow = w / bin, oh = h / bin;
+	float *r = malloc((size_t)ow * oh * sizeof(float));
+	float *g = malloc((size_t)ow * oh * sizeof(float));
+	float *b = malloc((size_t)ow * oh * sizeof(float));
+	if (!r || !g || !b)
+		die("malloc");
+	init_gamma_lut();
+
+	double sr = 0, sg = 0, sb = 0, sc = 0;
+	for (unsigned int y = 0; y < oh; y++) {
+		for (unsigned int x = 0; x < ow; x++) {
+			size_t i = (size_t)y * ow + x;
+			/* SGRBG10: row0 G R G R, row1 B G B G */
+			float rr, gg, bb;
+			if (bin == 2) {
+				float gr = px[(size_t)(2 * y) * w + 2 * x];
+				float gb = px[(size_t)(2 * y + 1) * w + 2 * x + 1];
+				rr = px[(size_t)(2 * y) * w + 2 * x + 1];
+				bb = px[(size_t)(2 * y + 1) * w + 2 * x];
+				gg = (gr + gb) * 0.5f;
+			} else {
+				/* 4x4 block average: 4 R, 8 G, 4 B pixels. */
+				float rs = 0, gs = 0, bs = 0;
+				for (unsigned int dy = 0; dy < bin; dy++) {
+					const uint16_t *row = px +
+						(size_t)(y * bin + dy) * w + x * bin;
+					for (unsigned int dx = 0; dx < bin; dx++) {
+						if ((dy & 1) == 0) {
+							if ((dx & 1) == 0)
+								gs += row[dx];
+							else
+								rs += row[dx];
+						} else {
+							if ((dx & 1) == 0)
+								bs += row[dx];
+							else
+								gs += row[dx];
+						}
+					}
+				}
+				rr = rs / (float)(bin * bin / 4);
+				bb = bs / (float)(bin * bin / 4);
+				gg = gs / (float)(bin * bin / 2);
+			}
+			r[i] = rr; g[i] = gg; b[i] = bb;
+			sr += rr; sg += gg; sb += bb; sc += 1;
+		}
+	}
+	demosaic_finish(r, g, b, ow, oh, rotation, out, bin, NULL);
+	return 0;
+}
+
+
+/*
+ * Preview-only fast path: read the packed RAW10 MIPI groups directly into
+ * 4x4-binned R/G/B samples (one 5-byte group is exactly one row of a 4x4
+ * block), compute stats from the binned green plane, and share the normal
+ * AWB/tone/gamma finish.  Avoids the full 13M-pixel uint16 unpack + re-read.
+ */
+static void demosaic_raw_bin4(const uint8_t *raw, unsigned int w,
+			      unsigned int h, unsigned int stride,
+			      unsigned int rotation, struct rgb_image *out,
+			      struct frame_stats *st)
+{
+	unsigned int ow = w / 4, oh = h / 4;
+	size_t np = (size_t)ow * oh;
+	float *r = malloc(np * sizeof(float));
+	float *g = malloc(np * sizeof(float));
+	float *b = malloc(np * sizeof(float));
+	if (!r || !g || !b)
+		die("malloc");
+	for (unsigned int y = 0; y < oh; y++) {
+		for (unsigned int x = 0; x < ow; x++) {
+			float rs = 0, gs = 0, bs = 0;
+			for (unsigned int dy = 0; dy < 4; dy++) {
+				const uint8_t *p = raw + (size_t)(y * 4 + dy) * stride + (size_t)x * 5;
+				uint8_t hi = p[4];
+				unsigned int v[4];
+				v[0] = (p[0] << 2) | ((hi >> 0) & 3);
+				v[1] = (p[1] << 2) | ((hi >> 2) & 3);
+				v[2] = (p[2] << 2) | ((hi >> 4) & 3);
+				v[3] = (p[3] << 2) | ((hi >> 6) & 3);
+				if ((dy & 1) == 0) {
+					gs += v[0] + v[2];
+					rs += v[1] + v[3];
+				} else {
+					bs += v[0] + v[2];
+					gs += v[1] + v[3];
+				}
+			}
+			size_t i = (size_t)y * ow + x;
+			r[i] = rs * 0.25f;
+			g[i] = gs * 0.125f;
+			b[i] = bs * 0.25f;
+		}
+	}
+	demosaic_finish(r, g, b, ow, oh, rotation, out, 4, st);
 }
 
 static int write_ppm(const char *path, const struct rgb_image *img)
@@ -1084,9 +1167,19 @@ static int preview_frames(struct capture_options *opt)
 		int n = v4l2_dequeue_copy(&ctx, frame, (size_t)cam->width * cam->height * 2);
 		if (n <= 0)
 			break;
-		unpack_raw10(frame, cam->width, cam->height, ctx.stride, px);
 		struct frame_stats st;
-		get_stats(px, cam->width, cam->height, &st);
+		struct rgb_image rgb;
+		unsigned int out_rot = opt->rotation >= 0 ?
+			(unsigned int)opt->rotation : cam->rotation;
+		if (opt->preview_bin == 4) {
+			demosaic_raw_bin4(frame, cam->width, cam->height,
+					  ctx.stride, out_rot, &rgb, &st);
+		} else {
+			unpack_raw10(frame, cam->width, cam->height, ctx.stride, px);
+			get_stats(px, cam->width, cam->height, &st);
+			demosaic_binned(px, cam->width, cam->height,
+					out_rot, &rgb, 2);
+		}
 		if (opt->ae && frame_no % 3 == 0) {
 			int old_e = exp, old_g = gain;
 			ae_step(cam, &st, &exp, &gain);
@@ -1099,10 +1192,6 @@ static int preview_frames(struct capture_options *opt)
 				fprintf(stderr, "preview ae: gain=%d mean=%.1f\n", gain, st.mean);
 			}
 		}
-		struct rgb_image rgb;
-		demosaic_binned(px, cam->width, cam->height,
-				opt->rotation >= 0 ? (unsigned int)opt->rotation : cam->rotation,
-				&rgb, (unsigned int)opt->preview_bin);
 		if (write_ppm(opt->out, &rgb)) {
 			free(rgb.data);
 			break;

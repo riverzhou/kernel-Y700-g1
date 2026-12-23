@@ -264,3 +264,24 @@ vendor 二进制。解析结果保存在 `work/*-module-summary.txt` 与
 - 剩余瓶颈：每帧仍把 13M 原始像素 unpack 到 px 数组再由 bin4 读回；下一步可在
   一次 raw 解码中直接求 4×4 块并同时算 stats，或交 GPU/EGL 去马赛克；颜色/CCM、
   录像、硬件加速仍在后续目标内。
+
+## 11. 2026-12-23 15:15 预览：RAW10 直读 4×4 块（融合解码与 bin）
+
+- 把 `demosaic` 后处理抽成 `demosaic_finish`（AWB、直方图 tone、饱和度、gamma LUT、
+  旋转、输出），`demosaic_binned`（snapshot 半幅）和新的
+  `demosaic_raw_bin4` 共用。
+- `demosaic_raw_bin4` 直接从每个 5-byte MIPI RAW10 group 解出 4 行像素，累加 4×4
+  块的 4 R / 8 G / 4 B 平均值，不再分配/写回 13M 像素的 uint16 中间数组，也不再单独
+  跑 `unpack_raw10` + `get_stats`。AE 的 mean/p01/p995 从 binned green 平面重新计算
+  （`struct frame_stats` 语义不变，数值略有平滑），再走原有 `ae_step`。
+- 注意：第一版融合路径忘了在共享 finish 中调用 `init_gamma_lut()`，实测预览 PPM
+  全黑（全 0）；补上后恢复正常（前摄 RGB mean≈124，后摄≈125–129，画面内容正确）。
+  snapshot 的 `--focus 512 --iters 1` 仍输出 1560×2104；`--full` 仍 2448×3264。
+- 实测（Xvfb 无 DRI3 软件渲染，状态栏 2s 平均）：
+  - 前摄 **30.0 fps**（816×612），后摄 **29.8 fps**（1052×780）。
+  - helper preview→/dev/null（含启动）：前 16 帧 966 ms、后 12 帧 920 ms；
+    对比上一版 1191/1156 ms、最初 2047/1794 ms。
+  - 两摄从最高 mode0 raw 的软件 ISP 走到约 30 fps 预览；这是 fmax 受传感器 30fps/
+    V4L2 节奏限制的数值，建议真机 GNOME 会话复测。
+- 下一步：颜色（用原厂 cc13 CCT CCM、gamma/LSC、改进 AWB/降噪，先确认触发表映射）、
+  录像、GPU/硬件加速评估。当前仍未使用 GPU 去马赛克；Xvfb 的 EGL 只是 GTK 纹理显示。

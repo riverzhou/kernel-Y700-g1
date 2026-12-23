@@ -372,3 +372,7 @@
   达 28.2/18.5 fps。app 的 PIL 二次解码和 GdkPixbuf 拷贝也去掉，用
   `Gdk.MemoryTexture.new(..., Gdk.MemoryFormat.R8G8B8, GLib.Bytes.new(data), stride)`
   直接上传纹理。四分之一预览的“拍照”是预览分辨率，高清照片要 `--full`。
+- **免掉中间像素数组**：RAW10 每 5 字节正好是 4 像素；把解码、4×4 bin 与 RGB 平均
+  融合成一次 pass 后，前/后预览从 28.2/18.5 提到 30.0/29.8 fps（Xvfb）。extract
+  finish 共用函数时别忘了里面依赖的全局初始化（`init_gamma_lut()`）也要移进去，
+  否则所有输出为黑。
