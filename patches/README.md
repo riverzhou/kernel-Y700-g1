@@ -172,3 +172,15 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
 2. 复制 `kernel/config/y700-abl-lean.config` 为 `build-next/.config`，`make olddefconfig`；
 3. 构建：`bash work/build_final.sh`（ARCH=arm64 LLVM=1，O=build-next，`LOCALVERSION` 由 config 给）；
 4. 新的源码改动应导出为 `patches/NNNN-*.patch`（`git format-patch -1 --stdout`）并在本清单登记。
+
+### 2026-12-25 追加：`0065` 音频采集 S32_LE（kernel #63）
+
+- `0065-ASoC-qcom-q6asm-expose-MSB-aligned-24-bit-capture-as-S32_LE.patch`
+  （WSL commit `9af8b31a7`）：q6asm-dai capture formats 由 `S16_LE|S24_LE` 改为
+  `S16_LE|S32_LE`（ADSP 的 24-bit 采集是 32-bit 字里 MSB 对齐，ALSA S24_LE
+  期望 low-24 对齐会 8-bit 错位）；q6afe-dai `q6dma_hw_params()` 对 S32_LE
+  capture 传 bit_width=24（TX CODEC DMA 端口拒 32）。
+- kernel #63；镜像 `artifacts/boot/boot-y700-7.3.10-audio32b.img` sha256
+  `74848ffb7706f4d77deee92c1e73b537928fbb7c1b36c22ec18bf8e4c19adeb5`。
+  用户态：`rootfs/51-y700-format.conf` sink+source 都 `audio.format="S32LE"`。
+  详见 docs/status.md 2026-12-25 06:44 一节。
