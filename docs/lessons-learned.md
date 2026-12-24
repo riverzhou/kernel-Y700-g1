@@ -464,7 +464,7 @@
 ### 17.6 发布前收口
 - 交付给用户前重新：
   1) 记录最终 `git status`、未跟踪文件、通配敏感字符检查（用户名/IP/MAC/邮箱）；
-  2) `git diff --check`、文档内链接、patch-id 对照（14/14 一致）；
+  2) `git diff --check`、文档内链接、patch-id 对照（16/16 一致）；
   3) `work/build_final.sh` → pack → 只刷 boot_a → 回读 SHA → 重启 → uname/充电/dmesg；
   4) 正常相机 preview/AF/full/（至少一次 GUI 或直接 stdout 首帧计时）；
   5) 清理 /tmp 测试文件、Xvfb 包、无残留 y700-cam/app 进程；
@@ -492,3 +492,35 @@
   仍无 Vulkan compositor。不要把“GTK4 Vulkan 已配置”说成“GNOME 完全 Vulkan”。
 - 恢复已知良好镜像后，先确认屏幕/显示由用户目视正常；任何 `suspend_stats` 或
   dmesg 的“成功”都不能代替目视验证显示质量。
+
+## 20. 2026-12-24 复盘：s2idle 真正修好（保留面板电源轨）与“标准 GNOME Vulkan”的边界
+
+- **调试链**：挂起后背光亮、屏黑→先读上一 boot journal：`ibb: Enabled check timed out`
+  → `panel-novatek-nt36523 ... failed to enable ibb regulator: -110` → NVT touch
+  download firmware failed。面板 prepare 在 IBB 失败处提前返回，不执行 reset/init；
+  触摸失败是次级症状。r4 删 LAB/IBB supply 虽消除日志错误却导致花屏（用户目视发现），
+  已回退。**消除报错≠修好**；必须用户目视屏幕＋触摸。
+- **r5 最终修复（patch 0064）**：面板首次 prepare 成功时四轨（vddio/vdd/lab/ibb）
+  已按原厂顺序启用且电压不变；用 `bool rails_kept` 记住，此后 unprepare 不再 disable
+  这些轨，resume prepare 跳过 regulator_enable 只做 reset/init，硬件与 boot 成功状态
+  一致；不改任何电压/电流/寄存器值。patch 0063 是 suspend 期间
+  `smb5_policy_work` 的 I2C guard（`pm_suspend_target_state`），只防止
+  “Transfer while suspended” WARN/taint512。
+- **验证**：GNOME 用户会话 RTC success=1；标准 GDM + `systemctl suspend` + RTC
+  success=1 fail=0、taint=0、GDM/gnome-shell 存活、bl_power=0、dpms=On；resume 日志
+  显示 `reusing retained panel power rails across unprepare` → `PM: suspend exit`。
+  r5 可作回退之外的新正常基线；r3/#58 camera14 仍是 last-known-good 旧镜像。
+  已知残留：SLPI sensor_process crash→自动恢复、I2C/gauge 温度瞬态；不夸大干净。
+- **Vulkan 的边界与避免误读参考工程**：OnePlus9R 的“Vulkan solved”不是 GNOME
+  Shell/Mutter，而是 **Phosh/Phoc + WLR_RENDERER=vulkan**（wlroots 合成器）。我们
+  照做也实机验证了 Phoc 日志 Turnip/Vulkan 与截图，但用户要求标准 GNOME 后已全部
+  卸载并恢复 GDM。标准 GNOME 50.1 的所有 mutter/cogl/clutter/gnome-shell 二进制
+  均无 Vulkan token；GNOME 50/51 发布说明无 Shell Vulkan 后端；上游 issue #2606
+  仍是“rewrite of compositor to use Wgpu or Vulkan”的需求。给 GNOME 加 Vulkan 需要
+  重写 Cogl/Mutter 渲染链路（大工程），不是编译选项或小 patch。当前最大安全范围：
+  GTK4 应用 GSK_RENDERER=vulkan（保留），Shell 仍 EGL/OpenGL。不要对用户声称
+  “标准 GNOME 已全 Vulkan”。
+- **流程教训**：改参考工程方案前先确认它实际用的是什么 shell/compositor；用户明确
+  说“不是 Phosh”后立刻恢复原 GDM/卸载；关掉/卸载后检查 display-manager symlink、
+  默认 target 和运行进程；截图可以用 grim 在 Wayland 上验证真实渲染（Phosh 试验时），
+  但恢复 GNOME 后不把其配置留在系统。

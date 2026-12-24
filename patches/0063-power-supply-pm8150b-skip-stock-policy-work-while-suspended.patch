@@ -1,0 +1,47 @@
+From d9d63e1a241c72a986531eb3f8db5c84ae11bf78 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Thu, 24 Dec 2026 07:46:29 +0800
+Subject: [PATCH] power: supply: pm8150b: skip charger policy I/O while
+ suspended
+
+---
+ drivers/power/supply/qcom_pm8150b_charger.c | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/drivers/power/supply/qcom_pm8150b_charger.c b/drivers/power/supply/qcom_pm8150b_charger.c
+index f86eb007c..f0cedd0f9 100755
+--- a/drivers/power/supply/qcom_pm8150b_charger.c
++++ b/drivers/power/supply/qcom_pm8150b_charger.c
+@@ -22,6 +22,7 @@
+ #include <linux/power_supply.h>
+ #include <linux/regmap.h>
+ #include <linux/types.h>
++#include <linux/suspend.h>
+ #include <linux/workqueue.h>
+ 
+ /*
+@@ -1039,6 +1040,21 @@ static void smb5_policy_work(struct work_struct *work)
+ 	if (!init_hw || !stock_policy)
+ 		return;
+ 
++	/*
++	 * The policy work reads the fuel gauge (I2C 15) through power_supply
++	 * once a second.  During system suspend the I2C controller is already
++	 * suspended, and one unlucky tick produced
++	 * "i2c i2c-15: Transfer while suspended" + WARNING/taint.
++	 * Keep the delayed work alive but skip all hardware I/O until the
++	 * suspend transaction has finished.  This changes no charge policy
++	 * and no register value.
++	 */
++	if (pm_suspend_target_state != PM_SUSPEND_ON) {
++		schedule_delayed_work(&chip->policy_work,
++				      msecs_to_jiffies(1000));
++		return;
++	}
++
+ 	if (!chip->policy_termination_set) {
+ 		rc = smb5_policy_setup_termination(chip);
+ 		if (!rc)
+-- 
+2.43.0
+

@@ -1723,12 +1723,13 @@
 - **回退动作**：boot_a 已回到 r3/camera14 镜像（kernel #58）；本地/远端 r4 tag 已删除；
   本仓库当前树恢复为 r3 的 README/AGENTS/patches/docs/DTS；WSL 源码树 reset 到
   `0bfcc8236`；坏镜像 `artifacts/boot/boot-y700-7.3.10-r4.img` 与 `suspend1.img`
-  移到 `artifacts/boot/withdrawn/`；patch 0063（坏 DTS）及未提交的 0064 实验不再
-  出现在当前 patch 清单（全量 patch 仍为 62 个 = 48 Shio + 14 Y700，0049–0062）。
-  r4 的 git 历史留在 reflog/历史提交中，只作失败记录，禁止发布。
-- **用户新约束**：用户明确“不要乱动电压电流之类的东西”。因此休眠唤醒（r3 原 bug）
-  **暂缓**，不再尝试 panel regulator/电源轨修复；除非用户明确批准，禁止改任何电压、
-  电流、电源轨开关或充电参数。
+  移到 `artifacts/boot/withdrawn/`；旧的 0063（坏 DTS）和当时的 guard 实验被撤下。
+  随后 r5 重新编号为 0063（charger guard）+0064（panel 保留轨），当前 64 个 patch =
+  48 Shio +16 Y700（0049–0064）。r4 的 git 历史留在 reflog/历史提交中，只作失败
+  记录，禁止发布。
+- **用户新约束**：用户明确“不要乱动电压电流之类的东西”。该时点休眠唤醒（r3 原 bug）
+  暂缓；同日稍后用户要求继续解决休眠并在 r5 采用 0064 的“保留电源轨”方案（不改
+  电压/电流数值），见本文件 r5 节。
 - **保留的安全改动（用户态环境，不动硬件）**：GTK4 GSK Vulkan 环境已设置并保留：
   `/etc/environment`、`/etc/environment.d/90-gsk-vulkan.conf`、
   `/home/<user>/.config/environment.d/90-gsk-vulkan.conf` 含
@@ -1741,3 +1742,57 @@
   不能声称“整个 GNOME 完全 Vulkan”。Xvfb 测试包已卸载、临时文件已清理。
 - 当前设备验证：uname `7.3.10-y700 #58`，显示已由用户确认正常；不应再对 r3 做
   suspend 测试（会重现黑屏）。本轮未改任何电压/电流/电源参数。
+
+### 2026-12-24 08:00–08:10 r5 / kernel #61：s2idle 面板电源轨保留修复；恢复标准 GNOME
+
+- **根因（r3/#58）**：`nt36523_unprepare()` 关闭 vddio/vdd/lab/ibb；resume 的
+  `nt36523_prepare()` 重新 `regulator_enable(ibb)` 时 PM8150L `is_enabled`/VREG_OK
+  始终不置位，10s poll timeout 后报 `ibb: Enabled check timed out` /
+  `failed to enable ibb regulator: -110`；prepare 直接返回，不执行 panel reset/init，
+  所以背光亮但屏黑。NVT 触摸 resume 又需要面板 reset，随后出现 download firmware
+  failed，是第二级症状。
+- **r4 失败记录**：禁掉 panel lab/ibb supply 并 disabled labibb 后日志错误消失，
+  但屏幕花屏；用户确认刷回 r3/#58 后显示正常。原因：LAB/IBB 偏置是正常显示所需。
+  r4 tag 已删，坏镜像在 `artifacts/boot/withdrawn/`；r4 只留历史记录，不再使用。
+- **r5 修复（patch 0064，panel-novatek-nt36523.c）**：`struct panel_info` 加
+  `bool rails_kept`。首次 `nt36523_prepare()` 仍按原 vendor 顺序 enable 四轨
+  （不改任何电压/电流数值/寄存器时序）；init_sequence 成功后置 rails_kept=true。
+  之后 unprepare 不再 disable 四轨；resume prepare 跳过 regulator_enable，仅做
+  `nt36523_reset()` + init；resume 日志为 `reusing retained panel power rails
+  across unprepare`。没有修改 panel 电压/时序/上电设置。
+- **patch 0063**：`smb5_policy_work` 在 `pm_suspend_target_state != PM_SUSPEND_ON`
+  时跳过硬件 I/O 并 self-rearm，防止 suspend 中 `i2c i2c-15: Transfer while
+  suspended` WARN/taint512；只加 guard 不写参数。WSL commits：`d9d63e1a2`(0063),
+  `a9c46c568`(0064)，WSL HEAD a9c46c568，16 个我方 patch（0049–0064，16/16
+  patch-id 一致），共 63 条提交 = 1 base +46 Shio +16 我方。
+- **构建/刷机**：`work/build_final.sh`（version 计数器到 #61）→ `pack_stage.sh r5` →
+  `flash_camera.py`；`artifacts/boot/boot-y700-7.3.10-r5.img` 32,800,768 B，SHA-256
+  `75ffb11fa16a809318792825725d6ec83967afbca1aebc1edc1a9dc1b05ea943`；`Image-r5.gz`
+  SHA-256 `8b6e8203b0936a94cab03700d5ef46eb9b7c82341e8d23634440c667da876f22`。
+  重启确认 `7.3.10-y700 #61`。
+- **r5 验证**：
+  - GNOME 用户会话（#61 初刷后）+ RTC s2idle：success=1 fail=0、taint=0；
+    `reusing retained panel power rails across unprepare` → `PM: suspend exit`；
+    无 IBB timeout/NVT error；gnome-shell PID 存活。
+  - 恢复标准 GNOME 后（GDM）：`systemctl suspend` + RTC 闹钟：success=1 fail=0、
+    taint=0、gdm3 active、gnome-shell 存活、`bl_power=0`, `dpms=On`；日志只有
+    `PM: suspend exit` 和 `reusing retained panel...`。
+  - 既有残留（不是屏黑原因、本轮未修）：SLPI `sensor_process` crash → SLPI
+    remoteproc 自动恢复；I2C/gauge temperature 瞬时错误。不要把 resume 说成
+    dmesg 完全干净。物理电源键/触摸最终手测仍建议用户确认。
+- **OnePlus9R / Vulkan 澄清**：阅读 `D:/GitHub/OnePlus9R` 后确认其“GNOME Vulkan”
+  是 **Phosh 0.54/Phoc 0.54** 的 `WLR_RENDERER=vulkan`（wlroots），不是 GNOME Shell。
+  - 我们照做安装了 phosh/phoc/phosh-osk-stevia/phosh-mobile-settings/
+    xdg-desktop-portal-phosh/grim，写 `/etc/systemd/system/phosh.service.d/10-y700-gpu.conf`
+    `Environment=WLR_RENDERER=vulkan`，disable gdm3、enable phosh；Phoc 日志确实
+    `Vulkan device: 'Turnip Adreno (TM) 650'`，RTC/logind resume success=2、taint=0、
+    grim 截图/应用网格正常。
+  - 用户明确要求“**标准 GNOME，不是 Phosh**”后立即撤回：enable gdm3、disable phosh、
+    卸掉上述包/grim，删除 drop-in；`gdm3.service active`、`phosh inactive`、display-manager
+    symlink 恢复。Phosh 截图/包不作为最终状态。
+  - 标准 GNOME 50.1 的 `libmutter-18`、mutter-cogl/clutter、gnome-shell 中 Vulkan
+    token 均为 0；GNOME 50/51 发布说明无 Shell Vulkan 后端；上游 issue #2606 是
+    “Vulkan/Wgpu renderer for Wayland”的重写需求。GTK4 GSK Vulkan env（GSK_RENDERER
+    + freedreno ICD）保留且 Xvfb 下验证渲染成功；GNOME Shell 仍 EGL/OpenGL。结论：
+    “标准 GNOME Shell 全 Vulkan”目前无法靠配置/重编译实现，需独立开发 Mutter
+    Vulkan backend。
