@@ -1,0 +1,76 @@
+From 9af8b31a7b843cd5570e3bd0350948367545a6af Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Fri, 25 Dec 2026 06:53:33 +0800
+Subject: [PATCH] ASoC: qcom: q6asm: expose MSB-aligned 24-bit capture as
+ S32_LE
+
+The ADSP linear-PCM capture with bits_per_sample=24 writes each 24-bit
+sample MSB-aligned in a 32-bit word (low 8 bits zero).  ALSA S24_LE
+expects the valid bits in the low 24 bits, so requesting S24_LE produces
+8-bit-shifted samples - the q6asm capture S24_LE misalignment that forced
+WirePlumber to pin the microphone at S16LE.
+
+Offer S32_LE instead of S24_LE for capture.  q6asm_dai_hw_params() already
+maps S32_LE to bits_per_sample=24, and q6afe TX CODEC DMA port only
+accepts 16/24-bit widths (bit_width=32 is rejected by the AFE with
+-EINVAL), so pass 24 valid bits in q6dma_hw_params() for S32_LE capture.
+The ALSA buffer is then a normal signed 32-bit word carrying 24 valid
+bits: 24-bit ADC resolution in a 32-bit container.
+
+Verified on Lenovo Legion Y700 (TB-9707F, SM8250), kernel build #62:
+PipeWire with audio.format=S32LE on the microphone shows S32_LE in
+hw_params and captures 24-bit data.
+---
+ sound/soc/qcom/qdsp6/q6afe-dai.c | 13 ++++++++++++-
+ sound/soc/qcom/qdsp6/q6asm-dai.c |  4 ++--
+ 2 files changed, 14 insertions(+), 3 deletions(-)
+
+diff --git a/sound/soc/qcom/qdsp6/q6afe-dai.c b/sound/soc/qcom/qdsp6/q6afe-dai.c
+index ce7e9ebcd..c6348ac5a 100644
+--- a/sound/soc/qcom/qdsp6/q6afe-dai.c
++++ b/sound/soc/qcom/qdsp6/q6afe-dai.c
+@@ -484,7 +484,18 @@ static int q6dma_hw_params(struct snd_pcm_substream *substream,
+ 	struct q6afe_dai_data *dai_data = dev_get_drvdata(dai->dev);
+ 	struct q6afe_cdc_dma_cfg *cfg = &dai_data->port_config[dai->id].dma_cfg;
+ 
+-	cfg->bit_width = params_width(params);
++	if (substream->stream == SNDRV_PCM_STREAM_CAPTURE &&
++	    params_width(params) == 32) {
++		/*
++		 * S32_LE capture means 24 valid bits in a 32-bit container:
++		 * q6asm-dai configures ASM with bits_per_sample=24. The TX
++		 * CODEC DMA port rejects bit_width 32 (AFE returns EINVAL),
++		 * so tell AFE the same 24 valid bits it gets for S24_LE.
++		 */
++		cfg->bit_width = 24;
++	} else {
++		cfg->bit_width = params_width(params);
++	}
+ 	cfg->sample_rate = params_rate(params);
+ 	cfg->num_channels = params_channels(params);
+ 
+diff --git a/sound/soc/qcom/qdsp6/q6asm-dai.c b/sound/soc/qcom/qdsp6/q6asm-dai.c
+index 2055a7b36..44a047f82 100644
+--- a/sound/soc/qcom/qdsp6/q6asm-dai.c
++++ b/sound/soc/qcom/qdsp6/q6asm-dai.c
+@@ -97,7 +97,7 @@ static const struct snd_pcm_hardware q6asm_dai_hardware_capture = {
+ 				SNDRV_PCM_INFO_INTERLEAVED |
+ 				SNDRV_PCM_INFO_PAUSE | SNDRV_PCM_INFO_RESUME),
+ 	.formats =              (SNDRV_PCM_FMTBIT_S16_LE |
+-				SNDRV_PCM_FMTBIT_S24_LE),
++				SNDRV_PCM_FMTBIT_S32_LE),
+ 	.rates =                SNDRV_PCM_RATE_8000_48000,
+ 	.rate_min =             8000,
+ 	.rate_max =             48000,
+@@ -166,7 +166,7 @@ static const struct snd_pcm_hardware q6asm_dai_hardware_playback = {
+ 				  SNDRV_PCM_RATE_176400 |		\
+ 				  SNDRV_PCM_RATE_192000),		\
+ 			.formats = (SNDRV_PCM_FMTBIT_S16_LE |		\
+-				    SNDRV_PCM_FMTBIT_S24_LE),		\
++				    SNDRV_PCM_FMTBIT_S32_LE),		\
+ 			.channels_min = 1,				\
+ 			.channels_max = 4,				\
+ 			.rate_min =     8000,				\
+-- 
+2.43.0
+

@@ -1981,3 +1981,50 @@
 - 恢复办法：`systemctl enable --now <timer|service>`；user 级
   `systemctl --global unmask ubuntu-insights-collect.timer` 等并删
   `~/.config/systemd/user/` 的 mask 链接（或 `systemctl --user unmask ...`）。
+
+### 2026-12-25 06:44–07:12：音频位深——播放/采集都改为 S32_LE（24 valid bits in 32-bit container），kernel #63
+
+- **改前（kernel #61）**：
+  - ALSA `hw:0,0` 播放 `--dump-hw-params`：`S16_LE S24_LE S32_LE S24_3LE`，1–8 ch，
+    8–192 kHz。patch 0041 已让 q6asm 发 V3 PCM format block：S32_LE 按
+    `bits_per_sample=24` + `sample_word_size=32` 发（ADSP 拒绝 32 valid bits）。
+  - ALSA `hw:0,1` 采集：`S16_LE S24_LE`，1–4 ch，8–48 kHz。
+    `wcd938x-sdw-tx` DAI 的 capture.formats 写着 S16_LE（AsoC DPCM 实际不拦
+    S24_LE，见下）；WirePlumber 把 sink 设 `audio.format=S24LE`（→ ALSA **S24_3LE**），
+    source 设 `S16LE` + `audio.rate=48000`。
+  - 只把 WirePlumber source 改成 `S24_32LE`（PipeWire 的 24-in-32 名字；ALSA 是
+    S24_LE）能录、hw_params 显示 S24_LE；但数据是 **24-bit MSB 对齐在 32-bit
+    word**（低 8 位恒 0；例 0xFE271500 → 有符号 32 位值 −121067）。ALSA S24_LE
+    语义是 low-24 对齐，所以这就是之前的 “q6asm capture S24_LE 错位”；当时因此把
+    采集固定为 S16LE。PipeWire 里写 `S24LE` 会变成 ALSA S24_3LE，捕获列表里没有 →
+    `spa.alsa: hw:TB9707F,1c: no format found (def:271) formats:S16_LE S24_LE`。
+- **修复（patch 0065，kernel #63，WSL HEAD `9af8b31a7`）**：
+  - `q6asm-dai.c` capture 的 `snd_pcm_hardware.formats` 与 DAI capture formats：
+    `S16_LE | S24_LE` → `S16_LE | S32_LE`（去掉会 8-bit 错位的 S24_LE）。
+  - `q6afe-dai.c` `q6dma_hw_params()`：S32_LE capture 时 `bit_width=24`。
+    原因：TX CODEC DMA 端口拒绝 bit_width=32 —— `AFE enable for port 0xb037
+    failed -22` / `DSP returned error[1]` / `ASoC error (-22): ...
+    snd_soc_dai_prepare() on TX_CODEC_DMA_TX_3`；24 与 S24_LE 时相同、合法。
+  - q6asm-dai 已有 S32_LE → `bits_per_sample=24`、`container_bits=32`；
+    `q6asm_open_read(q6asm_enc_cfg_blk_pcm_format_support)` 仍收到 24。
+  - WirePlumber `51-y700-format.conf`：sink + source 都 `audio.format="S32LE"`
+    （仓库 `rootfs/51-y700-format.conf` 已改，设备 `/etc/wireplumber/...` 已部署）。
+- **验证（#63，`uname -a` 已确认）**：
+  - 播放：greeter 会话 `pw-play /tmp/tone_s24.wav` → `/proc/asound/card0/pcm0p/sub0/
+    hw_params` = `format: S32_LE`、48000、2ch，dmesg 无 AFE/ASoC 错误；麦克风录到
+    440 Hz（Goertzel 440≈1.25e8，邻频 ~2e6）。
+  - 采集：WirePlumber source = S32LE、48 kHz → `pw-record --format s32` 成功
+    （不再 -22），`hw_params format: S32_LE`；数据 min/max ≈ −3.1e7/+4.6e7（32-bit
+    signed），低字节恒 0（24 valid bits MSB 对齐），与 16-bit 采集同量级（0.7% FS）。
+  - **注意**：两次重启（#62→#63）后系统停在 GDM 登录界面，没有 uid 1000 会话；
+    以上用 greeter 会话（uid 60578）的 PipeWire 验证；用户登录后的新会话加载同一
+    `/etc/wireplumber` 配置，同样 S32LE。
+- **边界**：这是“32-bit container + 24 valid bits”，不是真 32-bit 分辨率：ADSP
+  ASM 对 bits_per_sample=32 返回 error[9]，所以 S32_LE 在 q6asm-dai 里一直映射
+  bits_per_sample=24。S16_LE 播放/采集仍保留；24-bit 紧凑(S24_3LE)播放也仍可用；
+  采集不再提供 S24_LE（对齐错的格式）。
+- **构建/刷机**：`work/build_final.sh` → kernel #62（中间版，audio32，superseded）
+  → #63；`work/pack_stage.sh audio32b` → `artifacts/boot/boot-y700-7.3.10-audio32b.img`
+  32,800,768 B sha256 `74848ffb7706f4d77deee92c1e73b537928fbb7c1b36c22ec18bf8e4c19adeb5`；
+  用 `work/camera/flash_camera.py` 只写 boot_a、回读 SHA 一致后 reboot → #63。
+  回退：boot_a 可刷 `boot-y700-7.3.10-r6.img` (#61) / r3 等。

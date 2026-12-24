@@ -119,6 +119,18 @@
   `Volume: 0.00 [MUTED]`，导致“100% 仍很小”。取消静音并设 1.0 后用户确认正常。
   硬件 `SPK1/2 Digital PCM Volume=409`、`Analog PCM Volume=3` 是 stock 值。
 
+- **位深（2026-12-25，kernel #63）**：播放/采集现都走 `S32_LE` = 32-bit 容器 +
+  24 valid bits（ADSP ASM 拒 bits_per_sample=32，q6asm-dai 的 S32_LE 映射到 24；
+  不是真 32-bit 分辨率）。WirePlumber 配置在 `51-y700-format.conf`：sink、source
+  都 `audio.format="S32LE"`。**采集不要用 S24_LE**：ADSP 的 24-bit 采集数据是
+  MSB 对齐在 32-bit word（低 8 位 0），而 ALSA S24_LE 期望 low-24 对齐 →
+  “8-bit 错位”；把采集按 S32_LE 暴露才对（patch 0065）。另外 `q6afe` TX CODEC
+  DMA 端口拒 bit_width=32（`AFE enable for port 0xb037 failed -22`），故
+  `q6dma_hw_params()` 对 S32_LE capture 传 bit_width=24。PipeWire 格式名坑：
+  PipeWire `S24LE` = ALSA S24_3LE（采集不支持），24-in-32 是 `S24_32LE`；
+  `S32LE` = ALSA S32_LE。用 `pw-record --format s32`（不是 s24_32），并看
+  `/proc/asound/card0/pcm1c/sub0/hw_params` 的 format 验证。
+
 ## 7. DTS 告警与 dmesg
 
 - 按 vendor fragment@47：`&vamacro` 加
