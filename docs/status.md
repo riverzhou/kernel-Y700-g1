@@ -1952,3 +1952,32 @@
 - 已部署 `/usr/local/sbin/y700-screen-toggle.py`（sha256 `fa4e8b47…`，与仓库
   `scripts/y700-screen-toggle.py` 相同），服务 `y700-screen-toggle` active；
   旧文件备份在设备 `/root/y700-screen-toggle.py.bak-*`。
+
+### 2026-12-25 06:39：按用户要求只清理“周期任务”（省电）
+
+- 用户明确：只修“周期任务”这一条；WiFi powersave、BT、USB/DP runtime PM、传感器、
+  自动挂起、亮度/刷新率等会影响使用,均不动。
+- system 级 `disable --now`：`update-notifier-download.timer`、
+  `update-notifier-motd.timer`、`ua-timer.timer`、`sysstat-collect.timer`、
+  `sysstat-rotate.timer`、`sysstat-summary.timer`、`unattended-upgrades.service`。
+  本机 `apt-daily.timer`/`apt-daily-upgrade.timer` 原本就是 disabled，所以
+  `unattended-upgrades.service` 实际上只是
+  `unattended-upgrade-shutdown --wait-for-signal` 的等待进程，没在升级；禁用后
+  没有自动升级触发（原本也没有）。`sysstat.service` 仍 enabled（boot oneshot，
+  计时器已 disable）。
+- **user 级 unit 必须全局 mask**：`ubuntu-insights-collect.timer`、
+  `ubuntu-insights-upload.timer`、`launchpadlib-cache-clean.timer` 在
+  `/etc/systemd/user/timers.target.wants` 全局启用；只对 uid 1000
+  `systemctl --user disable` 会输出 “enabled in global scope” 失败。
+  已 `systemctl --user mask`（~/.config/systemd/user/<unit> -> /dev/null）+
+  `systemctl --global mask`（/etc/systemd/user/<unit> -> /dev/null）。
+  另外 root 的 user manager（`user@0`；ssh 会话常用）也跑它们——日志里
+  06:35/06:37/06:39 的 ubuntu-insights 就是；mask 后对
+  `XDG_RUNTIME_DIR=/run/user/0 systemctl --user daemon-reload` 并 `--user stop`
+  这些 timer，`--user is-enabled` 全 masked，`--user list-timers` 无它。
+- 验证：`systemctl list-timers --all` 只剩 `anacron.timer`、`dpkg-db-backup.timer`、
+  `logrotate.timer`、`systemd-tmpfiles-clean.timer`、`apport-autoreport.timer`
+  （inactive）；`systemctl --failed` 空。这些常规维护保留未动。
+- 恢复办法：`systemctl enable --now <timer|service>`；user 级
+  `systemctl --global unmask ubuntu-insights-collect.timer` 等并删
+  `~/.config/systemd/user/` 的 mask 链接（或 `systemctl --user unmask ...`）。
