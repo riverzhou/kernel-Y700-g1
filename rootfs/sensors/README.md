@@ -22,14 +22,20 @@
   - 用户已实测：原生自动旋转横屏/竖屏方向正确、跟随正常；锁定→解锁不再闪竖屏。
     连接鼠标时 Mutter 的 `touch-mode=false`，自动旋转停止（这是接受的行为）。
 - 另外 `tb9707f-fastrpc.service` 已 disable；GNOME 环境光调节
-  `gsettings set org.gnome.settings-daemon.plugins.power ambient-enabled false`，
-  使用 `tb9707f-als.service` 的平滑自动亮度；GDM greeter 也设置 `ambient-enabled=false`。
+  `gsettings set org.gnome.settings-daemon.plugins.power ambient-enabled false`；
+  GDM greeter 也设置 `ambient-enabled=false`。
+- **2026-12-24 用户要求关闭自动调光**（r6 最终状态）：`tb9707f-als.service` 已
+  `disable --now`（inactive/disabled），手动亮度 **1234/2047**。早前默认 enable 的
+  `graphical.target` 会在重启后自动拉高亮度；现在默认关闭，不要擅自 enable。
+  需要时用 `systemctl enable --now tb9707f-als.service`。`ambient-enabled` 仍 false。
 - iio 服务用 `Restart=always`、`RestartSec=1`、`StartLimitIntervalSec=0` 重试到 SLPI
   传感器发现完成；**不要加 ExecStartPre sleep**（8 秒等待曾让开机黑屏从约 6 秒增至约
   12 秒）。
 - `y700-als-toggle` + `y700-als-toggle.desktop` + `50-y700-als.rules`：在 GNOME
-  应用列表提供“Y700 自动亮度”开关，允许本地桌面用户（UID 1000）无密码启停
-  `tb9707f-als.service`。已实测 active→inactive→active。
+  应用列表提供“Y700 自动亮度”开关，允许本地桌面用户（UID 1000）无密码
+  `start`/`stop` `tb9707f-als.service`；**只对当次启动有效，不改变 enable 状态**
+  （原实测 active→inactive→active；r5 重启后因默认 enable 被拉起，这是亮度回升
+  的原因）。r6 已 disable 服务；要持久启用请手动 enable --now。
 - `y700-rotate-app` + `y700-rotate-toggle.desktop`：GNOME 应用列表的“Y700 屏幕旋转”
   打开 GTK4 状态窗口，显示“自动旋转已开启/旋转已锁定”及当前开关，并直接绑定
   `orientation-lock` GSetting。`y700-rotate-toggle` 保留为 CLI 切换器。

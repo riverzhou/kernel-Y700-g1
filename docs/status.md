@@ -1846,3 +1846,16 @@
   touch devices NVTCapacitiveTouchScreen/Pen 存在；dmesg 无 WARNING/Call trace。
   resume 后的 SLPI sensor_process crash→remoteproc recover（每轮）及 I2C/gauge 温度
   瞬态是既有残留，未导致失败。
+
+### 2026-12-24 r6：文档、配置和 patch 审计发布（kernel #61 不变）
+
+- 重新打包 r6：`work/pack_stage.sh r6` 从 WSL `a9c46c568` / build-next #61 产出
+  `artifacts/boot/boot-y700-7.3.10-r6.img`、`Image-r6.gz`，SHA-256 与 r5 **完全相同**
+  （`75ffb11f...` / `8b6e8203...`），无需重刷；device boot_a 仍为这些字节。
+- 全量梳理 16 个我方 patch（0049–0064）：从 0049 父 `87a48caa333d` 起在临时
+  worktree 逐个 `git am`，16 提交产生的内容与 WSL HEAD a9c46c568 相同，仅
+  `sm8250-lenovo-tb9707f.dts` 有 CRLF/LF 行尾差异（ignore EOL 后无 diff）；
+  16/16 hash/顺序/patch-id 通过。详见 patches/README.md 的 r6 审计。
+- README/AGENTS/patches README/rootfs sensors README 更新：r6 是文档/配置发布、无新内核；
+  自动亮度当前 disabled/inactive 且亮度1234；手动三轮+最新 boot 两次 s2idle 验证；
+  最终系统审计记录见上一节；GDM 登录界面电源键 caveat 保留。

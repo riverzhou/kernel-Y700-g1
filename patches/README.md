@@ -1,68 +1,70 @@
-# Kernel patch 清单与审计（最终版，2026-12-23）
+# Kernel patch 清单与审计（r6 最终版，2026-12-24）
 
-基线：上游 Linux v7.3.10（`ea5adf2e9e93`），WSL 源码树 `/home/<user>/y700/linux`，分支 `y700-7.3.10`。
-在 v7.3.10 之上共 62 个提交：ShioUmiusi 的 48 个编号 patch 中应用 **46** 个（跳过 0019、0027），
-再叠加我们整理后的 **16 个**提交（`0049`–`0064`，线性、每提交一个逻辑主题）。
+基线：上游 Linux v7.3.10（`ea5adf2e9e93`），WSL 源码树 `/home/<user>/y700/linux`，
+分支 `y700-7.3.10`。v7.3.10 之上共 62 个提交：ShioUmiusi 的 48 个编号 patch 中
+应用 **46** 个（跳过 0019、0027），再叠加我们整理后的 **16 个**提交
+（`0049`–`0064`，线性、每个提交一个逻辑主题）。
 
-发布 r1 的源码 HEAD 为 `da6fa913f`，tag `y700-7.3.10-r1`，build **#39**，
-镜像 `artifacts/boot/boot-y700-7.3.10-y700.img`。2026-12-23 的传感器/视频开发版
-HEAD 为 `0934a0ed2`（增加 0055/0056）；发布 r2 从当前源码做 clean rebuild，build **#1**，
-当前 boot_a 为 `artifacts/boot/boot-y700-7.3.10-va6.img`
-（SHA-256 `c7378ed0…34dd531`）。
-
-**最终正式版（2026-12-24，tag `y700-7.3.10-r5`，标准 GDM/GNOME）**：
-WSL HEAD 为 `a9c46c568`（0064 面板保留电源轨；下为 0063 guard、0062 gauge sysfs），
-当前 boot_a 为 `artifacts/boot/boot-y700-7.3.10-r5.img`（kernel **#61**，SHA-256
-`75ffb11fa16a809318792825725d6ec83967afbca1aebc1edc1a9dc1b05ea943`）。
-上一版：`y700-7.3.10-r3` / camera14 #58（SHA-256
-`4f9a5250a588d5f33736d642fc271c0c44cecd63ee9b3ea11e41324490cc0e9d`）；历史相机
-测试内核 camera13 #57（SHA-256 `ac6182d9ff7b682f5e00cc52a72fb43495545dea1feed2416fa3e5277cef6d42`）。
-注意：r4（#59）当时另有一个已撤回的旧 0063（禁 LAB/IBB 的坏 DTS，导致花屏），
-**不是**当前编号 0063；当前 0063 是 charger guard，0064 是面板保留轨。
+**最终发布 r6（2026-12-24）**：r6 是文档/配置/补丁审计发布，**无新内核**。
+WSL HEAD 仍为 `a9c46c568`（0064 面板保留电源轨）；boot image
+`artifacts/boot/boot-y700-7.3.10-r6.img` 与 r5 镜像字节相同（SHA-256
+`75ffb11fa16a809318792825725d6ec83967afbca1aebc1edc1a9dc1b05ea943`，kernel **#61**）。
+上一版 r5 为同一内核的 s2idle 修复发布；r3/camera14 #58、camera13 与 va6 仍保留为回退。
+r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回、tag 删除；**旧 0063 不是
+当前 0063**，当前 0063 是 charger guard，0064 是面板保留轨。
 
 ## 状态汇总
 
-- `patches/0001`–`0048`：ShioUmiusi 原始 patch（保留原始编号与文件，便于追溯）；
+- `patches/0001`–`0048`：ShioUmiusi 原始 patch（保留原始编号与文件，便于追溯）。
   - 已应用：0001–0018、0020–0026、0028–0048（46 个）；
-  - **0019 未应用**：`qcom_smbx` SMB5 充电写路径，出于硬件安全（充电/电压参数未逐项核对）跳过；
-  - **0027 不应用**：v7.3.10 上游已包含等价修复；
-  - **0004 部分被取代**：其“内嵌 DTB 交换”方案已由我们的 0049 删除，改为 ABL-DTB；
+  - **0019 未应用**：`qcom_smbx` SMB5 充电写路径，出于硬件安全（充电/电压参数未逐项
+    核对）跳过；**0027 不应用**：v7.3.10 上游已含等价修复；
+  - **0004 部分被取代**：其“内嵌 DTB 交换”方案由我们的 0049 删除，改为 ABL-DTB；
     0004 其余效果保留在源码树历史中。
-- `patches/0049`–`0064`：我们自己的 16 个 patch（`git format-patch` 生成，含 commit
-  message），对应当前 WSL 分支顶部 16 个提交；0055/0056 为传感器/视频修复，
-  0057–0061 为相机驱动、设备树、GT9768/VAF 与 libcamera 接口，0062 补上
-  `GAUGE_VOLTAGE` sysfs 属性（消掉启动 `Property 76 skipped` 告警），0063 为
-  suspend 时 charger policy work I2C guard（`d9d63e1a2`），0064 为面板首次 init
-  成功后保留四电源轨（`a9c46c568`，不改电压/电流值）。
-- 本目录共 64 个 `.patch` = 48 个 Shio 编号 patch + 16 个我们的 patch；另有 README 与
+- `patches/0049`–`0064`：我们自己的 **16 个** patch（`git format-patch` 生成，含
+  commit message），对应当前 WSL 分支顶部 16 个提交。主题分组：
+  - 0049–0051：ABL-DTB/启动告警清理、CS35L45 修正、WiFi/BT/音频/DisplayPort DTS；
+  - 0052–0054：bq27xxx charge voltage、Y700 PM8150B stock charger、PD sink PDOs；
+  - 0055–0056：IRIS 硬解/VA-API、SLPI/CDSP/Venus DTS；
+  - 0057–0061：前后摄传感器、CAMSS/CCI DTS、GT9768 VCM、VAF supply、libcamera 所需
+    hblank/vblank + selection；
+  - 0062–0064：`GAUGE_VOLTAGE` sysfs 属性、suspend 时 charger policy I2C guard、
+    **s2idle 面板电源轨保留修复**（不改任何电压/电流值/时序）。
+- 本目录共 **64 个 `.patch` = 48 个 Shio 编号 patch + 16 个我们的 patch**；另有 README 与
   `userspace/`。没有未审计文件。
-- **2026-12-24 最终审计（HEAD `a9c46c568`）**：WSL `git log` 共 63 条 =
-  上游 v7.3.10 基线 1 + 46 个 Shio 已应用提交 + 16 个我们的提交（0049–0064）；
-  `ea5adf2e9e93..HEAD` 共 62 个提交。0019、0027 未应用。
-  - 16 个我们的 patch 文件逐项解析 `From <sha>`，对每个 commit 运行
-    `git show | git patch-id --stable` 与 patch 文件的 `git patch-id --stable` 比较：
-    **16/16 哈希存在且 patch-id 完全一致**；提交顺序与 0049→0064 一致。
-  - 总文件数：64 个 `.patch` = 48 个 Shio 编号 patch + 16 个我们的 patch；
-    另有 `userspace/` 的 2 个用户态补丁（0003/0005）与 README，无未审计文件。
-  - 历史 Shio 审计备注（保留）：0025 的提交 Subject 为
-    `usb: dwc3: disable for USB_ROLE_NONE`（文件 Subject 带 `[RFC/PATCH 1/2]`，
-    对应提交 `33945948b`）；用户态 0003/0005 曾在 Shio 0001/0002 上做过顺序
-    `patch --dry-run` 验证。0057–0061 的用户态配套源码在 `rootfs/camera/`
-    （不增加内核补丁编号）。
-  - 依赖/主题分组：0049–0051 启动/音频/连接基础；0052–0054 电池计量与充电策略；
-    0055–0056 IRIS 硬解与 SLPI/CDSP/Venus；0057–0061 相机驱动/DTS/VCM/libcamera
-    接口；0062 仅修复 `GAUGE_VOLTAGE` sysfs 属性表项。0053 的充电策略是唯一
-    涉及充电参数写入的提交，最终回归后仍保持 Charging；异常 AICL 滞留的排障见
-    docs/charging.md §11，未新增写参数补丁。
+
+### 2026-12-24 r6 全量审计（仅针对我们的 16 个补丁）
+
+- WSL `git log` 共 **63 条** = 上游 v7.3.10 基线 1 + 46 个 Shio 已应用提交 + 16 个
+  我们的提交（0049–0064）；`ea5adf2e9e93..HEAD` 共 62 个提交。0019、0027 未应用。
+- 逐个解析 16 个 patch 文件中的 `From <sha>`：**16/16 hash 存在于 WSL 仓库，顺序
+  严格为 0049→0064，`git patch-id --stable` 与对应 commit 的 `git show` 完全一致
+  （16/16）**。改动文件数（0049→0064）依次为 15, 3, 1, 3, 1, 1, 7, 1, 4, 1, 1, 1, 1, 1, 1, 1
+  （合计 43 次文件修改；审计输出在本机 `work/camera/patch_audit_r6.txt`，不入库）。
+- **独立重放**：以 0049 的父提交 `87a48caa333d` 为基点，在临时 `git worktree` 中按
+  0049→0064 顺序 `git am` 16 个导出的 patch，产生 16 个提交；结果树的全部文件内容
+  与 WSL HEAD `a9c46c568` 相同，唯一差异是
+  `arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dts` 的 CRLF 行尾（WSL HEAD 为
+  CRLF，导出/重放为 LF；`git diff --ignore-space-at-eol` 为空，非内容差异）。
+- 总文件数：**64 个 `.patch` = 48 个 Shio 编号 patch + 16 个我们的 patch**；另有
+  `userspace/` 的 2 个用户态补丁（0003/0005）与 README，无未审计文件。
+- 历史 Shio 审计备注（保留）：0025 的提交 Subject 为
+  `usb: dwc3: disable for USB_ROLE_NONE`（文件 Subject 带 `[RFC/PATCH 1/2]`，
+  对应提交 `33945948b`）；用户态 0003/0005 曾在 Shio 0001/0002 上做过顺序
+  `patch --dry-run` 验证。0057–0061 的用户态配套源码在 `rootfs/camera/`
+  （不增加内核补丁编号）。
+- 依赖/主题说明：0053 的充电策略是唯一涉及充电参数写入的提交，最终回归后仍保持
+  Charging；AICL 滞留排障见 docs/charging.md §11，未新增写参数补丁。0063 只加
+  suspend guard；0064 只保留首次成功 init 的电源轨并跳过 resume 的 regulator_enable，
+  没有修改电压/电流/寄存器值或 vendor 时序；**r4 的禁 LAB/IBB 方案已撤回，不能再试**。
 - `patches/userspace/` 另存用户态补丁（不属于内核补丁计数）：
-  - `0003-iio-sensor-proxy-broadcast-presence.patch`：iio-sensor-proxy 3.9 向所有客户端
-    广播初始/热插拔 `Has*` 属性，修复 Mutter 的 claim 死锁；构建必须
+  - `0003-iio-sensor-proxy-broadcast-presence.patch`：iio-sensor-proxy 3.9 向所有
+    客户端广播初始/热插拔 `Has*` 属性，修复 Mutter 的 claim 死锁；构建必须
     `-Dssc-support=enabled`。
-  - 旧的 `0004-iio-sensor-proxy-proper-90deg-matrix.patch` 已删除：90° 矩阵只在旧 helper
-    直接设置 DisplayConfig transform 时有效，与 Mutter 原生 panel orientation 叠加会差 90°。
-    最终原生方案保留 Shio 0002 的 180° fallback 矩阵和 DTS `rotation = <90>`。
-  - `0005-iio-sensor-proxy-broadcast-orientation.patch`：把 orientation/tilt 属性变化也
-    广播给未 claim 的客户端；最终原生方案与 Shio 180° 矩阵 + DTS rotation=90 一起使用。
+  - 旧的 `0004-iio-sensor-proxy-proper-90deg-matrix.patch` 已删除；最终原生方案保留
+    Shio 0002 的 180° fallback 矩阵和 DTS `rotation = <90>`。
+  - `0005-iio-sensor-proxy-broadcast-orientation.patch`：把 orientation/tilt 属性变化
+    也广播给未 claim 的客户端；与 Shio 180° 矩阵 + DTS rotation=90 一起使用。
 
 ## 我们的 patch（0049–0064）
 
