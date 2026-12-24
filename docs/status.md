@@ -1796,3 +1796,26 @@
     + freedreno ICD）保留且 Xvfb 下验证渲染成功；GNOME Shell 仍 EGL/OpenGL。结论：
     “标准 GNOME Shell 全 Vulkan”目前无法靠配置/重编译实现，需独立开发 Mutter
     Vulkan backend。
+
+### 2026-12-24 00:27–00:28 用户手动验证 r5/#61 s2idle 成功
+
+- 标准 GDM/GNOME、kernel #61（r5）、taint=0。用户在 GNOME 桌面完成三轮
+  “菜单挂起 → 等待几秒 → 物理电源键短按”：00:27:12→00:27:20（success=2）、
+  00:27:36→00:27:46（success=3）、00:28:04→00:28:13（success=4）。每轮日志有
+  `Power key pressed short` → `PM: suspend exit` → `reusing retained panel power rails
+  across unprepare`；`suspend_stats success=4 fail=0`（含此前1次 GDM RTC）、`taint=0`；
+  gnome-shell `--mode=ubuntu` 进程在唤醒后仍存活；bl_power=0、dpms=On；无
+  IBB timeout、failed enable、NVT download failure 或 call trace。
+- 仍存在既有 SLPI sensor_process crash→remoteproc recover、I2C/gauge temp 瞬态（每次
+  resume 的 dmesg err 有）；不属于本次唤醒阻断，不再处理。
+- **GDM 登录界面坑**：用户手动测试前一度反馈“桌面进不去”；在 GDM 时日志显示
+  `Power key pressed short` → gnome-shell `endSessionDialog`（无 XDG_SESSION_ID 的 JS
+  error）。原因：GDM greeter 的 `org.gnome.settings-daemon.plugins.power power-button-action`
+  为 `interactive`、`idle-delay=300`；在登录界面按电源键弹关机/重启 dialog 而不是
+  唤醒桌面。`systemctl restart gdm3` 后用户成功登录（进入 uid1000 的 GNOME，此后
+  用户级 `power-button-action='nothing'`，桌面里电源键测试三轮成功）。未把
+  greeter 的 dconf 写入做得持久（GDM 在 restart 时重载 defaults）；不要将“登录界面
+  按电源键”当作点亮/唤醒方式，若屏幕黑可用触摸或重启 gdm3。这属于登录界面设置，
+  不影响已登录 GNOME 的 suspend/resume。
+- 用户已确认“没问题就提交 git 收工”。发布 r5 tag `y700-7.3.10-r5`，镜像
+  `boot-y700-7.3.10-r5.img` / #61；r3/camera14 #58 保留回退。

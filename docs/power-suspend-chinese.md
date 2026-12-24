@@ -227,3 +227,16 @@ ibus-gtk4
   `boot-y700-7.3.10-r5.img` / #61，SHA-256
   `75ffb11fa16a809318792825725d6ec83967afbca1aebc1edc1a9dc1b05ea943`。
   物理电源键/触摸仍建议用户手测确认；既有 SLPI sensor crash 与 I2C 温度瞬态仍在。
+
+### 2026-12-24 00:27–00:28 用户手动实测通过
+
+- kernel #61 / r5，标准 GDM/GNOME；三轮 GNOME 桌面 suspend → 物理电源键唤醒：
+  00:27:12→00:27:20、00:27:36→00:27:46、00:28:04→00:28:13；
+  `suspend_stats success=4 fail=0`（含早前1次 GDM RTC）、taint=0；gnome-shell
+  --mode=ubuntu 存活、bl_power=0/dpms=On，每轮日志有 `reusing retained panel
+  power rails across unprepare`，无 IBB/NVT/panel error。SLPI sensor crash 与 I2C
+  temp 瞬态仍在，未阻断唤醒。
+- GDM 登录界面（非已登录桌面）的 greeter 默认 `power-button-action=interactive`，
+  在登录界面按电源键会打开 end-session dialog；曾因此误以为“桌面进不去”。重启
+  gdm3 后用户成功登录；登录后桌面内的用户设置为 nothing，物理电源键实测成功。
+  不要在 GDM 登录界面把电源键当点亮键。

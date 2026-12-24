@@ -184,7 +184,14 @@
   GDM + logind `systemctl suspend` + RTC success=1 fail=0、taint=0、GDM active、
   gnome-shell 存活、bl_power=0、dpms=On。日志无 IBB timeout、无 failed enable、无 NVT
   failure。已有残留：SLPI sensor_process crash→remoteproc recover、I2C/gauge temp 瞬态。
-  仍建议用户手按一次物理电源键确认触摸。(RTC 自动唤醒已验证 panel resume 路径。)
+  **用户手动实测通过（2026-12-24 00:27–00:28）**：GNOME 桌面 3 次 suspend → 物理
+  电源键唤醒（00:27:12→20、00:27:36→46、00:28:04→13）；suspend_stats success=4
+  fail=0（含此前1次 GDM RTC）、taint=0、gnome-shell --mode=ubuntu 存活、bl_power=0、
+  dpms=On、无 IBB/panel/NVT error。用户已确认可收工。
+  注意 GDM 登录界面的 power-button-action 默认 interactive：在 GDM 登录界面按电源键
+  会开机/重启 endSessionDialog 而不是唤醒桌面；2026-12-24 曾因此误以为进不了桌面，
+  `systemctl restart gdm3`/唤醒 greeter 后用户成功登录。不要在 GDM 登录界面用电源
+  键当唤醒键。
 - **Vulkan 边界**：标准 GNOME Shell / Mutter 50.1 无 Vulkan compositor。实测
   libmutter-18 / mutter-cogl / mutter-clutter / gnome-shell 中 Vulkan token 均为 0，
   ldd 无 libgtk4；GNOME 50/51 发布说明没有 Shell Vulkan 后端；上游 issue #2606 是
