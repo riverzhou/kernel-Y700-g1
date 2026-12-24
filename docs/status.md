@@ -2028,3 +2028,45 @@
   32,800,768 B sha256 `74848ffb7706f4d77deee92c1e73b537928fbb7c1b36c22ec18bf8e4c19adeb5`；
   用 `work/camera/flash_camera.py` 只写 boot_a、回读 SHA 一致后 reboot → #63。
   回退：boot_a 可刷 `boot-y700-7.3.10-r6.img` (#61) / r3 等。
+
+### 2026-12-25 07:20–07:36：GDM 登录界面“卡住”的根因（ScreenSaver 被误用到 greeter）与默认 96 kHz/24-bit（kernel #64）
+
+- **现象**：用户报告“登录界面卡住（进过 gnome 又休眠了然后再进进不去了）”。
+- **根因**：06:21 部署的 `y700-screen-toggle` 在熄屏时对**所有** `/run/user/*/bus`
+  都调用 `org.gnome.ScreenSaver.SetActive(true)`，其中也包括 **GDM greeter**
+  （gdm-greeter / gdm-greeter-2，uid 60578）。GDM greeter 的 dconf 是
+  `lock-enabled=true`、`idle-delay=300`、`idle-activation-enabled=true`（普通用户
+  river 是 `lock-enabled=false`、`idle-delay=0`）；在 greeter 上调
+  `ScreenSaver.SetActive(true)` 会进入它的 screen-shield/lock 状态，之后我们从
+  power-key 唤醒时调用 `SetActive(false)` 并不能把 greeter 的登录 UI 恢复 →
+  登录界面卡住。证据：本 boot 没有任何 gdm-password 认证记录（用户多次按电源键，
+  我们甚至用 uinput 注入 x+Enter 也没产生 pam_unix 记录）；dmesg/gnome-shell 无
+  报错。`systemctl restart gdm3` 之后（07:25 起）用户立刻在 07:25:47 成功登录
+  （session 58），说明登录本身、PAM、驱动都正常。
+- **修复**：`scripts/y700-screen-toggle.py` 的 `gnome_screensaver_set()` 跳过
+  `pw.pw_name.startswith("gdm")` 的会话（greeter 只保留 `bl_power` 回退；它自己的
+  GDM screen saver 不碰）。普通用户会话的 ScreenSaver 熄屏/亮屏不动。部署后验证：
+  07:35:50 idle 熄屏只有 `screen off`（**没有** `gnome screen saver active`），
+  `bl_power=1`、`dpms=On`；uinput 唤醒 07:36:20 `screen on`、`bl_power=0`。
+  （重起 gdm3 还会把 greeter 用户名变成 gdm-greeter-2，startswith("gdm") 都能匹配。）
+- **默认 96 kHz / 24-bit 目标**（用户 07:21 指定）：
+  - PipeWire `/etc/pipewire/pipewire.conf.d/99-y700-rates.conf`：
+    `default.clock.rate=48000→96000`；`allowed-rates` 仍 `[44100 48000 88200 96000]`
+    （44.1/48/88.2/96 的流按源 rate 走线，避免不必要重采样；空闲时 clock.rate
+    回到 96000。若要“永远 96k”，把 allowed-rates 只留 96000 即可）。
+  - WirePlumber `51-y700-format.conf`：input `audio.rate=48000→96000`；sink/source
+    仍 S32LE（24 valid bits）。
+  - **patch 0066**（WSL `25ea02c2b`，kernel #64）：`q6asm_dai_hardware_capture`
+    `.rates=8000_48000→8000_192000`、`.rate_max=48000→96000` — 之前 48k 上限
+    卡在这里（lpass-tx-macro 已支持 96k、WCD938X TX rate mask 已有 96k）。
+  - **验证（#64，07:33）**：`pw-metadata -n settings clock.rate='96000'`；
+    source `audio.rate=96000`；`pw-record --rate 96000` → hw_params
+    `S32_LE rate 96000`（成功，数据非零）；96k 文件播放 → hw_params rate 96000
+    （之前 #63 已验证）；48k 文件播放 → hw_params 48000（allowed-rates 让它跟随源，
+    不重采样），播完 clock.rate 回到 96000。位深仍是 24 valid / 32 container。
+  - 构建/刷机：`build_final.sh`→#64，`pack_stage.sh audio96`→
+    `artifacts/boot/boot-y700-7.3.10-audio96.img` sha256
+    `ccd5d739f65d3d8d9a52b12ea2e400e453fcec6a8f3359be2fbba38e1fee1c60`；
+    `work/camera/flash_camera.py` 只写 boot_a、回读 SHA、reboot → #64。
+    刷完后设备停在 GDM 登录界面（用户需重新登录）。仓库新增
+    `rootfs/99-y700-rates.conf`。

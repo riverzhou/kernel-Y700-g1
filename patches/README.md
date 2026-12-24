@@ -184,3 +184,14 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
   `74848ffb7706f4d77deee92c1e73b537928fbb7c1b36c22ec18bf8e4c19adeb5`。
   用户态：`rootfs/51-y700-format.conf` sink+source 都 `audio.format="S32LE"`。
   详见 docs/status.md 2026-12-25 06:44 一节。
+
+### 2026-12-25 追加：`0066` 采集 96 kHz（kernel #64）
+
+- `0066-ASoC-qcom-q6asm-allow-96-kHz-capture.patch`（WSL commit `25ea02c2b`）：
+  `q6asm_dai_hardware_capture` `.rates = SNDRV_PCM_RATE_8000_192000`、
+  `.rate_max = 96000`；lpass-tx-macro / WCD938X TX 已支持 96k，之前是
+  q6asm capture 的 `rate_max=48000` 卡住。
+- kernel #64；镜像 `artifacts/boot/boot-y700-7.3.10-audio96.img` sha256
+  `ccd5d739f65d3d8d9a52b12ea2e400e453fcec6a8f3359be2fbba38e1fee1c60`。
+  用户态：PipeWire `default.clock.rate=96000`、WirePlumber input `audio.rate=96000`
+  （`rootfs/99-y700-rates.conf`、`rootfs/51-y700-format.conf`）。
