@@ -1880,3 +1880,36 @@
   `:minimize,maximize,close`；`gnome-shell --mode=ubuntu` 存活，logind 会话
   为 `Type=wayland`、`Active=yes`、`State=active`；Phosh/Phoc 进程均为 0。
   值已写入用户 dconf，跨重启保留。
+
+### 2026-12-24 傍晚 长时间 s2idle 唤醒显示异常、强制重启后 WiFi 首连超时（未完全解决）
+
+- **显示异常（新问题，r5/0064 未回退）**：用户手动 suspend 约 7 h 43 min（09:41:58→17:24:38）
+  后按电源键唤醒。日志正常：`PM: suspend exit`、`reusing retained panel power rails
+  across unprepare`，没有 ibb/panel init 错误；但用户看到亮屏花屏随后黑屏，背光可用
+  电源键开关，屏幕一直黑，约 17 s 后长按电源强制重启。唤醒后 `[NVT-ts-spi] ...
+  Recover for fw reset, FD` 只在这一次出现（此前 20+ 次 `reusing retained` 的 resume
+  都没有）。另外强制重启后 pm8xxx RTC 读数为 2026-12-22 16:14:53（RTC raw counter
+  归零，系统靠 chrony 步进校正）；之后 `sysrq-b`、`systemctl reboot` 都不再出现。
+  **根因未定位**；短 s2idle 仍然成功。待办：用 RTC alarm 做受控长时 s2idle 复现，
+  并打开 drm/dsi dynamic debug 抓取 resume 时的 bridge/panel 调用顺序。
+- **排查中的误操作**：读取 `/sys/kernel/debug/regmap/*/registers` 后系统死锁
+  （khugepaged hung task、systemd-resolved watchdog），用户再次强制重启。不要在
+  Y700 上读 regmap debugfs 的 registers 文件。
+- **WiFi（5 GHz WPA3-SAE，NetworkManager）**：长时间 s2idle 后强制重启 → 关联成功但
+  4-way handshake 超时（`Authentication with ... timed out`，没有收到 EAPOL-Key 1），
+  连续 5 次后 NM 放弃，直到手动 `nmcli connection up` 才成功。已按 OnePlus9R 的
+  经验把当前连接的 `802-11-wireless-security.pmf` 设为 1（disable PMF，不是关 WPA3）、
+  并把 `802-11-wireless.powersave` 设为 2（禁省电），两者经 netplan 回写持久化。
+  结果：SAE 仍选中；干净重启 3 s 内连上；`sysrq-b` 硬重置后先有一次约 10 s 的 4-way
+  超时，deauth 后 2 s 内自动重试成功（约 12 s 连上）。wpa debug 显示失败的那次
+  SAE 完成并 associated，但 AP 没发 EAPOL-Key 1；重试才发。推断是 AP 对未收到
+  正常 deauth 的旧 station 状态保留：PMF 开启时本地 deauth 可能不被处理→反复失败；
+  PMF disabled 后一次超时的 deauth 清掉旧状态即可成功。**第一次超时本身仍未消除**
+  （清洁重启/正常 deauth 后不存在），疑似 AP 侧；待评估 NetworkManager 侧快速重试。
+- **尝试过并回滚**：`cloned-mac-address=random` + 静态 IPv4（保持原 IP）时设备端
+  18:21:07 连接成功，但用户侧端口转发在换 MAC 后不可达（疑为网关
+  静态 ARP/DHCP 绑定）；已用预先保存的 netplan 原档 + 定时器自动恢复并重启，确认
+  恢复原 MAC 与原配置，当前连上。不要用换 MAC 的方案。
+- **当前状态（18:26）**：uptime 2 min 新 boot；wlp1s0 connected，
+  `key_mgmt=SAE`、`wpa_state=COMPLETED`、power save off、pmf disable；
+  systemctl --failed 空；`wpa_supplicant -d` 调试 drop-in 已移除。

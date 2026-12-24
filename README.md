@@ -12,6 +12,13 @@
 > compositor；Phosh 试验已全卸并恢复 GDM；GTK4 应用的 `GSK_RENDERER=vulkan` 保留。
 > 完整状态、已知限制与验证证据见 docs/status.md 末尾和 docs/lessons-learned.md。
 
+> **2026-12-24 傍晚补记（未解决，见 docs/status.md 末尾）**：一次约 7 h 43 min 的
+> s2idle 唤醒后出现「花屏→黑屏」，日志无 ibb/panel 错误（0064 未回退，短 s2idle
+> 仍正常）；根因未定位，待受控长时复现。其后强制重启导致 5 GHz WPA3-SAE 首连
+> 4-way handshake 超时；按 9R 经验把 WiFi 连接 `802-11-wireless-security.pmf`
+> 设为 disable 并关闭 powersave 后，干净重启 3 s 连上，硬重置后先有一次约 10 s
+> 超时再自动重试成功（未完全消除）。不要把该 WiFi 配置说成"已根治"。
+
 ![Kernel](https://img.shields.io/badge/kernel-7.3.10--y700%20final-blue)
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-26.04.1%20ARM64-E95420)
 ![License: GPL-2.0](https://img.shields.io/badge/license-GPL--2.0-blue)
