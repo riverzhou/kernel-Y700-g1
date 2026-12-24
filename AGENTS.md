@@ -209,6 +209,11 @@
   phosh/phoc/xdg-desktop-portal-phosh/grim 包、删除 Phosh drop-in、恢复 GDM
   display-manager.service（当前 `gdm3.service` active、`phosh.service` inactive）。
   **不要把 OnePlus9R 的方案当作标准 GNOME 的证据。**
+  - **Phosh 残留（2026-12-24 已修）**：Phosh 会话会把用户
+    `org.gnome.desktop.wm.preferences button-layout` 改成 `'appmenu:'`，purge 包
+    不会恢复该 dconf 键，导致切回 GNOME 后窗口没有最小化/最大化/关闭按钮。已在
+    登录用户会话中设为 Ubuntu 默认 `':minimize,maximize,close'`；GTK4 客户端读到
+    同一布局。复发先查该键，不要重装 GNOME 或重刷内核。
 - 当前 r3/#58/camera14 是 last-known-good 回退；r4 镜像已移至
   `artifacts/boot/withdrawn/` 且 tag 已删。回退 GDM：已是默认；如误进 Phosh，
   检查 `systemctl enable gdm3.service`。回滚内核仅写 boot_a 刷 camera14。
