@@ -106,13 +106,39 @@ ding `show-volumes=false`、`show-network-volumes=false`。Ubuntu dock 仍保留
   `current_now` 瞬时采样噪声很大（同一状态不同时刻 340–630 mA），只看趋势。
   GNOME 用户 dconf 保持 `lock-enabled=false`、`idle-delay=0`、`idle-dim=false`
   （读 gsettings 要带用户 `HOME`/`XDG_RUNTIME_DIR`，用 root 自己的 HOME 会读错）。
-- 其它省电观测（未改）：`powerprofilesctl get`=balanced；cpufreq=`schedutil`
-  （min 300 MHz，cpu0–3 max 1.8 GHz / cpu4–6 2.42 GHz / cpu7 3.19 GHz）；
-  cpuidle 只有 `WFI` 和 `cpu-sleep-0-0` 两态；WiFi `powersave` 仍关（可靠性）、
-  `bluetoothctl show` Powered=yes（当前无连接）、`a6f8800.usb` `power/control=on`、
+- 其它省电观测（未改；按用户要求只处理“周期任务”一项，其余会影响使用）：
+  `powerprofilesctl get`=balanced；cpufreq=`schedutil`（min 300 MHz，cpu0–3 max
+  1.8 GHz / cpu4–6 2.42 GHz / cpu7 3.19 GHz）；cpuidle 只有 `WFI` 和
+  `cpu-sleep-0-0` 两态；WiFi `powersave` 仍关（可靠性）、`bluetoothctl show`
+  Powered=yes（当前无连接）、`a6f8800.usb` `power/control=on`、
   `ae90000.displayport-controller` 无 DP 连接也 runtime active；
-  `iio-sensor-proxy`/`hexagonrpcd-sdsp`（自动旋转需要）常驻；
-  `ubuntu-insights`/`unattended-upgrades` 有周期任务。后续可按需逐项评估。
+  `iio-sensor-proxy`/`hexagonrpcd-sdsp`（自动旋转需要）常驻。
+
+#### 2026-12-25：只清理周期任务（用户明确只修这一项）
+
+- system 级 `disable --now`：`update-notifier-download.timer`、
+  `update-notifier-motd.timer`、`ua-timer.timer`、`sysstat-collect.timer`、
+  `sysstat-rotate.timer`、`sysstat-summary.timer`、`unattended-upgrades.service`
+  （`apt-daily.timer`/`apt-daily-upgrade.timer` 原本就是 disabled）。
+- **user 级 unit 必须 mask 才压得住**：`ubuntu-insights-collect.timer`、
+  `ubuntu-insights-upload.timer`、`launchpadlib-cache-clean.timer` 在
+  `/etc/systemd/user/timers.target.wants` 里是**全局启用**的，只在 uid 1000
+  `systemctl --user disable` 不够（还会 enabled）；用
+  `systemctl --user mask`（~/.config/systemd/user/<unit> -> /dev/null）+
+  `systemctl --global mask`（/etc/systemd/user/<unit> -> /dev/null）。
+  另外 root 的 user manager（`user@0`，ssh 会话常用）也会加载并运行
+  ubuntu-insights（日志里 06:35/06:37/06:39 就是它）：mask 后要对
+  `XDG_RUNTIME_DIR=/run/user/0 systemctl --user daemon-reload` +
+  `--user stop ...` 才停。验证 `--user is-enabled`=masked、`--user list-timers`
+  全为空。
+- 验证：`systemctl list-timers --all` 只剩 `anacron.timer`、`dpkg-db-backup.timer`、
+  `logrotate.timer`、`systemd-tmpfiles-clean.timer`、`apport-autoreport.timer`
+  （inactive）；`systemctl --failed` 空。`sysstat.service` 仍 enabled（仅 boot
+  oneshot，计时器已 disable）。
+- **保留未动**：anacron/dpkg-db-backup/logrotate/systemd-tmpfiles-clean 这些系统
+  常规维护；`apport-autoreport` 本来 inactive。
+- 需要恢复自动更新/统计时：`systemctl enable --now <timer|service>`，
+  user 级 `systemctl --global unmask ...` / `systemctl --user unmask ...`。
 
 ## 3. 软件菜单休眠/挂起与电源键唤醒
 
