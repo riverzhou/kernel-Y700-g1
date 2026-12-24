@@ -135,6 +135,12 @@ declarations), so it cannot be fixed by a driver.
     `ibb: Enabled check timed out`、无 failed enable、无 NVT firmware failure。
   - GDM + logind `systemctl suspend` + RTC：success=1 fail=0，`taint=0`；GDM active，
     gnome-shell 存活，`bl_power=0`、`dpms=On`。
+  - **用户手动 GNOME 桌面实测（2026-12-24 00:27–00:28，共三次循环）**：
+    00:27:12→00:27:20、00:27:36→00:27:46、00:28:04→00:28:13；每次
+    `Power key pressed short` → `PM: suspend exit` → `reusing retained panel power rails
+    across unprepare`。`suspend_stats success=4 fail=0`（含前次 GDM RTC），`taint=0`，
+    gnome-shell `--mode=ubuntu` 存活，bl_power=0/dpms=On；无 IBB enable/panel/NVT
+    error。
   - 休眠修复 = patch 0063（`smb5_policy_work` suspend guard，消 I2C WARNING/taint）
     + patch 0064（面板首次 init 后保留四个电源轨，unprepare 不再 disable、resume
     不再 regulator_enable；不改任何电压/电流值/寄存器时序）。r4 禁 LAB/IBB 会花屏，
