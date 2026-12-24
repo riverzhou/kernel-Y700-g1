@@ -524,3 +524,8 @@
   说“不是 Phosh”后立刻恢复原 GDM/卸载；关掉/卸载后检查 display-manager symlink、
   默认 target 和运行进程；截图可以用 grim 在 Wayland 上验证真实渲染（Phosh 试验时），
   但恢复 GNOME 后不把其配置留在系统。
+- **Phosh 的 dconf 残留**：Phosh 会话会把用户 `org.gnome.desktop.wm.preferences
+  button-layout` 改成 `'appmenu:'`，即使 purge 全部 Phosh 包，该用户配置仍保留
+  并让标准 GNOME 窗口缺少最小化/最大化/关闭按钮。恢复 Ubuntu 默认
+  `':minimize,maximize,close'` 即可，无需重装 GNOME、重启会话或重刷内核；要到
+  登录用户的会话总线上改，改完同时检查 GTK4 的 `gtk-decoration-layout`。

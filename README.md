@@ -69,7 +69,7 @@ declarations), so it cannot be fixed by a driver.
 | 音频 | ✅ QDSP6 ADSP、WCD9385 SoundWire、2× CS35L45；扬声器/麦克风/耳机；PipeWire 播放/采集正常 |
 | 网络 / 蓝牙 | ✅ QCA6390 WiFi + BT；已配对蓝牙键盘和蓝牙鼠标；A2DP 用蓝牙耳机验证（SBC，双耳测试音） |
 | 电源 / 充电 | ✅ PM8150B stock 30 W 策略、JEITA、BC1.2、终止/自动回充；PD 9V/3A 已验证（12V/2.25A 已广告）；45W PPS 未移植。最终回归时遇到 AICL 卡在 500mA：重启重新初始化恢复，电量 28→40% 且持续上升，非硬件损坏；详见 [docs/charging.md](docs/charging.md) §11 |
-| 桌面 | ✅ Ubuntu 26.04.1 + **标准 GDM / GNOME 50.1 Wayland**（mutter-18/clutter/cogl，EGL/OpenGL on Turnip）；Chrome 159；IBus 中文输入。GTK4 apps 设有 GSK Vulkan env；GNOME Shell/Mutter 无 Vulkan 后端。Phosh 试验曾按 9R 方案跑通 Vulkan，但已按用户要求全卸、GDM 恢复 |
+| 桌面 | ✅ Ubuntu 26.04.1 + **标准 GDM / GNOME 50.1 Wayland**（mutter-18/clutter/cogl，EGL/OpenGL on Turnip）；Chrome 159；IBus 中文输入。GTK4 apps 设有 GSK Vulkan env；GNOME Shell/Mutter 无 Vulkan 后端。Phosh 试验曾按 9R 方案跑通 Vulkan，但已按用户要求全卸、GDM 恢复；Phosh 留下的 `button-layout='appmenu:'` 已恢复为 Ubuntu 默认 `':minimize,maximize,close'` |
 | 登录 | ✅ 已关闭 GDM 自动登录，开机后手动登录；旧登录 keyring 已备份并重置，使新的登录 keyring 能与新登录密码配套；Chrome 可能需要重新登录一次。文档不记录用户名/密码 |
 | 挂起 / 唤醒 | ✅ **r5 引入、r6 沿用（kernel #61）**：patch 0064 面板首次初始化成功后保留 vddio/vdd/lab/ibb 电源轨（不改任何电压/电流值）；挂起后不再 IBB enable timeout，恢复时 `panel-novatek ... reusing retained panel power rails across unprepare` 并 `PM: suspend exit`。GNOME/GDM 下 logind suspend + RTC：success=1 fail=0、taint=0、GDM/gnome-shell 存活；此前 GNOME 用户会话 RTC 亦 success=1。详见 docs/status.md 2026-12-24 r5 节 |
 | 传感器（#1） | ✅ SLPI Sensor Core：重力、陀螺仪、光线、距离、罗盘均读到数据；`iio-sensor-proxy` 正常；光线用平滑的 `tb9707f-als`；详见 [docs/sensors-video.md](docs/sensors-video.md) |

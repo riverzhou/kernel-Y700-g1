@@ -1859,3 +1859,24 @@
 - README/AGENTS/patches README/rootfs sensors README 更新：r6 是文档/配置发布、无新内核；
   自动亮度当前 disabled/inactive 且亮度1234；手动三轮+最新 boot 两次 s2idle 验证；
   最终系统审计记录见上一节；GDM 登录界面电源键 caveat 保留。
+
+### 2026-12-24 09:09–09:12 切回 GNOME 后窗口按钮消失：Phosh 的 dconf 残留
+
+- **现象**：切到 Phosh 再回标准 GDM/GNOME 后，窗口缺少最小化/最大化/关闭按钮。
+- **根因**：GDM 与 GNOME Shell 50.1 Wayland 正常；Phosh 会话把用户
+  `org.gnome.desktop.wm.preferences button-layout` 改写为 `'appmenu:'` 并写入
+  用户 dconf。卸载 Phosh 包不会撤销 dconf 值，切回 GNOME 后仍沿用该布局。Ubuntu
+  `ubuntu` 会话的发行版覆盖默认是 `':minimize,maximize,close'`。
+- **处理**：只改用户配置。在登录用户的会话环境（`XDG_RUNTIME_DIR`、
+  `DBUS_SESSION_BUS_ADDRESS`、`XDG_CURRENT_DESKTOP=ubuntu:GNOME`）中执行：
+
+  ```sh
+  gsettings set org.gnome.desktop.wm.preferences button-layout ':minimize,maximize,close'
+  ```
+
+  未改内核、驱动、电源/显示参数，未重启 GDM 或用户会话。
+- **验证**：独立 GSettings 客户端重读为 `':minimize,maximize,close'`，dconf dump
+  同值；同一会话的 GTK4 `Gtk.Settings.gtk-decoration-layout` 读到
+  `:minimize,maximize,close`；`gnome-shell --mode=ubuntu` 存活，logind 会话
+  为 `Type=wayland`、`Active=yes`、`State=active`；Phosh/Phoc 进程均为 0。
+  值已写入用户 dconf，跨重启保留。
