@@ -1914,3 +1914,41 @@
 - **当前状态（18:26）**：uptime 2 min 新 boot；wlp1s0 connected，
   `key_mgmt=SAE`、`wpa_state=COMPLETED`、power save off、pmf disable；
   systemctl --failed 空；`wpa_supplicant -d` 调试 drop-in 已移除。
+
+### 2026-12-25 早晨：熄屏时连 DPMS 一起关（省电）
+
+- 背景：`y700-screen-toggle` 原来熄屏只写 backlight `bl_power=1`。实测此时
+  `card0-DSI-1/dpms=On`、`enabled=enabled`，`ae01000.display-controller` /
+  `ae94000.dsi` 仍 `runtime_status=active`，`dsi0vco_clk enable_cnt=1`（998 MHz）、
+  pixel clk 仍在跑；Adreno GPU/GPUCC 空闲时本来已经 runtime suspended。
+  也就是“黑屏”期间只有背光灭，显示控制器+DSI 链路仍全速运行。
+- **改法**：`scripts/y700-screen-toggle.py` 新增 `gnome_screensaver_set(active)`：
+  `setpriv --reuid/--regid --init-groups` + `gdbus call` 对各用户 `/run/user/*/bus`
+  调 `org.gnome.ScreenSaver.SetActive(true|false)`。`set_screen_off()` 熄屏先写
+  `bl_power=1` 再 `SetActive(true)`；亮屏先 `SetActive(false)` 再恢复
+  `bl_power`/brightness；没有 GNOME 会话/gdbus 失败时退回原来的 bl_power-only。
+- **实测（已部署）**：idle 180 s → 日志 `gnome screen saver active (DPMS off)` +
+  `screen off`；`dpms=Off`、`enabled=disabled`、display-controller/DSI
+  `runtime suspended`、`dsi0vco_clk enable_cnt=0`。用 `/dev/uinput` 虚拟键盘发
+  `KEY_F20` → 日志 `gnome screen saver inactive` + `screen on` → `dpms=On`、
+  `bl_power=0`、PLL 恢复。触摸/电源键走同一 input 分支。uinput 测试节点要存活
+  >2 s（守护每 2 s 扫 `/dev/input` 新节点）。
+- **电量粗测**：`bq27z561-0/charge_now` 60 s 差分，亮屏空闲 ≈ 660 mA →
+  DPMS off ≈ 180 mA（4.2 V 约 2.8 W → 0.76 W）。`current_now` 瞬时采样噪声大
+  （同状态不同时刻 340–630 mA）；早先只关背光 `bl_power=1` 读数约 −251 mA，
+  也受采样噪声影响。方向确定：显示控制器/DSI/PLL 不再空转。
+- GNOME 用户设置复查（必须带用户 `HOME`、`XDG_RUNTIME_DIR` 读 gsettings）：
+  `lock-enabled=false`、`idle-delay=0`、`idle-dim=false`。
+- **其它省电观测（未改，按需评估）**：`powerprofilesctl get`=balanced；
+  cpufreq=`schedutil`（min 300 MHz）；cpuidle 只有 `WFI`/`cpu-sleep-0-0` 两态；
+  WiFi `powersave` 仍关闭（为可靠性）；`bluetoothctl show` Powered=yes 但当前
+  无连接；`a6f8800.usb` `power/control=on` 且 runtime active（当前无 USB 设备）；
+  `ae90000.displayport-controller` 无 DP 连接仍 runtime active；
+  `iio-sensor-proxy`/`hexagonrpcd-sdsp` 常驻（自动旋转需要）；
+  `ubuntu-insights`、`unattended-upgrades` 有周期任务。
+- 前一晚 suspend：`suspend_stats success=2→4`（23:19:43 与 06:13:49 两次唤醒正常；
+  后者 23:20:12→06:13:49 为 6 h 53 min，`reusing retained panel power rails` 正常、
+  无 NVT/ibb 错误）。12-24 那次 7 h 43 min 的花屏黑屏没有复现，但不能据此说已修好。
+- 已部署 `/usr/local/sbin/y700-screen-toggle.py`（sha256 `fa4e8b47…`，与仓库
+  `scripts/y700-screen-toggle.py` 相同），服务 `y700-screen-toggle` active；
+  旧文件备份在设备 `/root/y700-screen-toggle.py.bak-*`。

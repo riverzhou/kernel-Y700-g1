@@ -62,8 +62,10 @@ ding `show-volumes=false`、`show-network-volumes=false`。Ubuntu dock 仍保留
 
 - 读取 `/dev/input/event*`（触摸、键盘、鼠标、电源键），不独占设备；
 - 连续 `IDLE_TIMEOUT` 秒（默认 **180 秒**，在 `/etc/default/y700-screen` 可改，0=关闭）
-  没有任何输入后，写 `/sys/class/backlight/ktz8866-backlight/bl_power=1` 熄背光；
-- 任何触摸/键盘/鼠标/电源键输入后写 `bl_power=0` 亮屏；
+  没有任何输入后，写 `/sys/class/backlight/ktz8866-backlight/bl_power=1` 熄背光，
+  并调用各用户会话的 `org.gnome.ScreenSaver.SetActive(true)`；
+- 任何触摸/键盘/鼠标/电源键输入后写 `bl_power=0` 亮屏，并
+  `org.gnome.ScreenSaver.SetActive(false)`；
 - 清醒状态下短按电源键只做 `bl_power` 0↔1 切换（不调用 suspend、不关机）；
 - 500 ms 电源键去抖；
 - 通过 `/sys/power/suspend_stats/success` 计数检测挂起恢复；恢复后强制亮屏，并忽略
@@ -79,6 +81,38 @@ ding `show-volumes=false`、`show-network-volumes=false`。Ubuntu dock 仍保留
 - 短按电源键第一次熄屏、第二次亮屏，用户已确认；守护日志记录 `screen off` / `screen on`；
 - 把 `IDLE_TIMEOUT` 临时设为 15 秒，约 15 秒后 `bl_power=1`，已实测；之后恢复 180 秒；
 - `dmesg --level=err,warn` 在熄屏/亮屏和挂起恢复后仍为空。
+
+#### 2026-12-25：熄屏时同时关 DPMS（省电，不再只关背光）
+
+- **旧行为只写 `bl_power=1`**：写完后 `card0-DSI-1/dpms=On`、`enabled=enabled`，
+  `ae01000.display-controller` / `ae94000.dsi` 仍 `runtime_status=active`，
+  `dsi0vco_clk enable_cnt=1`（约 998 MHz），pixel clk 也在跑；Adreno GPU/GPUCC
+  在空闲时本来已 runtime suspended。也就是说“黑屏”仅背光灭，显示控制器+DSI
+  链路仍全速运行。
+- **新行为**：`set_screen_off()` 在写 `bl_power` 的同一条路径里调用
+  `gnome_screensaver_set(active)`（`setpriv --reuid/--regid --init-groups` +
+  `gdbus call … org.gnome.ScreenSaver.SetActive true|false`，遍历 `/run/user/*/bus`；
+  没有 GNOME 会话或 gdbus 失败时仍保留旧的 bl_power-only 回退）。
+  gnome-shell 进入 screen-shield 状态后，mutter 把输出真正关掉：`dpms=Off`、
+  `enabled=disabled`、display-controller/DSI `runtime suspended`、`dsi0vco_clk
+  enable_cnt=0`。`SetActive(false)` 后全部恢复 `On/enabled/active`，PLL 回来。
+- **实测**：idle 180 s → 日志 `gnome screen saver active (DPMS off)` + `screen off`，
+  上述 dpms/clocks 全部为 Off/suspended；用 `/dev/uinput` 虚拟键盘发 `KEY_F20`
+  （模拟一次键盘输入）→ 日志 `gnome screen saver inactive` + `screen on` →
+  `dpms=On`、`bl_power=0`、PLL 恢复。电源键/触摸走同一个 input 分支，代码未改。
+  注意 uinput 测试设备要存活 >2 s（daemon 每 2 s 才扫一次 `/dev/input` 新节点）。
+- **电量粗测**（`/sys/class/power_supply/bq27z561-0/charge_now` 60 s 差分，
+  4.2 V 左右）：亮屏空闲约 660 mA → 熄屏（DPMS off）约 180 mA。同时刻
+  `current_now` 瞬时采样噪声很大（同一状态不同时刻 340–630 mA），只看趋势。
+  GNOME 用户 dconf 保持 `lock-enabled=false`、`idle-delay=0`、`idle-dim=false`
+  （读 gsettings 要带用户 `HOME`/`XDG_RUNTIME_DIR`，用 root 自己的 HOME 会读错）。
+- 其它省电观测（未改）：`powerprofilesctl get`=balanced；cpufreq=`schedutil`
+  （min 300 MHz，cpu0–3 max 1.8 GHz / cpu4–6 2.42 GHz / cpu7 3.19 GHz）；
+  cpuidle 只有 `WFI` 和 `cpu-sleep-0-0` 两态；WiFi `powersave` 仍关（可靠性）、
+  `bluetoothctl show` Powered=yes（当前无连接）、`a6f8800.usb` `power/control=on`、
+  `ae90000.displayport-controller` 无 DP 连接也 runtime active；
+  `iio-sensor-proxy`/`hexagonrpcd-sdsp`（自动旋转需要）常驻；
+  `ubuntu-insights`/`unattended-upgrades` 有周期任务。后续可按需逐项评估。
 
 ## 3. 软件菜单休眠/挂起与电源键唤醒
 

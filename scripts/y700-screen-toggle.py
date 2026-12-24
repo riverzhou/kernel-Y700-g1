@@ -128,6 +128,61 @@ def should_blank_idle(idle_timeout, screen_off, idle_inhibited, idle_seconds):
                 and idle_seconds >= idle_timeout)
 
 
+def gnome_screensaver_set(active):
+    """Set org.gnome.ScreenSaver active (True = blank) for every user session.
+
+    With the screen saver active gnome-shell puts its screen shield up and
+    mutter turns the outputs off (DPMS Off): the display controller and DSI
+    link runtime-suspend and the DSI PLL is gated.  SetActive(false) turns
+    them back on.  This is what makes the power-key/idle blank actually stop
+    the video pipeline; writing only the backlight's bl_power leaves DPMS On
+    and the DSI PLL running.
+
+    Returns True if at least one session accepted the call.  With no GNOME
+    session (or on errors) the caller still has the bl_power fallback.
+    """
+    if not os.path.exists(GDBUS) or not os.path.exists(SETPRIV):
+        return False
+    ok = False
+    for bus in sorted(glob.glob("/run/user/*/bus")):
+        uid_text = bus.split("/")[-2]
+        if not uid_text.isdigit() or int(uid_text) == 0:
+            continue
+        try:
+            pw = pwd.getpwuid(int(uid_text))
+        except KeyError:
+            continue
+        runtime = f"/run/user/{uid_text}"
+        cmd = [
+            SETPRIV,
+            f"--reuid={pw.pw_uid}",
+            f"--regid={pw.pw_gid}",
+            "--init-groups",
+            "--",
+            ENV,
+            f"HOME={pw.pw_dir}",
+            f"XDG_RUNTIME_DIR={runtime}",
+            f"DBUS_SESSION_BUS_ADDRESS=unix:path={bus}",
+            GDBUS, "call", "--session",
+            "--dest", "org.gnome.ScreenSaver",
+            "--object-path", "/org/gnome/ScreenSaver",
+            "--method", "org.gnome.ScreenSaver.SetActive",
+            "true" if active else "false",
+        ]
+        try:
+            result = subprocess.run(
+                cmd,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=1.5,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if result.returncode == 0:
+            ok = True
+    return ok
+
+
 def main():
     idle_timeout = int(os.environ.get("IDLE_TIMEOUT", "180"))
     if idle_timeout < 0:
@@ -150,9 +205,13 @@ def main():
         if off:
             if read_bl_power() == 0:
                 write_sysfs(BL / "bl_power", 1)
+            if gnome_screensaver_set(True):
+                log("gnome screen saver active (DPMS off)")
             screen_off = True
             log("screen off")
         else:
+            if gnome_screensaver_set(False):
+                log("gnome screen saver inactive")
             brightness = read_brightness()
             if brightness > 0:
                 saved_brightness = brightness
