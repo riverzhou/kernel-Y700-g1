@@ -1906,6 +1906,7 @@
   正常 deauth 的旧 station 状态保留：PMF 开启时本地 deauth 可能不被处理→反复失败；
   PMF disabled 后一次超时的 deauth 清掉旧状态即可成功。**第一次超时本身仍未消除**
   （清洁重启/正常 deauth 后不存在），疑似 AP 侧；待评估 NetworkManager 侧快速重试。
+  操作与诊断细节见 docs/lessons-learned.md §21。
 - **尝试过并回滚**：`cloned-mac-address=random` + 静态 IPv4（保持原 IP）时设备端
   18:21:07 连接成功，但用户侧端口转发在换 MAC 后不可达（疑为网关
   静态 ARP/DHCP 绑定）；已用预先保存的 netplan 原档 + 定时器自动恢复并重启，确认
