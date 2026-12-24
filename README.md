@@ -1,15 +1,16 @@
 # Lenovo Legion Y700 Gen1 (TB-9707F) — Linux 7.3.10-y700 / Ubuntu 26.04.1 ARM64 移植
 
-> **2026-12-24 最终状态：r5 / kernel #61（标准 GDM/GNOME）** — 休眠黑屏已修：
-> patch 0064 在面板首次初始化成功后保留 vddio/vdd/lab/ibb 电源轨，不再在 unprepare
-> 中关闭、resume 中重新 enable（不改任何电压/电流设定值）；patch 0063 防止
-> suspend 时 charger policy work 的 I2C 警告。实测 GDM logind suspend + RTC 唤醒
-> `success=1 fail=0`、taint=0、无 IBB/NVT 错误、GDM/gnome-shell 存活。r4（#59）禁
-> LAB/IBB 导致花屏已撤回并删除 tag（坏镜像在 artifacts/boot/withdrawn/）。
-> **Vulkan 边界**：标准 GNOME Shell/Mutter 50.1 没有 Vulkan 合成器；此前照 OnePlus9R
-> 试过的 Phosh/Phoc Vulkan 已按用户要求全部卸载并恢复 GDM，不保留。仅 GTK4 应用的
-> `GSK_RENDERER=vulkan` 环境保留（GNOME Shell 本身仍 EGL/OpenGL）。
-> 详见 docs/status.md 末尾与 docs/lessons-learned.md §19–20。
+> **2026-12-24 最终状态：r6 / kernel #61（标准 GDM/GNOME）** — **r6 是文档、配置
+> 与补丁审计发布，不含新内核**：WSL 源码仍为 `a9c46c568`，16 个我方 patch
+> (`0049`–`0064`)，r6 镜像与 r5 **字节相同**（SHA-256
+> `75ffb11fa16a809318792825725d6ec83967afbca1aebc1edc1a9dc1b05ea943`），无需重刷。
+> r5 起 s2idle 黑屏已修（0064 保留面板首次初始化后的 vddio/vdd/lab/ibb 电源轨，
+> 不改电压/电流；0063 为 suspend 时 charger I2C guard）；用户已在 GNOME 桌面手动
+> 多轮挂起→物理电源键唤醒并正常恢复（含最新 boot 的两次 s2idle）。用户要求关闭
+> 自动亮度：原生 `ambient-enabled=false`，`tb9707f-als.service` 已 **disabled/inactive**，
+> 手动亮度恢复为 1234/2047，重启不会再自动拉高。标准 GNOME Shell 无 Vulkan
+> compositor；Phosh 试验已全卸并恢复 GDM；GTK4 应用的 `GSK_RENDERER=vulkan` 保留。
+> 完整状态、已知限制与验证证据见 docs/status.md 末尾和 docs/lessons-learned.md。
 
 ![Kernel](https://img.shields.io/badge/kernel-7.3.10--y700%20final-blue)
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-26.04.1%20ARM64-E95420)
@@ -18,12 +19,13 @@
 **English summary** — A mainline Linux port for the **Lenovo Legion Y700 Gen1 (TB-9707F,
 Snapdragon 870 / SM8250-AC)** tablet: Linux **7.3.10-y700** (46 ShioUmiusi patches +
 16 Y700 patches, ABL-DTB boot), minimal initramfs, and Ubuntu 26.04.1 ARM64 with
-**standard GDM / GNOME 50.1 Wayland**. **Final official release: `y700-7.3.10-r5`**,
-kernel **#61**, boot image `artifacts/boot/boot-y700-7.3.10-r5.img`, WSL source HEAD
-`a9c46c568`; rollback images (r3/camera14 #58, camera13, `va6`) are retained.
-GTK4 applications use the GSK Vulkan renderer via Turnip; GNOME Shell itself remains
-on EGL/OpenGL because Mutter 50.1 has no Vulkan compositor (a Phosh/Phoc trial was
-reverted and purged per user requirement to use standard GNOME).
+**standard GDM / GNOME 50.1 Wayland**. **Final official release: `y700-7.3.10-r6`**,
+kernel **#61** (unchanged since r5), boot image `artifacts/boot/boot-y700-7.3.10-r6.img`
+(byte-identical to the r5 image), WSL source HEAD `a9c46c568`. r6 is a documentation,
+configuration and patch-audit release. GTK4 applications use GSK Vulkan via Turnip;
+GNOME Shell itself remains EGL/OpenGL because Mutter 50.1 has no Vulkan compositor.
+s2idle suspend/resume is fixed and user-verified; automatic brightness is disabled
+(`tb9707f-als.service` inactive/disabled, manual brightness 1234/2047).
 
 **Working:** display + touch (NT36523), WiFi/BT (QCA6390), speakers/mics (WCD9385 +
 2× CS35L45), USB-C DP 4K60, USB3, USB-C PD charging up to 27 W, s2idle suspend,
@@ -58,18 +60,18 @@ declarations), so it cannot be fixed by a driver.
 > 序列号或邮件地址。访问方式与凭据只保存在本机/密码管理器，不提交到仓库；后续更新
 > 文档时也不得加入这些信息。本文中的 `<user>`、`<IP>` 等均为占位符。
 
-## 当前状态（2026-12-24，最终正式版 r5 / kernel #61）
+## 当前状态（2026-12-24，最终正式版 r6 / kernel #61）
 
 | 项目 | 状态 |
 |---|---|
-| 内核 / 启动 | ✅ Linux **7.3.10-y700 #61**；当前 boot_a 为 **最终 r5** `artifacts/boot/boot-y700-7.3.10-r5.img`（32,800,768 B，SHA-256 `75ffb11fa16a809318792825725d6ec83967afbca1aebc1edc1a9dc1b05ea943`）；WSL HEAD `a9c46c568`，46 个 Shio patch + 16 个 Y700 patch（`0049`–`0064`）。回退镜像 r3/camera14 #58、camera13、`va6` 保留 |
+| 内核 / 启动 | ✅ Linux **7.3.10-y700 #61**；当前 boot_a 为 **最终 r6** `artifacts/boot/boot-y700-7.3.10-r6.img`（32,800,768 B，SHA-256 `75ffb11fa16a809318792825725d6ec83967afbca1aebc1edc1a9dc1b05ea943`；与 r5 镜像字节相同）；WSL HEAD `a9c46c568`，46 个 Shio patch + 16 个 Y700 patch（`0049`–`0064`），详见 [patches/README.md](patches/README.md)。回退镜像 r3/camera14 #58、camera13、`va6` 保留 |
 | 显示 / 触控 | ✅ 8.8" 1600×2560 120 Hz IPS、NT36523；GNOME Wayland；外接 DP 4K60（4-lane HBR2）已实机确认 |
 | 音频 | ✅ QDSP6 ADSP、WCD9385 SoundWire、2× CS35L45；扬声器/麦克风/耳机；PipeWire 播放/采集正常 |
 | 网络 / 蓝牙 | ✅ QCA6390 WiFi + BT；已配对蓝牙键盘和蓝牙鼠标；A2DP 用蓝牙耳机验证（SBC，双耳测试音） |
 | 电源 / 充电 | ✅ PM8150B stock 30 W 策略、JEITA、BC1.2、终止/自动回充；PD 9V/3A 已验证（12V/2.25A 已广告）；45W PPS 未移植。最终回归时遇到 AICL 卡在 500mA：重启重新初始化恢复，电量 28→40% 且持续上升，非硬件损坏；详见 [docs/charging.md](docs/charging.md) §11 |
 | 桌面 | ✅ Ubuntu 26.04.1 + **标准 GDM / GNOME 50.1 Wayland**（mutter-18/clutter/cogl，EGL/OpenGL on Turnip）；Chrome 159；IBus 中文输入。GTK4 apps 设有 GSK Vulkan env；GNOME Shell/Mutter 无 Vulkan 后端。Phosh 试验曾按 9R 方案跑通 Vulkan，但已按用户要求全卸、GDM 恢复 |
 | 登录 | ✅ 已关闭 GDM 自动登录，开机后手动登录；旧登录 keyring 已备份并重置，使新的登录 keyring 能与新登录密码配套；Chrome 可能需要重新登录一次。文档不记录用户名/密码 |
-| 挂起 / 唤醒 | ✅ **r5/kernel #61 修复**：patch 0064 面板首次初始化成功后保留 vddio/vdd/lab/ibb 电源轨（不改任何电压/电流值）；挂起后不再 IBB enable timeout，恢复时 `panel-novatek ... reusing retained panel power rails across unprepare` 并 `PM: suspend exit`。GNOME/GDM 下 logind suspend + RTC：success=1 fail=0、taint=0、GDM/gnome-shell 存活；此前 GNOME 用户会话 RTC 亦 success=1。详见 docs/status.md 2026-12-24 r5 节 |
+| 挂起 / 唤醒 | ✅ **r5 引入、r6 沿用（kernel #61）**：patch 0064 面板首次初始化成功后保留 vddio/vdd/lab/ibb 电源轨（不改任何电压/电流值）；挂起后不再 IBB enable timeout，恢复时 `panel-novatek ... reusing retained panel power rails across unprepare` 并 `PM: suspend exit`。GNOME/GDM 下 logind suspend + RTC：success=1 fail=0、taint=0、GDM/gnome-shell 存活；此前 GNOME 用户会话 RTC 亦 success=1。详见 docs/status.md 2026-12-24 r5 节 |
 | 传感器（#1） | ✅ SLPI Sensor Core：重力、陀螺仪、光线、距离、罗盘均读到数据；`iio-sensor-proxy` 正常；光线用平滑的 `tb9707f-als`；详见 [docs/sensors-video.md](docs/sensors-video.md) |
 | 方向 / 自动旋转 | ✅ **纯原生方案，helper 已彻底删除**：DTS 面板 `rotation = <90>` + iio-sensor-proxy 使用 Shio 180° 矩阵 + 属性广播补丁 0003/0005；GDM 使用原生 monitors.xml（DSI-1 2560x1600）。用户实测：横屏/竖屏方向正确、旋转跟随正常，锁定→解锁不再闪竖屏。连接鼠标时 Mutter 停止自动旋转（接受的行为）。应用列表“Y700 屏幕旋转”打开带当前状态开关的 GTK 窗口 |
 | 自动亮度 | 当前**关闭自动调光**（2026-12-24 用户要求）：GNOME 原生 `ambient-enabled=false`；平滑 ALS `tb9707f-als.service` 已 **disabled/inactive**，手动亮度恢复为 **1234/2047**（与重启前 logind 保存值一致）。此前重启后自动调亮是因为该服务按 `graphical.target` 默认 enable，而“Y700 自动亮度”切换器只 stop/start、不持久；现服务已 disable，下次重启不会自动调亮。需要时可手动 `systemctl enable --now tb9707f-als.service`（原切换器仍可临时开/关）。 |
@@ -119,52 +121,66 @@ declarations), so it cannot be fixed by a driver.
 - 原厂专有固件、完整镜像、dump、私钥和真实凭据不提交到 Git。
 - 更新文档前检查：不加入用户名、密码、IP、MAC、序列号、邮箱、真实账号/设备名。
 
-## 最终正式版验证（2026-12-24，r5 / kernel #61）
+## 最终正式版验证（2026-12-24，r6 / kernel #61）
 
+- **r6 内容**：文档/配置/补丁审计发布；**无新内核，无新驱动改动**。WSL HEAD
+  `a9c46c568`，16 个 Y700 patch（`0049`–`0064`），全量审计见
+  [patches/README.md](patches/README.md)（16/16 patch-id、顺序与 hash 通过，干净
+  `git am` 重放内容一致）。
 - 运行内核：`7.3.10-y700 #61 SMP PREEMPT Thu Dec 24 07:57:50 CST 2026`。
-- 镜像：`artifacts/boot/boot-y700-7.3.10-r5.img`（32,800,768 B，SHA-256
-  `75ffb11fa16a809318792825725d6ec83967afbca1aebc1edc1a9dc1b05ea943`）；
-  `Image-r5.gz` SHA-256
-  `8b6e8203b0936a94cab03700d5ef46eb9b7c82341e8d23634440c667da876f22`。
-- 发布 tag：`y700-7.3.10-r5`（当前最终正式版）；上一版 `y700-7.3.10-r3` /
-  `camera14`（#58）与 `va6`、camera13 回退镜像保留。`r4` 花屏仅作历史撤回记录：
-  tag 已从本地/双远端删除，坏镜像在 `artifacts/boot/withdrawn/`，请勿使用。
-- **休眠/唤醒（r5/#61，标准 GDM/GNOME）**：
-  - GNOME 用户会话 + RTC s2idle：success=1 fail=0，`taint=0`；日志
-    `reusing retained panel power rails across unprepare`、`PM: suspend exit`；无
-    `ibb: Enabled check timed out`、无 failed enable、无 NVT firmware failure。
-  - GDM + logind `systemctl suspend` + RTC：success=1 fail=0，`taint=0`；GDM active，
-    gnome-shell 存活，`bl_power=0`、`dpms=On`。
-  - **用户手动 GNOME 桌面实测（2026-12-24 00:27–00:28，共三次循环）**：
-    00:27:12→00:27:20、00:27:36→00:27:46、00:28:04→00:28:13；每次
-    `Power key pressed short` → `PM: suspend exit` → `reusing retained panel power rails
-    across unprepare`。`suspend_stats success=4 fail=0`（含前次 GDM RTC），`taint=0`，
-    gnome-shell `--mode=ubuntu` 存活，bl_power=0/dpms=On；无 IBB enable/panel/NVT
-    error。
-  - 休眠修复 = patch 0063（`smb5_policy_work` suspend guard，消 I2C WARNING/taint）
-    + patch 0064（面板首次 init 后保留四个电源轨，unprepare 不再 disable、resume
-    不再 regulator_enable；不改任何电压/电流值/寄存器时序）。r4 禁 LAB/IBB 会花屏，
-    已撤回，不能再用。
-  - 既有残留：SLPI sensor_process crash→remoteproc 自动恢复；I2C/gauge temp 瞬态。
-- **Vulkan（标准 GNOME 的现实边界）**：
-  - GTK4 应用环境已设 `GSK_RENDERER=vulkan` + `VK_DRIVER_FILES=.../freedreno_icd.json`
-    （`/etc/environment`、environment.d、仓库 `rootfs/etc/environment.d/90-gsk-vulkan.conf`）；
-    Xvfb 下 GSK Vulkan 渲染成功且与 GL 输出逐像素一致。
-  - **GNOME Shell / Mutter 50.1 无 Vulkan compositor**：libmutter-18、mutter-cogl、
-    mutter-clutter、gnome-shell 中 Vulkan token 均为 0；仍用 Cogl EGL/OpenGL。
-    GNOME 50/51 发布说明也没有 Shell Vulkan 后端。因此“标准 GNOME 全 Vulkan”不可
-    通过配置实现，除另写 Mutter Vulkan 后端（大工程，未做）。
-  - 按 OnePlus9R 实证路线试过 Phosh/Phoc 0.54 + `WLR_RENDERER=vulkan`（Phoc log
-    确认 Turnip Adreno 650；截图正常）。用户明确要求“标准 GNOME，不是 Phosh”后，
-    已禁用/卸载全部 Phosh/Phoc 包、删除 drop-in、恢复 GDM 默认。**当前默认仍是
-    标准 GDM/GNOME 50.1**。GDM 回滚命令：`systemctl enable gdm3.service` 已是
-    当前状态。
-- 回退：仅写 `boot_a` 可刷回 r3/camera14 #58（`boot-y700-7.3.10-camera14.img`）、
-  camera13 或 `va6`；GDM/GNOME 软件包仍在。r4 镜像在 `artifacts/boot/withdrawn/`。
+- 镜像：`artifacts/boot/boot-y700-7.3.10-r6.img`（32,800,768 B，SHA-256
+  `75ffb11fa16a809318792825725d6ec83967afbca1aebc1edc1a9dc1b05ea943`，与 r5 镜像
+  **字节完全相同**）；`Image-r6.gz` SHA-256
+  `8b6e8203b0936a94cab03700d5ef46eb9b7c82341e8d23634440c667da876f22`。无需重刷。
+- 发布 tag：`y700-7.3.10-r6`（当前最终正式版）；r5 为同内核的上一版。
+  `y700-7.3.10-r3` / camera14 #58、camera13、va6 回退镜像保留。**r4（#59）已撤回**：
+  禁用 LAB/IBB 导致花屏，tag 已删，坏镜像在 `artifacts/boot/withdrawn/`，请勿使用。
+- **休眠/唤醒（r5 起修复，r6 沿用）**：
+  - 根因：r3 的面板 unprepare 关闭 vddio/vdd/lab/ibb；resume 执行
+    `regulator_enable(ibb)` 超时（`ibb: Enabled check timed out` /
+    `failed to enable ibb regulator: -110`）后跳过 reset/init，导致背光亮、屏黑和
+    NVT touch firmware failure。patch 0064 在首次 init 成功后设置 `rails_kept`，
+    之后 unprepare 不再关四轨、resume 不再 regulator_enable 只做 reset/init；**未改
+    任何电压/电流数值或寄存器时序**。patch 0063 在 suspend 期间跳过 charger policy
+    work 的 I2C I/O，避免 `Transfer while suspended` WARN/taint512。
+  - 自动回归：GNOME 用户会话 + RTC s2idle success=1 fail=0；GDM + logind
+    `systemctl suspend` + RTC success=1 fail=0，taint=0，GDM/gnome-shell 存活。
+  - **用户手动 GNOME 桌面验证**：2026-12-24 00:27–00:28 三轮
+    （00:27:12→00:27:20、00:27:36→00:27:46、00:28:04→00:28:13）；
+    最新 boot（00:30 起）又完成两次 s2idle：00:30:41→00:30:49、00:31:33→00:32:54。
+    每次 `PM: suspend entry (s2idle)` → `Power key pressed short` → `PM: suspend exit`
+    → `reusing retained panel power rails across unprepare`。最新 boot
+    `suspend_stats success=2 fail=0`、taint=0；/sys/power/mem_sleep 为 `[s2idle]`。
+  - 残留：SLPI sensor_process crash→remoteproc 自动恢复；少量 I2C/gauge 温度
+    瞬态。均为既有现象，未阻断唤醒。
+- **自动亮度（2026-12-24 00:36 处理）**：
+  - 根因：重启后 `tb9707f-als.service` 由于 `graphical.target` 默认 enable 被重新
+    启动；先前“Y700 自动亮度”切换器只 stop，不持久，导致重启后恢复自动调光，
+    brightness 从保存的 1234 涨到 2047。GNOME 原生 `ambient-enabled=false`。
+  - 处理：`systemctl disable --now tb9707f-als.service`，手动亮度恢复
+    **1234/2047**（约 60%，与重启前 logind 保存值一致），并重置 screen-toggle
+    daemon 状态；现在 `inactive/disabled`，重启后保持关闭。
+  - 如需重新启用自动亮度，需 `systemctl enable --now tb9707f-als.service`（原切换器
+    只对当次启动生效）。
+- **Vulkan（标准 GNOME 的现实边界）**：GTK4 应用有 `GSK_RENDERER=vulkan` +
+  freedreno ICD 环境（Xvfb 下验证与 GL 逐像素一致）；**GNOME Shell / Mutter 50.1
+  无 Vulkan compositor**（mutter-18/cogl/clutter/gnome-shell 的 Vulkan token 均为 0；
+  GNOME 50/51 发布说明无 Shell Vulkan 后端，上游 issue #2606 仍是重写需求）。
+  按 OnePlus9R 试过的 Phosh/Phoc Vulkan 已按用户要求全部卸载、恢复 GDM，不保留。
+- **最终系统复核（2026-12-24 00:36）**：taint=0；系统级 `systemctl --failed` 空；
+  根分区 224G 用 9.2G（5%）；内存 11.5G/可用约 9G；WiFi 已连接；电池 95%
+  Discharging；gdm3、graphical.target、NetworkManager、bluetooth、iio-sensor-proxy、
+  hexagonrpcd-sdsp、y700-screen-toggle active；Phosh 未安装；`bl_power=0`、
+  `dpms=On`、亮度 1234；触摸设备存在；dmesg 无 `WARNING:`/`Call trace`。
+  已知非关键项：用户级 `xdg-document-portal.service` failed（内核无 `/dev/fuse`，
+  flatpak 文档 portal 不可用），与休眠/桌面无关。
+- **回退**：只写 `boot_a` 可刷 r3/camera14 #58（`boot-y700-7.3.10-camera14.img`）、
+  camera13 或 va6；r6/r5 镜像与当前 boot_a 相同。GDM/GNOME 软件包仍在。
 
 ## 历史
 
-- 最终正式版 `y700-7.3.10-r5`（kernel #61；tag `y700-7.3.10-r5`）：标准 GDM/GNOME 下修复 s2idle resume（patch 0063+0064）；GTK4 Vulkan env 保留，Shell 仍 OpenGL。
+- 最终正式版 `y700-7.3.10-r6`（kernel #61；tag `y700-7.3.10-r6`）：文档/配置/补丁审计发布；镜像与 r5 字节相同，仍用 #61。
+- `y700-7.3.10-r5`（kernel #61）：标准 GDM/GNOME 下修复 s2idle resume（patch 0063+0064）并完成用户手动验证；GTK4 Vulkan env 保留，Shell 仍 OpenGL。
 - 撤回：`y700-7.3.10-r4`（kernel #59）禁用了 LAB/IBB 导致花屏，tag 删除、镜像移至 `artifacts/boot/withdrawn/`。
 - 尝试并撤回：Phosh/Phoc Vulkan（按 OnePlus9R 方案）；用户要求标准 GNOME 后全部卸载、GDM 恢复。
 - 发布 `y700-7.3.10-r1`（build #39，tag `y700-7.3.10-r1`）为早期稳定版；其细节保留在

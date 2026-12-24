@@ -8,15 +8,13 @@
 > 序列号或邮件地址。访问方式/凭据只保存在本机或密码管理器，不提交到仓库。文档中的
 > `<user>`、`<IP>`、`<MAC>` 等均为占位符。更新文档后要检查是否有真实凭据/网络地址残留。
 
-> **2026-12-24 最终状态 r5 / kernel #61（标准 GDM/GNOME）**：s2idle 恢复黑屏已修 —
-> patch 0064 在面板首次 init 成功后保留 vddio/vdd/lab/ibb 电源轨（不改电压/电流
-> 数值/寄存器），patch 0063 防止 suspend 中 charger policy work 的 I2C 警告。
-> GDM + logind suspend + RTC 实测 success=1 fail=0、taint=0、GDM/gnome-shell 存活；
-> GNOME 用户会话 RTC 也 success=1。r4（#59）禁 LAB/IBB 致花屏已撤回、tag 删除、坏
-> 镜像移至 artifacts/boot/withdrawn/。**标准 GNOME Shell/Mutter 50.1 无 Vulkan
-> compositor；OnePlus9R 的所谓 GNOME Vulkan 实为 Phosh/Phoc（wlroots）。试过后已按
-> 用户要求全部卸载并恢复 GDM，不保留。只保留 GTK4 GSK Vulkan 环境。**
-> 详见 docs/status.md 末尾；未经用户同意不得再改电压/电流/电源轨等。
+> **2026-12-24 最终状态 r6 / kernel #61（标准 GDM/GNOME）**：**r6 是文档、配置和
+> 补丁审计发布，无新内核**（WSL `a9c46c568`，16 个我方 patch）。r5 的 s2idle 修复
+> 经用户真实桌面三轮 + 最新 boot 两次手动唤醒验证（success=5 fail=0 累计；最新 boot
+> 2/0），无 IBB/NVT/panel error。用户要求关闭自动亮度：`tb9707f-als.service` 已
+> disabled/inactive，手动亮度 1234/2047 已恢复。标准 GNOME Shell/Mutter 50.1 无
+> Vulkan compositor；Phosh 已全卸、GDM 恢复；仅保留 GTK4 `GSK_RENDERER=vulkan`。
+> 详见 docs/status.md 末尾与 patches/README.md 的 r6 审计。
 
 ## 0. 最高原则（用户明确要求，优先于一切进度）
 
@@ -24,17 +22,19 @@
 > 必须逐项与**本机**原厂 DTBO / 官方固件 / 实测证据核对后才能写入；不能从其它 SM8250
 > 机型猜参数；不确定就保持原厂状态或不启用驱动。详见 [docs/safety.md](docs/safety.md)。
 
-## 1. 当前状态（2026-12-24，最终正式版 r5 / kernel #61）
+## 1. 当前状态（2026-12-24，最终正式版 r6 / kernel #61）
 
 - 设备：Lenovo Legion Y700 Gen1，**TB-9707F**，SM8250-AC（Snapdragon 870），12 GB RAM，
   256 GB UFS。Bootloader 已解锁；**不要再上锁**。
-- 内核：Linux **7.3.10-y700 #61**；当前 boot_a 为**最终 r5**，
-  `artifacts/boot/boot-y700-7.3.10-r5.img`（SHA-256
-  `75ffb11fa16a809318792825725d6ec83967afbca1aebc1edc1a9dc1b05ea943`）。
+- 内核：Linux **7.3.10-y700 #61**；当前 boot_a 内容与 **最终 r6** 镜像一致：
+  `artifacts/boot/boot-y700-7.3.10-r6.img`（32,800,768 B，SHA-256
+  `75ffb11fa16a809318792825725d6ec83967afbca1aebc1edc1a9dc1b05ea943`；与 r5
+  镜像及 `Image-r6.gz` 字节相同，无需重刷）。
   WSL 源码树 HEAD `a9c46c568`，分支 `y700-7.3.10`；46 个 ShioUmiusi patch +
-  16 个 Y700 patch（`0049`–`0064`），详见 [patches/README.md](patches/README.md)。
-- **最终正式版 tag：`y700-7.3.10-r5`**（kernel #61）。
-- 上一版：`y700-7.3.10-r3` / `y700-7.3.10-camera14-final`（kernel #58 / camera14）。
+  16 个 Y700 patch（`0049`–`0064`）。
+- **最终正式版 tag：`y700-7.3.10-r6`**（文档/配置/补丁审计；kernel #61 与 r5 相同）。
+- 上一版：`y700-7.3.10-r5`（kernel #61，修复 s2idle；已手动验证），再前
+  `y700-7.3.10-r3` / `y700-7.3.10-camera14-final`（kernel #58 / camera14）。
 - 更早 tag：`y700-7.3.10-r2`、`y700-7.3.10-r1`；回退镜像 `boot-y700-7.3.10-va6.img`、
   camera13、camera14 继续保留。**r4 已撤回且 tag 已删除。**
 - 历史发布：`y700-7.3.10-r1`（build #39，tag `y700-7.3.10-r1`）保留作回退参考。
@@ -161,7 +161,7 @@
 - **发布流程**：改内核后只提交到 `patches/NNNN-*.patch` 并登记；构建
   `work/build_final.sh` → `work/pack_stage.sh <name>` → `work/camera/flash_camera.py`；
   仅写 boot_a、回读 SHA、重启确认 `uname`；保留 va6/camera13 回退。最终正式版
-  tag `y700-7.3.10-r5`，提交后 push 到 `origin` 与 `github`（含 tag）。
+  tag `y700-7.3.10-r6`，提交后 push 到 `origin` 与 `github`（含 tag）。
 - 证据/细节：`docs/status.md` 最后几节、`docs/camera-bringup.md` §20–21、
   `docs/charging.md` §11、`docs/lessons-learned.md` §17。
 
@@ -212,6 +212,37 @@
 - 当前 r3/#58/camera14 是 last-known-good 回退；r4 镜像已移至
   `artifacts/boot/withdrawn/` 且 tag 已删。回退 GDM：已是默认；如误进 Phosh，
   检查 `systemctl enable gdm3.service`。回滚内核仅写 boot_a 刷 camera14。
+
+### 2026-12-24 r6：文档、配置与补丁审计发布（无新内核）
+
+- **r6 = r5 同一内核 #61 + 文档/配置整理**：重建/打包 `work/pack_stage.sh r6`
+  产生 `artifacts/boot/boot-y700-7.3.10-r6.img`，SHA-256 与 r5 **完全相同**
+  `75ffb11f...`（32,800,768 B），未重新刷写；`boot_a` 内容即 r6 镜像。WSL HEAD
+  仍是 `a9c46c568`，没有新内核提交、没有新硬件参数改动。
+- **patch 审计**：`patches/README.md` 更新为 16 个我方 patch（0049–0064）逐项
+  hash/order/patch-id；全部 16/16 通过。以 0049 父提交 `87a48caa333d` 为基、
+  顺序 `git am` 16 个导出 patch 成功产生 16 个提交，内容与 HEAD tree 相同（唯一
+  CRLF 行尾差异在 `sm8250-lenovo-tb9707f.dts`，`git diff --ignore-space-at-eol`
+  为空）；因此不要因为行尾检查误判为补丁缺失/内容不一致。
+- **用户最新状态**：`tb9707f-als.service` **inactive/disabled**；亮度手动
+  **1234/2047**，GNOME 原生 ambient=false；重启不会自动调高。如需启用须显式
+  `systemctl enable --now tb9707f-als.service`；原“Y700 自动亮度”切换器只临时
+  start/stop（见“自动亮度”）。
+- **已手动验证休眠**：最新 boot（00:30 起）两次 s2idle（00:30:41→00:30:49、
+  00:31:33→00:32:54），`suspend_stats success=2 fail=0`、taint=0；此前 boot
+  三轮手动成功（00:27–00:28）。当前 `/sys/power/mem_sleep=[s2idle]`。日志
+  `PM: suspend entry (s2idle)`→`Power key pressed short`→`PM: suspend exit`→
+  `reusing retained panel power rails across unprepare`。这是编译器/内核的真实
+  suspend-to-idle，不是仅熄屏。残留 SLPI sensor_process crash→recover 和 I2C
+  温度瞬态仍在。
+- **最终审计（00:36）**：系统 `systemctl --failed` 空；用户级只有
+  `xdg-document-portal.service`（`/dev/fuse` 不存在，non-critical，与休眠无关）；
+  root 224G 用 9.2G（5%）、内存 11.5G/可用约9G、WiFi 已连接、电池95%
+  Discharging；gdm3/graphical/NetworkManager/bluetooth/iio-sensor-proxy/
+  hexagonrpcd-sdsp/y700-screen-toggle active；Phosh 未安装；无 WARNING/Call trace。
+  显示 bl_power=0、dpms=On、brightness1234。不得把本次发布说成新内核。
+- GDM 登录界面电源键仍为 interactive：不要在那个界面用电源键当点亮键；已登录
+  GNOME 桌面 user power-button-action=nothing。若黑屏可触摸或 `systemctl restart gdm3`。
 
 ## 3. 环境与路径（占位符）
 
