@@ -100,12 +100,15 @@
 ### 自动亮度
 
 - GNOME 原生 `ambient-enabled` 当前为 **false**（原生线性曲线会忽明忽暗）。
-- 当前生效的是 `tb9707f-als.service` 的平滑 ALS；GNOME 应用列表中的
-  **“Y700 自动亮度”** 是它的开关（`y700-als-toggle` + `.desktop` + polkit 规则，规则按
-  UID 1000 授权，不写用户名）。用户如果找到的是 GNOME 原生 Settings→Power 的
-  Automatic Screen Brightness 开关，那是原生处理器的开关，**不控制**当前平滑 ALS。
-- `tb9707f-als.service` 仍为系统服务；不要在没有确认的情况下同时启用 GNOME 原生环境光处理，
-  否则两个处理器会争抢背光。
+- **2026-12-24 00:36 起用户要求关闭自动调光**：GNOME 原生 `ambient-enabled=false`；
+  自定义平滑 ALS `tb9707f-als.service` 已 `disable --now`（inactive/disabled），
+  手动亮度恢复为 **1234/2047**（与 /var/lib/systemd/backlight 的来前 logind 保存值一致）。
+  此前重启后变亮的原因：服务按 graphical.target 默认 enable，而 GNOME 应用
+  **“Y700 自动亮度”** 切换器仅 `systemctl stop/start`（不持久；用户此前 stop 过，
+  重启又拉起来了）。请保持服务 disabled，不要在未获用户同意时重新 enable/start。
+  GNOME 原生 Settings→Power 的 Automatic Screen Brightness 是另一开关，仍 false。
+  自动亮度服务/切换器仍在，用户若要恢复需手动 `systemctl enable --now
+  tb9707f-als.service`（enable 需要 root，原切换器只临时开关）。
 
 ### 登录 / keyring
 

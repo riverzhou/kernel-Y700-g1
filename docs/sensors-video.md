@@ -336,7 +336,7 @@ S5K4H7 主线驱动、OV13B10 驱动适配、VCM/EEPROM、CAMSS/CSIPHY/CCI 与 c
 - 新内核补丁：`patches/0055-...patch`、`patches/0056-...patch`；WSL HEAD `0934a0ed2`。
 - 传感器用户态二进制是本机编译的（非仓库内）；服务单元/udev/dbus 规则来自 ShioUmiusi
   TB-9707F_Ubuntu 参考并做了上述启动排序和挂载矩阵修正。
-- 当前实机设置：GNOME `ambient-enabled=false`，`tb9707f-als.service` enabled/active；
+- 当前实机设置（2026-12-24 用户要求手动亮度后）：GNOME `ambient-enabled=false`，`tb9707f-als.service` **disabled/inactive**（原 enabled/active；重启后自动调亮即此服务重启导致，已恢复 brightness=1234/2047）；
   `tb9707f-fastrpc.service` disabled；`iio-sensor-proxy`、`hexagonrpcd-sdsp` enabled/active。
 
 ## 9. 安全声明
