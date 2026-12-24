@@ -529,3 +529,79 @@
   并让标准 GNOME 窗口缺少最小化/最大化/关闭按钮。恢复 Ubuntu 默认
   `':minimize,maximize,close'` 即可，无需重装 GNOME、重启会话或重刷内核；要到
   登录用户的会话总线上改，改完同时检查 GTK4 的 `gtk-decoration-layout`。
+
+## 21. 2026-12-24 傍晚：5 GHz WPA3-SAE 首连 4-way 超时的排查与 WiFi 配置固化
+
+- **环境**：QCA6390 / ath11k，5 GHz AP 为 WPA2-PSK + SAE 过渡模式，
+  `wpa_supplicant` 日志 `SME: Selected AP supports MFP: require MFP`；当前连接
+  实际协商为 SAE（`wpa_cli status` → `key_mgmt=SAE`）。WiFi profile 由 netplan
+  写回管理：`/etc/netplan/90-NM-<uuid>.yaml`，`nmcli connection modify` 的结果
+  会回写该 yaml（重启仍生效）；运行时拷贝在
+  `/run/NetworkManager/system-connections/netplan-NM-<uuid>-<ssid>.nmconnection`，
+  每次启动由 netplan 重新生成。
+- **症状（发生在长时间 s2idle 后强制重启，即 AP 认为客户端未正常 deauth）**：
+  开机自动连接时 SAE 认证可完成、`Associated with ...` 后约 10 s 出现
+  `Authentication with ... timed out`、`CTRL-EVENT-DISCONNECTED ... reason=3
+  locally_generated=1`。PMF 没关时连续 5 次失败（每次都 `Added BSSID ... into
+  ignore list`），随后 NetworkManager 放弃；很久后手动 `nmcli connection up`
+  才成功。开 DEBUG 看到失败的那一次：SAE completed → Associated → **没有
+  `WPA: RX message 1 of 4-Way Handshake`**（AP 没发/没送到 EAPOL-Key 1）→
+  `Setting authentication timeout: 10 sec` 超时 → 本地 deauth。
+- **有效的两项设置（已持久化）**：
+  - `nmcli connection modify <conn> 802-11-wireless-security.pmf 1`
+    （**1 = disable PMF**，不是关 WPA3；连接仍是 `key_mgmt=SAE`，只是
+    `wpa_cli status` 不再出现 `pmf=` 行，wpa 日志有
+    `WPA: not using MGMT group cipher`）。
+  - `nmcli connection modify <conn> 802-11-wireless.powersave 2`（per-connection
+    关省电；验证 `iw dev <if> get power_save` 必须是 `off`）。**坑**：全局
+    `/etc/NetworkManager/conf.d/99-y700-wifi.conf` 的 `[connection] wifi.powersave = 2`
+    设了之后 `iw ... get power_save` 仍是 `on`；**以连接属性 + `iw` 实测为准**。
+- **实测效果**：干净 reboot（NetworkManager 正常 deauth）从 `Activation: starting`
+  到 `CTRL-EVENT-CONNECTED` 约 3 s；硬重置（`echo b > /proc/sysrq-trigger`，模拟
+  非正常断电）→ 第一次 4-way 10 s 超时，然后 wpa 自动 deauth + 重试，约 12 s
+  连上。**PMF=1 把“反复失败、要等很久手动重连”变成“一次超时后自动恢复”**。
+  分场景记录，不要把清理后的 3 s 说成“非正常断线也 3 s”。
+- **根因判断（工作假设，无 AP 侧日志）**：干净重启每次 3 s；一切非正常断线
+  （硬重置/断电）后恰好第一次 4-way 收不到 EAPOL-Key 1，deauth 后下一次即成功
+  → **AP 保留了旧 station 状态**；PMF 开着时本地非保护 deauth 可能不被 AP 处理，
+  于是每次重试都超时（循环）。这是 AP 侧行为，设备侧只能让它尽早发 deauth 重试。
+  **不要把这项说成“已根治首连 10 秒超时”**。
+- **诊断命令/日志特征（只读）**：
+  - `journalctl -b -u wpa_supplicant -u NetworkManager`，
+    `journalctl -b -k | grep wlp`；`journalctl --list-boots` 的索引会随新 boot
+    变化，跨 boot 定性用 boot ID 找，不要用固定 `-b -2`。
+  - `wpa_cli -i <if> status`（看 `key_mgmt`、`pmf=`、`wpa_state`）；
+    `iw dev <if> get power_save`。
+  - `wpa_cli -i <if> log_level DEBUG` 只对当前进程有效（重启失效）；要开机即
+    DEBUG，可临时给 `wpa_supplicant.service` 加 drop-in（`ExecStart=` 清空后
+    再加 `-d`），测完**必须删除**（本机已删）。
+  - 失败链路特征：`SAE completed` → `Associated with` → 无
+    `RX message 1 of 4-Way Handshake` → `Setting authentication timeout: 10 sec`
+    → `Authentication with ... timed out`。
+  - `WPA: drop TX EAPOL in non-IEEE 802.1X mode (type=1 len=0)` 是正常的
+    EAPOL-Start 被丢，不是错误；`nl80211: send_event_marker failed: Source based
+    routing not supported` 也无害。
+- **失败尝试 / 不要做**：
+  - **不要用换 MAC 绕 AP 的旧 station**：`cloned-mac-address=random` + 静态 IPv4
+    （保留原 IP）设备端确实能连成功，但网关的端口转发随即不可达（疑为静态
+    ARP/DHCP 绑定到原 MAC），直接失联。已用事先备份的 netplan 原档 +
+    `setsid sh -c 'sleep N; cp 备份 ...; reboot'` 自动恢复并重启回滚。做任何
+    可能断网的实验前：先备份 `/etc/netplan/90-NM-*.yaml`、挂自动恢复、永远留
+    另一条访问路径。
+  - `nmcli connection down/up` 在只有 WiFi 一条路时会断掉自己的 SSH；要假定
+    命令会中途死掉。
+  - `rfkill block wifi; sleep 2; rfkill unblock wifi` **不能**复现“首连 4-way
+    超时”（解锁后一次就成功）。
+  - **绝对不要读 `/sys/kernel/debug/regmap/*/registers`**：读它让系统死锁
+    （`khugepaged ... blocked for more than 122 seconds`、
+    systemd-resolved watchdog timeout），只能强制重启。这次已踩过。
+  - `/sys/class/regulator/regulator.*/state` 对 lab/ibb 显示 `disabled`，但
+    `num_users=1`、`regulator_summary` 有消费者、屏幕正常——该 state 走
+    `ops->is_enabled`（enable bit 回读）并不可信，**不要以它判断偏置有没有开**。
+    这也解释了 r3 的 `ibb: Enabled check timed out` 的检查逻辑。
+- **当前已落地状态**：连接 `pmf=1`、`powersave=2`、MAC 保持原样、DHCP 自动
+  （换 MAC 实验已回滚）；`wpa_supplicant -d` 调试 drop-in 已删除；
+  `systemctl --failed` 空；`iw dev ... get power_save` = off。
+- **遗留**：非正常断线后第一次 4-way 约 10 s 超时仍未消除；可考虑
+  NetworkManager 侧“ASSOCIATED 超过 2 s 未 COMPLETED 就强制断开重试”的看门狗
+  （尚未做）。详见 docs/status.md 的 2026-12-24 傍晚一节。
