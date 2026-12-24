@@ -1819,3 +1819,30 @@
   不影响已登录 GNOME 的 suspend/resume。
 - 用户已确认“没问题就提交 git 收工”。发布 r5 tag `y700-7.3.10-r5`，镜像
   `boot-y700-7.3.10-r5.img` / #61；r3/camera14 #58 保留回退。
+
+### 2026-12-24 00:34–00:37 重启后自动调亮的排查；最终系统复核
+
+- 用户重启后反馈亮度升高、并非重启前设置。当前 boot：`ambient-enabled=false`（GNOME
+  原生 ALS 关闭），但 `tb9707f-als.service` 为 enabled/active；上一 boot 日志显示
+  00:29:50 用户通过切换器 Stop 了它，重启（当前 boot 00:30:11 起）graphical.target
+  又自动启动，`started: value=1234` → 最终 brightness 2047。`y700-als-toggle` 只
+  `systemctl stop/start`，不改变 enable 状态，所以重启会重新开启。手动亮度在
+  `/var/lib/systemd/backlight/platform-994000.i2c:backlight:ktz8866-backlight` 保存为
+  **1234**，与重启后 ALS 初始值一致。
+- **处理**：root `systemctl disable --now tb9707f-als.service`（disabled/inactive），
+  `brightness` 恢复 1234，重启 screen-toggle daemon 使 bl_power0/dpms On。验证
+  2026-12-24 00:36:45 后亮度仍 1234、服务 inactive/disabled、screen on。该服务
+  没有改任何电压/电流。原“Y700 自动亮度”切换器仍只能临时 start/stop；若用户要
+  自动亮度需改为 `systemctl enable --now`（当前默认保持关闭）。
+- **最终系统复核（00:36）**：kernel #61；taint=0；suspend_stats success=2 fail=0
+  （本轮重启后 2 次 s2idle，00:30:41→00:30:49 与 00:31:33→00:32:54；第二次约81秒，
+  mem_sleep `[s2idle]`，日志 `PM: suspend entry (s2idle)`→`PM: suspend exit`，无失败/
+  WARN/Call trace）；systemd --failed 系统服务空；user 仅 `xdg-document-portal.service`
+  failed，原因 `/dev/fuse not found`（flatpak 文档 portal 未启用 FUSE，静态已有环境限制，
+  不影响 GNOME/休眠）；根分区 224G 用 9.2G（5%）、内存 11.5G 中 9G available；WiFi
+  wlp1s0 connected；battery 95% Discharging（未接电源）；gdm3/graphical/
+  NetworkManager/bluetooth/iio-sensor-proxy/hexagonrpcd-sdsp/y700-screen-toggle active；
+  Phosh 包仍不安装；`tb9707f-als` inactive/disabled；bl_power0、dpms On、brightness1234；
+  touch devices NVTCapacitiveTouchScreen/Pen 存在；dmesg 无 WARNING/Call trace。
+  resume 后的 SLPI sensor_process crash→remoteproc recover（每轮）及 I2C/gauge 温度
+  瞬态是既有残留，未导致失败。
