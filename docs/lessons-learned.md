@@ -617,3 +617,25 @@
 - **遗留**：非正常断线后第一次 4-way 约 10 s 超时仍未消除；可考虑
   NetworkManager 侧“ASSOCIATED 超过 2 s 未 COMPLETED 就强制断开重试”的看门狗
   （尚未做）。详见 docs/status.md 的 2026-12-24 傍晚一节。
+
+## 22. 2026-12-25：GDM greeter 不能驱动 ScreenSaver；默认 96 kHz/24-bit
+
+- **GDM 登录界面“卡住”**: `y700-screen-toggle` 的 `gnome_screensaver_set()` 起初对
+  所有 `/run/user/*/bus` 调 `org.gnome.ScreenSaver.SetActive`，把 **GDM greeter** 也
+  算进去了。greeter 的 dconf 是 `lock-enabled=true`、`idle-delay=300`（普通用户是
+  false/0）；在 greeter 上调 SetActive(true) 进入它的 screen-shield/lock 后，
+  从电源键唤醒时的 SetActive(false) 不能恢复登录 UI，且完全没有 gdm-password
+  认证日志 → 登录界面“卡住”。**修复：`pw.pw_name.startswith("gdm")` 的会话跳过
+  ScreenSaver 调用，只给 greeter 留 bl_power 回退**；普通用户会话的 DPMS off/on
+  不受影响。验证：idle 熄屏日志只有 `screen off`（没有 `gnome screen saver active`），
+  `bl_power=1`、`dpms=On`；uinput 唤醒后 `screen on`。`systemctl restart gdm3` 可以
+  把卡住的 greeter 换新（用户随即成功登录 07:25:47）。
+- **默认 96 kHz/24-bit**：PipeWire `default.clock.rate=96000`（allowed-rates 仍
+  [44100 48000 88200 96000]，所以 44.1/48/88.2/96 的流会按源 rate 走，不改源而
+  不重采样；空闲 clock 回 96000）、WirePlumber input `audio.rate=96000`。
+  采集 48k 上限在 `q6asm_dai_hardware_capture`：`.rates` 改成
+  `SNDRV_PCM_RATE_8000_192000`、`.rate_max=96000`（patch 0066 / kernel #64）；
+  其余链路（lpass-tx-macro、WCD938X TX）本来就支持 96k。`pw-record --rate 96000`
+  后看 `/proc/asound/card0/pcm1c/sub0/hw_params` 应为 `S32_LE rate 96000`。
+- **别把"默认 96k"理解成强制 SRC**：allowed-rates 让 48k 流用 48000 硬件率；要
+  强制全 96k 就得把 allowed-rates 只留 96000（会对 44.1/48 重采样）。

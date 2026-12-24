@@ -152,6 +152,13 @@ def gnome_screensaver_set(active):
             pw = pwd.getpwuid(int(uid_text))
         except KeyError:
             continue
+        if pw.pw_name.startswith("gdm"):
+            # Do not drive org.gnome.ScreenSaver of the GDM greeter.  Its
+            # screen saver has lock-enabled=true and is part of the greeter's
+            # own login state; SetActive(true) from here left the GDM login
+            # screen locked/unusable after an idle blank.  The greeter keeps
+            # its own screen saver and only gets the bl_power fallback.
+            continue
         runtime = f"/run/user/{uid_text}"
         cmd = [
             SETPRIV,
