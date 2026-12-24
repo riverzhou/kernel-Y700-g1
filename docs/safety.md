@@ -65,6 +65,10 @@
 - 面板电源轨顺序（Shio 文档，已实测）：vddio 1.85 V (vreg_l14a_1p88, 20 ms) →
   vdd 3.3 V (vreg_l11c_3p0) → lab 4.6 V / ibb 3.8 V (pmi8998-lab-ibb, 20 ms) →
   复位 5 脉冲 <1 10><0 10><1 10><0 10><1 20> → 背光。
+- **2026-12-24 r5 最终修复**：不要禁用 LAB/IBB；r5 的 patch 0064 在首次成功 init 后
+  保留 vddio/vdd/lab/ibb 电源轨、resume 不再重新 regulator_enable，不改任何电压/电流
+  数值；patch 0063 只跳过 suspend 中 charger policy I2C I/O。若回退/改电源策略必须
+  先征询用户（他要求不要乱动电压/电流）。
 - **2026-12-24 血泪教训**：曾尝试删除面板 `lab-supply`/`ibb-supply` 并禁用 `labibb`
   来绕过 resume 的 IBB enable timeout，结果屏幕花屏（r4 已撤回）。LAB/IBB 偏置是
   正常显示所需，**严禁为了绕错误而禁用/改动它们**；用户明确要求不要再动电压、

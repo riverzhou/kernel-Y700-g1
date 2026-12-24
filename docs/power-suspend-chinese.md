@@ -211,3 +211,19 @@ ibus-gtk4
   s2idle resume 仍有 IBB enable timeout → 面板 prepare 失败的问题，请勿测试**。
   用户要求不再改动电压/电流/电源轨；休眠修复暂停，除非用户明确批准新的不碰电源
   参数的方案。详见 docs/status.md 与 docs/lessons-learned.md §19。
+
+## 10. 2026-12-24 r5：s2idle resume 真正恢复（patch 0063/0064，kernel #61）
+
+- **修复**：r4 禁 LAB/IBB 导致花屏已撤回。r5 `panel-novatek-nt36523.c` 的
+  `rails_kept` 使首次 prepare 成功后四电源轨保持，unprepare 不再 disable、resume
+  prepare 跳过 regulator_enable 只做 reset/init；不改任何电压/电流值/时序。另
+  `smb5_policy_work` 在 suspend 期间跳过 I2C（patch 0063）。
+- **实测**：标准 GDM + `systemctl suspend` + RTC 闹钟：success=1 fail=0、taint=0、
+  GDM/gnome-shell 存活，`bl_power=0`、`dpms=On`；GNOME 用户会话 RTC 也 success=1；
+  resume 日志 `reusing retained panel power rails across unprepare` → `PM: suspend
+  exit`，无 IBB timeout、无 NVT firmware failure。
+- **当前默认**：标准 GDM / GNOME 50.1 Wayland（不是 Phosh）；Phosh/Phoc Vulkan 试验
+  已按用户要求全部卸载并恢复 GDM（详见 docs/status.md r5 节）。r5 镜像
+  `boot-y700-7.3.10-r5.img` / #61，SHA-256
+  `75ffb11fa16a809318792825725d6ec83967afbca1aebc1edc1a9dc1b05ea943`。
+  物理电源键/触摸仍建议用户手测确认；既有 SLPI sensor crash 与 I2C 温度瞬态仍在。
