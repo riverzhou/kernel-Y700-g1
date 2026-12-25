@@ -2373,3 +2373,30 @@
     `iova_magazine_free_pfns`/`arm_lpae_map`/`Recover for fw reset`/`sensor_process crash` 计数 0；
     JS ERROR 0；循环后 hexagonrpcd-sdsp、iio-sensor-proxy 均 active；`bl_power=0`、`dpms=On`。
     → 采用 sleep hook 的最终状态通过验证。
+
+### 2026-12-25 13:01–13:14 突破：根因是 **s2idle 打断 fastrpc invoke 后重试重发 RPC**；上游 3/3 补丁 #73 一次消除 crash
+
+- 7.3.10 树缺 upstream（2026-11-17 v4，2026-11-24 已合并）的 3/3
+  `misc: fastrpc: fix context leak and hang on signal-interrupted invoke`
+  （Anandu Krishnan E；commit `3f645f6884b5`）。1/3、2/3 已在树里，3/3 没有。
+- 机理：hexagonrpcd 在 `fastrpc_internal_invoke` 的 `wait_for_completion_interruptible`
+  等待 DSP 回复时被 suspend 的 task freezer 打断（-ERESTARTSYS）。旧代码把 ctx 留在
+  `fl->pending`、mmaps 搬到 `invoke_interrupted_mmaps`；解冻后 syscall 自动 restart
+  → 分配新 ctx 再发一次同一 RPC → SLPI 收到重复调用 → `sensor_process` crash →
+  recovery → fastrpc 重 attach → 反复 → IOVA 破坏 → NVT/TDDI reset。
+  上游 3/3 修法：把被打断的 ctx 存到 `fl->interrupted`；同 pid+handle+sc 的 retry
+  直接复用该 ctx 等待原回复、**不再重发**；同时修正 refcount/put_work。
+- 回移：patch `0075-misc-fastrpc-fix-context-leak-and-hang-on-signal-interrupted-invoke.patch`
+  （从 v4 原文提取；仅 1 处 reject —— fastrpc_rpmsg_remove 里旧的
+  invocation_interrupted_mmaps 清理循环 —— 手动删除）。树 reset 到 r7（#71）之后
+  只加这个补丁 → kernel **#73**。**0070–0074（fastrpc sensors-PD remote heap /
+  sdsp_region / vmids 实验）全部不在 #73 里（已 reset 掉）。**
+- 验证（**sensors 正常运行、sleep hook 已移走/disabled**）：
+  - 13:03:21→13:03:27 第一次 suspend/resume：`sensor_process crash` **0**（此前每次必 1）
+  - 13:03:55→13:14:30 跑 80 轮 `systemctl suspend`+RTC：**DONE，success=81**（含前次）、
+    `sensor_process crash` 0、`iova_magazine_free_pfns`/`arm_lpae_map`/`failed to dma map`/
+    `failed to resume`/`Recover for fw reset` 0、JS ERROR 0；循环后
+    hexagonrpcd-sdsp/iio-sensor-proxy 都 active，iio:device0..2 存在，slpi running。
+  - 这是**内核层修复**：不再需要 sleep hook 停传感器栈。
+- 下一步：已登录 GNOME 会话下再验证；整理 upstream 报告/Tested-by（该 patch 已合并，
+  我们给的是在 SM8250/Y700 s2idle 场景的实测证据）；更新文档把 sleep hook 标为 fallback。
