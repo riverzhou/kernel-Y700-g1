@@ -285,7 +285,7 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
 ### 2026-12-26 03:33 r12 / kernel #94：0080 应用两个未合入 hci_qca 候选补丁（试验，用户批准）
 
 - `0080-Bluetooth-hci_qca-reset-ibs-on-power-off-and-break-crash-loop.patch`
-  （WSL commit `应用后补`；包含用户批准的两个 upstream list 补丁：
+  （WSL commit `49567367a`；包含用户批准的两个 upstream list 补丁：
   `hci_qca: Reset the in-band sleep state on power off` 与
   `hci_qca: Break endless crash and recovery loop`）。
 - r12 = r11 + 0080；kernel **#94**，镜像 `artifacts/boot/boot-y700-7.3.10-r12.img` sha256
