@@ -2140,3 +2140,25 @@
   08:56:56 已部署并重启 daemon。
 - 仍未解决：每次 resume 都有 SLPI `sensor_process` crash → remoteproc 自动 recover
   （#66 第 10 次时 `handling crash #10 in slpi`）。待观察它是否与多次循环后的挂死相关。
+
+### 2026-12-25 09:00:29 #66 又一次“唤醒黑屏”：硬件/内核都正常，GNOME Shell ScreenShield JS 异常中断 deactivate
+
+- 用户 09:00:29（success=14，按一次电源）后全黑。SSH 可连（系统已醒），09:01:06 实测：
+  `dpms=On`、`bl_power=0`、`brightness=628`、`DSI enabled`、`ScreenSaver.GetActive()=false`、
+  NVT `check_fw_reset_state ret=0`、PM 各段耗时正常、无 drm/DSI/backlight 错误。
+  **硬件与内核显示路径都是“亮”的状态，面板却是黑的**。
+- gnome-shell[3645] 在 09:00:30 有 JS ERROR：
+  `_showPointer@screenShield.js:387 → _hideLockScreen:441 → _continueDeactivate:568 →
+  deactivate:562 → SetActive (shellDBus.js:553)`，报错 `Argument descendant may not be null`。
+  从 `/usr/lib/gnome-shell/libshell-18.so` gresource 抽出 `screenShield.js`：387 行正是
+  `_showPointer()` 里的 `seat.uninhibit_unfocus();`。`_continueDeactivate()` 先调
+  `_hideLockScreen()`，异常会跳过后面的 `popMode`/`wake-up-screen`/lichtbox lightOff/
+  `lockDialogGroup.ease(..., onComplete=_completeDeactivate)` → 锁屏层可能留在屏幕上→黑屏。
+  #66 本 boot 共 15 条该 JS ERROR vs 14 条 resume detected（每次 resume 都报）所以它不是
+  唯一条件，但**坏的那次是这个异常让 full deactivate 中断**。
+- 现场试验：09:01:28 以用户身份 `ScreenSaver.SetActive(true)` 1.5 s 再 `SetActive(false)`
+  → 日志重新走 panel prepare + NVT resume；待用户确认屏是否恢复。若恢复，说明再走一遍
+  ScreenSaver on/off 能清掉卡住的 ScreenShield 状态。
+- 待做：让 daemon 在 resume 的首个 `SetActive(false)` 被这个 GNOME 异常打断时
+  （现象=黑屏但 dpms/bl 都 on）自动补一次 ScreenSaver on/off；或更晚地调用 deactivate。
+  这不是内核/硬件问题，而是 GNOME ScreenShield 的软件异常。
