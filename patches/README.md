@@ -281,3 +281,16 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
   `698ff4ec9ffb983516029423b75dc749d60b27f75e58fd42db9c04f3852dc41c`。
 - 验证：r10 50 次 suspend 有10次 `dpu_encoder_virt_atomic_disable ... enc35 timeout pending`
   且无 NVT error（用户看到条纹）；r11(#93) 30 次 suspend 后 `dpuerr=0 nvterr=0`。
+
+### 2026-12-26 03:33 r12 / kernel #94：0080 应用两个未合入 hci_qca 候选补丁（试验，用户批准）
+
+- `0080-Bluetooth-hci_qca-reset-ibs-on-power-off-and-break-crash-loop.patch`
+  （WSL commit `应用后补`；包含用户批准的两个 upstream list 补丁：
+  `hci_qca: Reset the in-band sleep state on power off` 与
+  `hci_qca: Break endless crash and recovery loop`）。
+- r12 = r11 + 0080；kernel **#94**，镜像 `artifacts/boot/boot-y700-7.3.10-r12.img` sha256
+  `d0eeaefe4efb315107dda85228ac7bd271bab6eb85e6a538b692b180efb6024f`。
+- 验证：power off→on 成功、无 timeout；BLE scan on +10 次 rtcwake20 suspend `btto=0 bterr=0 nvterr=0`。
+  原 hci0 timeout 本来就无法复现 → **这两个补丁的有效性仍未验证**（只是候选缓解）。
+- 新用户报告：suspend/resume 测试中打开声音后内置扬声器有杂音、自动恢复；日志未见新音频 error，
+  已记录 docs/status.md，待查。
