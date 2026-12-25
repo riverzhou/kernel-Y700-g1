@@ -2605,3 +2605,19 @@
   0 次变化），即 0xA1 真的长时间不前进；#77 retry update 也没用。
 - 下一步源码方向：查 “Clear FW state before check for resume” 具体 diff（可能解决 stale state /
   卡 A1），及 Google 对 NT36523N flash 的判定；同时思考若 NORMAL_RUN 永不完成时不能简单开 IRQ。
+
+### 2026-12-25 16:49 #79 flash-mode resume 实验失败：不重下固件、只 bootloader reset 到不了 NORMAL_RUN（Y700 必须 host-download）
+
+- 在 #78 源上做了实验性修改（kernel **#79**, nvtflash1）：
+  `nvt_ts_resume` 不再 `nvt_update_firmware()`，改成 Google/NT519XX 的 flash 思路：
+  `nvt_sw_reset_idle(); nvt_bootloader_reset();` 然后直接
+  `nvt_check_fw_reset_state(RESET_STATE_NORMAL_RUN)`。
+- 16:50 实机一次 suspend/resume：resume 日志
+  `DBG flash-mode resume: no firmware upload, bootloader reset done`
+  → `DBG flashboot NORMAL_RUN ret=-1 took=5090976 us`；同一次 boot 后续同（~5.18s，超时）。
+  → **Y700 的 nt36523 不是能靠 bootloader reset 从片内 flash 自启的配置**（或需其他 flash 初始化），
+  必须 host 上传 `novatek/nt36523.bin`。这个假设排除。
+- 已把设备刷回 **#75**（对 REK+再等 NORMAL_RUN 的 debug baseline，120 次 suspend 无 WDT 的那版）。
+- 另外 16:50:32 在无前台测试脚本时日志里又出现一次 logind
+  "The system will suspend now!" → 16:50:35 suspend→16:50:40 resume（NVT flashboot 同样失败）。
+  来源未确认（可能自己/某服务，没找到 repro 进程）；先记录，后面注意是否有遗留触发源。
