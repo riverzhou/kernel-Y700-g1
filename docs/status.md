@@ -2534,3 +2534,14 @@
   但 firmware 偶尔会在 REK 停留 >500ms。下一步把 NORMAL_RUN 的等待窗口从 500ms 延长
   （例如 2s，retry_max=200）并记录状态是否最终推进，看这 2.5% 的“stuck at 0xA1”以及
   13:39 的“stuck at 0xA0”是否都是等待时间不够。
+
+### 2026-12-25 15:25–16:07 #77（NORMAL_RUN 超时→重下 firmware）循环卡死
+
+- #76 证实“把 NORMAL_RUN 等待从 500ms 拉到 2s”仍有 1 次在 0xA1 卡 5.2s（说明 2s 也不够；
+  state 一直 0xA1，`buf[1]=0xA1,0x62...`）；随后下一次 suspend/resume 又正常。
+- 于是 #77（`nvtdbg5`，#77 内核）试验：NORMAL_RUN 等待失败→`nvt_update_firmware()` 再下一次+
+  再等 NORMAL_RUN。15:25 刷入并跑 60 轮屏保式循环。
+- 15:48 起 SSH 不通；用户 15:53 说屏幕还在闪（循环继续）→ 16:07 左右屏幕不动/黑了（屏幕不再闪），
+  SSH 仍不通，已超过预计时间很久，故判断 #77 候选在某个 resume 里卡死/死机。
+- 需要用户长按电源强制重启后，读 journalctl -b -1 最后日志确认：是 NORMAL_RUN 超时→重下固件
+  后卡住（SPI 挂？），还是又在更长等待里卡。**#77 这个 retry 候选不能直接作为修复。**
