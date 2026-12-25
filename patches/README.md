@@ -221,13 +221,17 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
 ### 2026-12-25 最终 r8：0076 NVT resume NORMAL_RUN wait + panel reinit recovery
 
 - `0076-input-touchscreen-nt36523-recover-failed-resume-via-panel-reinit.patch`
-  （WSL commit `f41fee862`，基于 #73 `1f3360724`）：
+  （WSL commit `4d275a5c9`，基于 #73 `1f3360724`）：
   resume 不再只等 `RESET_STATE_REK` 就开 IRQ，而是等 `RESET_STATE_NORMAL_RUN`；
   若等失败（firmware 可长期卡在 0xA0/0xA1，已实测 30s 不动）则
   `schedule_work(&reinit_work)` 做 `drm_panel_disable/unprepare → prepare/enable`
-  全套 panel reinit，最多 3 次；成功后 dev_info 确认。
-- **r8 = #73（r7 + 0075 fastrpc） + 0076**；kernel #83，镜像
-  `artifacts/boot/boot-y700-7.3.10-r8.img`。
-- 验证：#83 在屏保式 suspend/resume 循环共 48 次中发生 1 次 NORMAL_RUN 超时，
-  自动 1 次 panel reinit 后 dev_info 确认恢复，用户确认屏幕+触控正常；之后 18+18 次正常。
+  全套 panel reinit，**最多 10 次**；成功后 dev_info 确认。
+  （最初上限 3；用户手动测时 18:05 一次 A1 超时后连续 3 次 reinit 仍卡在 0xA0 直至用尽，
+  按电源几次才恢复，故 #84 把上限提高到 10。）
+- **r8 = #73（r7 + 0075 fastrpc） + 0076**；kernel **#84**，镜像
+  `artifacts/boot/boot-y700-7.3.10-r8.img`，sha256
+  `e9d381694872b6e3258a74073158db2a4c85883d5292709408b04fef66dcacee`。
+- 验证：#83 曾发生 1 次 NORMAL_RUN 超时，1 次 panel reinit 后 dev_info 确认恢复；
+  #84（上限 10）屏保式 suspend/resume 共 171 次，其中没有再次触发 NVT timeout，
+  所以 “10 次上限够不够” 还没有在真实超时现场验证到。
   无 debug 日志、无 sleep hook（`rootfs/99-y700-sensor-stack` 已从仓库删除）。

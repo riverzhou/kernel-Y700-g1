@@ -1,6 +1,6 @@
-From f41fee86218a1fc88d9ef06afa1f051ba27b232d Mon Sep 17 00:00:00 2001
+From 4d275a5c9aa6b1082acc62f412430472a10f8946 Mon Sep 17 00:00:00 2001
 From: River Zhou <riverzhou2000@163.com>
-Date: Fri, 25 Dec 2026 17:58:05 +0800
+Date: Fri, 25 Dec 2026 19:32:02 +0800
 Subject: [PATCH] input: touchscreen: nt36523: recover failed resume via panel
  reinit
 
@@ -14,14 +14,14 @@ corrupts the display.
 Wait for RESET_STATE_NORMAL_RUN before enabling the IRQ.  If the state
 does not advance, schedule a work that performs a full panel reinit
 (disable/unprepare/prepare/enable), so the panel follower callback
-retries nvt_ts_resume(); allow up to three attempts.
+retries nvt_ts_resume(); allow up to ten attempts.
 ---
  drivers/input/touchscreen/nt36523/nt36xxx.c | 43 ++++++++++++++++++++-
  drivers/input/touchscreen/nt36523/nt36xxx.h |  2 +
  2 files changed, 44 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/input/touchscreen/nt36523/nt36xxx.c b/drivers/input/touchscreen/nt36523/nt36xxx.c
-index 6f899ba58..e0c2d68a1 100644
+index 6f899ba58..fb2f73e28 100644
 --- a/drivers/input/touchscreen/nt36523/nt36xxx.c
 +++ b/drivers/input/touchscreen/nt36523/nt36xxx.c
 @@ -1343,6 +1343,30 @@ static void nvt_resume_work(struct work_struct *work)
@@ -70,7 +70,7 @@ index 6f899ba58..e0c2d68a1 100644
 -	nvt_check_fw_reset_state(RESET_STATE_REK);
 +	ret = nvt_check_fw_reset_state(RESET_STATE_NORMAL_RUN);
 +	if (ret) {
-+		if (ts->reinit_attempts < 3) {
++		if (ts->reinit_attempts < 10) {
 +			ts->reinit_attempts++;
 +			NVT_ERR("firmware not NORMAL_RUN (ret=%d); scheduling panel reinit attempt %d\n",
 +				ret, ts->reinit_attempts);
