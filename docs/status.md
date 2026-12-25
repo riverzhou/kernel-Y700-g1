@@ -2418,3 +2418,17 @@
 - 恢复 GDM 手动登录配置并重启，回到 GDM（`gnome-shell --mode=gdm`）；#73 保持
   sensors active、无 sleep hook。r7 时代的 sleep hook（rootfs/99-y700-sensor-stack）
   现在只是 fallback，不再是运行必需。
+
+### 2026-12-25 13:30 upstream 提交：Tested-by 已发出
+
+- 通过本机已登录网页邮箱（发件人 River）向 patch 3/3 的 To/Cc 共 10 个地址
+  （Anandu Krishnan E、Srinivas Kandagatla、Arnd Bergmann、Greg Kroah-Hartman、
+  Ekansh Gupta、Jorge Ramirez-Ortiz、linux-arm-msm、dri-devel、linux-kernel、stable）
+  发出 Tested-by 报告；网页显示“邮件发送成功 / 已成功发送到收件人(10)”。
+- 邮件主题 `Re: [PATCH v4 3/3] misc: fastrpc: fix context leak and hang on
+  signal-interrupted invoke — tested on SM8250 s2idle`；正文见（不提交）`work/upstream/`。
+  内容：根因（s2idle freezer 打断 fastrpc wait → retry 重发 RPC → sensor_process crash →
+  IOVA 破坏 → NVT/TDDI reset）、对照与 81+30 轮结果，请求加
+  `Tested-by: River Zhou <...>`，并建议 commit message 提及 s2idle/freezer 场景。
+- 现网内核 **#73**（r7 + 0075）；r7 的 sleep hook 保留仅作 fallback（设备上已移出
+  system-sleep 目录）。0070–0074 实验已从树里 reset，补丁文件仅作历史留档。

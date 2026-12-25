@@ -206,3 +206,14 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
 - 最终 **r7 kernel #71**：`artifacts/boot/boot-y700-7.3.10-r7.img` sha256
   `71aec188f8735ce89509660de119a0021fe97482206845259b2d2e82890cb235`（debug 日志已移除）。
   用户态修复：`rootfs/99-y700-sensor-stack`（systemd sleep hook 停/重启 SLPI 传感器栈）。
+
+### 2026-12-25 13:01 最终内核 #73：0075 fastrpc interrupted-invoke 修复
+
+- `0075-misc-fastrpc-fix-context-leak-and-hang-on-signal-interrupted-invoke.patch`
+  = upstream v4 3/3（Anandu Krishnan E，`3f645f6884b5`，linux-next 已含，未进 mainline）。
+  7.3.10 已有 1/3、2/3；本补丁仅 1 处手工上下文调整（旧的 `invoke_interrupted_mmaps`
+  清理循环在 r7 树中已不存在）。
+- **#73 = r7（#71）+ 0075**。sensors active、sleep hook disabled 下：GDM 81 + GNOME 已登录
+  30 轮 suspend/resume，sensor_process crash = 0、iova WARN = 0、NVT reset = 0。
+  **0070–0074 全部是失败/未部署实验，已不在 #73 树中**（只留补丁文件记录）。
+- 已向上游 patch 3/3 的 To/Cc 发送 Tested-by 测试报告（163 网页显示发送成功）。
