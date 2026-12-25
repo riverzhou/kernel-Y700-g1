@@ -2641,3 +2641,33 @@
   在 IRQ 里重下 firmware。**
 - 下一步源码任务：看能否在 nvt_ts_resume 的 NORMAL_RUN 等待失败时，触发一次 **panel reinit**
   或模拟下一次 suspend/resume 的 reset 流程；至少 timeout 后不得照常使能 IRQ 进 WDT/毁显示路径。
+
+### 2026-12-25 17:11–17:15 #81：NORMAL_RUN 超时后自动“panel reinit”工作 —— 成功从 A0 卡死恢复（显示+触控正常）
+
+- 在 #78 源（直接等 NORMAL_RUN）上加 prototype（kernel **#81**, nvtinit1）：
+  - `struct nvt_ts_data` 增 `work_struct reinit_work; int reinit_attempts;`
+  - 若 direct NORMAL_RUN ret!=0：`reinit_attempts++`（<3 才做）并 `schedule_work(&reinit_work)`
+  - `nvt_panel_reinit_work()`（system_wq）调用标准 DRM panel API：
+    `drm_panel_disable(panel); drm_panel_unprepare(panel); msleep(20); drm_panel_prepare(panel); drm_panel_enable(panel);`
+    （等价一次完整 DPMS off→on 的 reset+init；panel会重新 reset+init，follower panel_enabled 再 queue resume_work 重下固件）
+  - 成功 resume 时 reinit_attempts=0。
+- 先跑了第一组 6 次 suspend（17:12–17:13）：无超时。
+- 第二组（6 次）第 6 次（17:15:11）抓到 timeout，完整时间线：
+  ```
+  17:15:11 DBG first_state=0xA0
+  17:15:14 DBG direct NORMAL_RUN ret=-1 took=5173993 us
+  17:15:14 DBG NORMAL_RUN failed, schedule panel reinit attempt 1
+  17:15:14 DBG panel reinit attempt 1 start (enabled=1 prepared=1)
+  17:15:15 DBG panel reinit attempt 1 done
+  17:15:20 DBG first_state=0xA0                      ← reinit后第一次重试仍 A0
+  17:15:23 DBG direct NORMAL_RUN ret=-1 took=5145188 us  → schedule attempt 2
+  17:15:23 DBG panel reinit attempt 2 start
+  17:15:31 DBG panel reinit attempt 2 done
+  17:15:32 DBG direct NORMAL_RUN ret=0 took=192541 us   ← 第二次 reinit 后成功！
+  17:15:32 after fw update: recovery_cnt=0 fw_ver=0x25 → nvt_ts_resume end
+  ```
+  用户确认：**“屏幕正常，触控也正常”**。
+- → 之前“下一次真实 suspend/resume 就能恢复”现在可以在 kernel 内**自动通过 panel
+  reinit 重试**；NORMAL_RUN 超时后不再只能黑屏等人按电源。
+- 仍需做：把 prototype 清理/稳定化（限次数、并发/锁、DRM状态）、去掉 debug 与临时
+  reinit 日志，验证多轮 + 真实 GNOME 路径，最后出正式内核。
