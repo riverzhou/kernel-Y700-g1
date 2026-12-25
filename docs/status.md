@@ -2563,3 +2563,25 @@
   没有这种长 suspend；所以问题绑定于 #77 的 retry-update 路径，而不是单纯等待本身。
 - 待试方向：(a) 不再重下固件，改为 **直接等 NORMAL_RUN（更长 timeout，别先 REK check）**，
   看 0xA0 的情况是否也只是启动慢；(b) 需要处理 0xA1 长期基线未完成时的行为。
+
+### 2026-12-25 16:16–16:37 #78（直接等 NORMAL_RUN，无 REK 前置/无 retry）— 用户仍看到半屏+条带；该 boot 的系统日志丢失
+
+- #78 刷入后跑屏保式循环；用户报告“刚才看到半屏+条带了，不过大部分情况正常”并让我停测试。
+  但 #78 boot（16:16:35–16:37:39）的 **系统日志整段丢失**：重启后 `journalctl -b -1 -k`
+  为 `-- No entries --`；`-b -1` 只剩 user-1000 的 1209 行（用户 journal），
+  没有 systemd[1]/kernel/journald 行；system journal 的两个最新 system@ 文件 mtime 也停在
+  15:20/15:26。全库只有当前 boot 16:38:10 的 1 行 `direct NORMAL_RUN ret=0`。
+  所以 #78 的 suspend 次数/超时/WDT 没能取到（可能长 suspend 后强行断电/reoll 丢了系统 journal 文件）。
+- 从用户观察看，**#78 仍能出现半屏+条带**，所以“直接等 NORMAL_RUN”的版本不能算修复；
+  可能又是它等到 -1（5.2s）后照旧开 IRQ，在 REK 状态收到 all-FD 帧→WDT→work_func 里
+  nvt_update_firmware→条纹。
+- 读 nura 的 SM8250 nt36523 驱动头：`BOOT_UPDATE_FIRMWARE 1`、`NVT_TOUCH_ESD_PROTECT 1`、
+  `NVT_TOUCH_WDT_RECOVERY 1` 都相同 —— 所以“每次 resume 重下固件/WDT recovery 打开”并不只
+  我们这样。Google 的 SPI_FLASH（有 flash→resume不重下、只 bootloader reset+check）是另一条
+  产品线；在没有确证 Y700 有内部 flash 前不能照搬。
+- 用户明确要求：**停掉测试，先彻底梳理代码/原理**。下一步应从源码层面重新审视：
+  a) 全 FD 的 WDT 判据是否会把正常 “no pen” 帧(0xFE/0xFD) 误判为固件掉线（pen_support 下的
+  nvt_ts_work_func 会有 `Unknown pen format id` 正常帧）；b) 若 wait NORMAL_RUN 超时，
+  可否不进入 IRQ/all-FD 路径（触控保持关闭到下一次 panel resume），避免 work_func 中
+  nvt_update_firmware 破坏显示；c) 查看原厂是否把 WDT recovery 走 full reset（panel+touch）
+  而不是在 IRQ 中直接重下。
