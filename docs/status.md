@@ -2958,3 +2958,15 @@
   suspend 进入 10.5 分钟长睡。这个 boot 日志还能用 `journalctl -b -10` 复查。
 - 50 次 rtcwake20 测试未复现；7.3.10已含已有 hci_qca SSR memdump wake 修复；尚缺
   “Reset IBS state on power off”/“Break endless crash and recovery loop”两个未合入补丁。
+
+### 2026-12-26 02:50 nt36523 固件 ISA 线索：Andes NDS32（不是 ARM/RISC-V）
+
+- Black Alps 2026 talk「The MCU Under Your Fingertips: Reversing Tablet Touchscreen
+  Controller」明确：Xiaomi Pad5 的 Novatek NT36523 TDDI 固件 ISA 是 Andes NDS32；
+  他们给 radare2 ESIL 补 NDS32 指令模拟，91% etc（talk abstract）。
+  链接 https://blackalps.ch/ba-26/talk/the-mcu-under-your-fingertips-reversing-tablet-touchscreen-controller
+  → 之前 thumbv7 反汇编乱七八糟、riscv unknown 就合理了。
+- WSL 安装 radare2 5.5（Ubuntu 包）但 `-a nds32` 不可用（无 NDS32 插件）；需要更新版
+  radare2 或 nds32le binutils 才能真正反汇编。
+- 下一步：获取/构建支持 nds32 的反汇编器（或从 BlackAlps 作者工具），对 ILM 0x200.. 反汇编；
+  若做不到就先写格式/数据解析。
