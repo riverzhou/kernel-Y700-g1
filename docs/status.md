@@ -3079,3 +3079,23 @@
   `nverr`(NVT errors)。后台监控 job 启动（本地 bash-1e360842e6a54674）。
 - 目的：在连接蓝牙鼠标、主动断开/重连的真实活跃场景下，检查 r12(#94) 的 DPU 0079 修复
   是否还条纹、0080 候选是否避免 hci0 timeout、并确认连接恢复率。
+
+### 2026-12-26 03:43–04:21 无人值守测试结果（r12/#94，Logi M196 鼠标）
+
+- **5组×10，每轮先 disconnect 鼠标→rtcwake20 suspend→sleep3→若未连则 connect**：
+  ```
+  GROUP 1 end 03:49:44 success=10 connectok=0 dpuerr=0 btto=0 nverr=0
+  ... GROUP 5 end 04:13:24 success=50 connectok=0 dpuerr=0 btto=0 nverr=0
+  ```
+  共50次 suspend全成功，**DPU enc35 timeout=0，hci0 timeout=0，NVT error=0** → 0079 修复在这50次
+  含主动断开/连接尝试的负载下未复发。
+- **保持鼠标连接（不主动 disconnect）再 10 次 suspend**：
+  `KEEP_START mouse=...; cycle1..10 not connected; KEEP_END 04:19:51 connected_cycles=0
+  success=60 btto=0 bterr=0 dpu=0 nvt=0`
+  → 每次 resume 后鼠标都已是 `Connected: no`（所以不是我们 disconnect 造成的）；但 hci0 无 timeout/error。
+- 之后测：
+  - USB? 不；`bluetoothctl scan on` 15s 扫不到 M196（鼠标睡着不广播），`bluetoothctl connect` 失败;
+  - 用户动了一下鼠标后，`bluetoothctl connect` **立即 success**，Connected yes。
+  → 鼠标在 suspend/resume 后掉线、睡着不广播；必须物理动鼠标唤醒才能重连。主机侧主动 connect
+  在它睡时不行。这不是之前 hci0 timeout 的形态（btto=0）。
+- 优先级1验证：r12 上 50（forced）+10（keep）=60次 suspend全是 **dpu0 nvt0**；无明显条状屏 error。
