@@ -2732,3 +2732,15 @@
   没再抓到需要 >3 次 reinit 的场景。
 - 待办：继续小组验证/抓一次失败确认 10 次够；完成后恢复 GDM 手动登录、重做 r8 正式镜像与
   0076（带新上限）、更新 README 状态表。
+
+### 2026-12-25 18:42–19:00 #84 验证更新：自动 suspend 累计 122 次无 NVT 超时；用户第三次“黑”是 DPMS 息屏→电源亮屏路径（非 s2idle）
+
+- 用户 #84 手动：18:42:44/18:42:53 两次菜单 suspend→wake 成功（success 96→98）。
+- 18:43:06 是 **gnome screen saver DPMS off**（息屏，不是 suspend；无 PM suspend entry/exit，
+  suspend_stats success 仍98/fail0），18:43:12 按电源 →screen on→kernel 只有一条
+  `reusing retained panel power rails across unprepare`，**没有 NVT reset_state error/WDT**；
+  用户说这次按电源不亮，按了2次电源后恢复。→ 这是纯 DPMS 亮屏路径问题，不属于本次
+  NVT “resume 后 check 超时黑屏”的路径，但也不能忽略（需要单独查/避免由 reinit 状态或 daemon 引起）。
+- 之后 #84 继续自动循环 4组×6（success 98→122）：仍 **0 次 NVT timeout/reinit 触发**。
+  目前 #84 自动累计 122 次 suspend 干净（96+24，加用户手动2）。因此“10 次上限够不够”
+  仍未被现场验证。
