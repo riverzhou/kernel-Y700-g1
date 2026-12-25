@@ -2811,3 +2811,20 @@
   `9c1bb3a6798dfc121aa236aed708bf317f391f86f390bd2fa8b5562bf05fa175`，刷回并确认
   GDM manual 登录（AutomaticLoginEnable=false）、无 fail_normals 参数、无 sleep hook。
 - #84/#86 自动验证仍为 171 次 suspend 无 NVT timeout；#85 是唯一强制故障注入的测试构建。
+
+### 2026-12-25 20:10 新事件：NORMAL_RUN 成功后 1 s 仍发生 WDT → 新目标（0077，内核内 WDT 恢复折中）
+
+- 用户登录后手动做 10 次休眠/唤醒，其中一次失败（半屏→黑屏，按两次电源键恢复）。
+  日志 20:10:44 resume 成功（此前没有 `firmware not NORMAL_RUN`，也没触发 panel reinit），
+  20:10:45 `nvt_ts_work_func: Recover for fw reset, FD` + Dump FW history →
+  原代码在 IRQ handler 里直接 `nvt_update_firmware()` → 显示半屏/黑屏。
+  → **“等 NORMAL_RUN 才开 IRQ”只堵住提前开中断的触发条件，没有消灭 WDT 本身。**
+- 另：19:57:21→20:10:09 还有一次 12m48s suspend gap（无 NVT error，hci0/BT 类独立问题）。
+- 调研（元宝 quick + 本地源码回顾）：上游有 ESD delayed work 只做 reset 的先例；公开驱动的
+  WDT 判据都是连续 0xFD/0xFE，没有证据判定它一定误判。元宝建议：核心里不要在 IRQ 里
+  update_firmware；改 delayed work/状态机；不要在持有 ts->lock 时调用 drm_panel_* 或
+  flush 全局 WQ；防重入；先软复位再考虑整 panel reinit。
+- 计划（0077）：把 `nvt_ts_work_func` 的 WDT 分支改成不调用 `nvt_update_firmware()`，而是
+  `schedule_work(&ts->reinit_work)`，让现有 panel-reinit（#84/#86 已验证 1-3 次可恢复）去重下
+  固件+重建 panel+重新 resume。增加 `reinit_pending`/计数器防重入，所有 all-FD 中断在 pending
+  期间只返回不重复排队。构建→故障注入/自动循环验证→清理→正式 r9。
