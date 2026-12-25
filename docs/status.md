@@ -3177,3 +3177,23 @@
   set_screen_off(false) 恢复 dpms=On/bl=0/brightness628，当前屏幕正常。
 - 结论待定：长 DPMS off→首次亮屏的条纹似乎有一定概率（或某个未确认条件）；需要更多
   对照样本 / 更细的状态记录；暂不能归因于 daemon/bl_power。
+
+### 2026-12-26 05:39–05:54 更正：600s/120s “suspend 卡在 Freezing 前”是 journald 被冻结的假象，不是真卡住
+
+- 05:39 设 rtcwake600 + systemctl suspend：journal 的 wall 时间看似 `PM suspend entry 05:39:23` →
+  `Filesystems sync` → `Freezing user space processes 05:49:24`（间隔600s），曾被当成新 stall。
+- 但 `dmesg` 单调时间：
+  ```
+  [6427.189] PM: suspend entry (s2idle)
+  [6427.340] Filesystems sync: 0.150 seconds
+  [6427.367] Freezing user space processes
+  [6427.371] completed (0.004 s)
+  [6429.018] PM: suspend exit
+  ```
+  进入→freeze 只0.18s；suspend exit 在 wake 后（单调快1.6s）。600s 是紧固挂起期间 journald
+  无法读取 printk 记录、唤醒后才打上 wall 时间。`success=60→61`，实际 s2idle 正常。
+  05:51 的120s复测同样：entry→freeze0.18s、success61→62，正常。
+- 因此“600s s2idle 卡pre-freeze”结论撤回；不要基于 journal wall间隔离谱卡住。
+  `pm_debug_messages` 根也不能写（Permission denied）。
+- 两次长 s2idle 唤醒后的屏幕状态用户没看到/不确定；尚不知道长 s2idle 是否也会条纹。
+- 还待做的事：让用户目视确认一次长 s2idle 后的屏幕；并继续抓长 DPMS-off 条纹的规律。
