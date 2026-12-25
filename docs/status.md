@@ -2490,3 +2490,30 @@
   nvt_update_firmware。这与 09:18 (boot -43) 那次旧失败形态一致（那次随后黑屏）。
   需继续确认此 WDT 后屏幕是否黑、以及 check retry=51 的触发条件。
 - 目前 #74 带 debug 在运行、autologin 开着，屏幕状态由刚才循环的 SSetActive/suspend 决定；下次继续复现/分析。
+
+### 2026-12-25 14:45–14:53 关键突破：WDT 是由"只等到 RESET_STATE_REK 就提前开 IRQ"引起的
+
+- #74 第二轮 60 次屏保式循环（14:40–14:45）在 14:45:06 再次抓到 WDT：
+  `nvt_ts_resume` 的 check ret=0（30 ms）后才 0.1–1 s，`nvt_ts_work_func` 收到
+  `Unknown pen format id 0xFE (frame 11)`→`WDT point_data: 00 FD FD FD FD FD FD FD`→
+  `Recover for fw reset, FD`→`nvt_dump_fw_history`→ nvt_update_firmware（work_func 中）。
+  紧接着 `nvt_get_fw_info`, PID=6040 成功 → 之后继续 resume/suspend。
+- 用户全程在看屏幕：“**屏幕闪了 15 次（每次显示 1 秒）之后开始异常，上黑下条纹**，不是每次坏，
+  时好时坏”。WDT 后再做 DPMS off→on（14:48:02，panel prepare + nvt_ts_resume check ret=0
+  成功）**屏幕仍上黑下条纹，DPMS reinit 也救不回来**（与 check retry=51 黑屏不同，后者 DPMS
+  可恢复；这次要开机重启）。dmesg 无 DPU/DSI 报错。
+- **#75 的关键测量**（加日志打印通过时的 state，并试验等待 RESET_STATE_NORMAL_RUN）：
+  ```
+  check with want 0xA0: ok state=0xA0 retry=1          (INIT)
+  check with want 0xA1: ok state=0xA1 retry=2   (10–22 ms)  (REK)
+  wait  want 0xA3:      ok state=0xA3 retry=16  (162–166 ms) (REK_FINISH→NORMAL_RUN)
+  ```
+  -> 旧驱动在芯片刚到达 **REK(0xA1)** 就 `nvt_irq_enable(true)` + 继续；
+  但 firmware 要再过 **~150–160 ms / 16 次 10ms 轮询** 才到 `RESET_STATE_NORMAL_RUN (0xA3)`。
+  在这段时间 touch IC 可能报告全 0xFD 的“baseline 进行中”帧，连续 10 次 → 触发 WDT
+  recovery（work_func 中重下 firmware）→ TDDI 显示只恢复一半/条纹。
+  **根因假设（强支持）：`nvt_ts_resume` 只等 RESET_STATE_REK 就启用 IRQ，等少了 ~160 ms。**
+- 已在 #75 里“试验性”等到 NORMAL_RUN 后才继续（仍一并记录原 REK check 的 ret），正在跑
+  60 次迭代的屏保式循环验证是否不再出现 WDT/recovery。
+- 注意：check retry=51 的失败（13:39）是在到达 0xA1 之前就 500ms 超时，可能是同一“固件启动慢”
+  的不同阶段；等 NORMAL_RUN 的改动是否也覆盖它，需继续观察/分析。
