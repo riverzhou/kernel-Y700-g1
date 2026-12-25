@@ -2400,3 +2400,9 @@
   - 这是**内核层修复**：不再需要 sleep hook 停传感器栈。
 - 下一步：已登录 GNOME 会话下再验证；整理 upstream 报告/Tested-by（该 patch 已合并，
   我们给的是在 SM8250/Y700 s2idle 场景的实测证据）；更新文档把 sleep hook 标为 fallback。
+
+- 上游状态（2026-12-25 查）：commit `3f645f6884b5` 已在 **linux-next**
+  （committer Srinivas Kandagatla 2026-11-24；tree 包含 1/2/3/3），尚未进 Linus mainline /
+  7.3.10（7.3.10 只有 1/3+2/3，缺 3/3）。因此“提交主线”= 在原 thread 上给
+  Tested-by（说明 SM8250/Y700 s2idle 场景实测），并已写 draft
+  `work/upstream/fastrpc-s2idle-tested-by.md`；发送需用户邮箱/身份确认。
