@@ -2945,3 +2945,16 @@
   llvm-objdump thumbv7 在0xAEEA的反汇编不似正常代码；riscv32 全 unknown→架构未定。
   下一步：更多验证CPU架构/查找能解析的加载地址（或找厂商SDK/开源NTK工具），
   再定位 reset-state/0xFD相关逻辑。
+
+### 2026-12-26 02:50 Bluetooth 19:08 现场重读（boot -10 仍在 journal 中）
+
+- 19:08:22 的 resume 流程：`Restarting tasks: Done` → `random: crng reseeded on system resumption`
+  → **没有 `PM: suspend exit`**，紧接着19:08:24 `Bluetooth: hci0: command 0x0c01 tx timeout`、
+  `crash the soc to collect controller dump`、`Opcode 0x0c01 failed: -110`、19:08:26
+  `Opcode 0x1a failed`、19:08:28 `0x2042 failed` `Unable to disable scanning`、
+  `disable scanning failed`、`start background scanning failed`，然后19:08:32 Injecting hci hw error…
+- → HCI 超时发生在 **resume 后半段（hci_resume_sync / 恢复扫描、event mask）**，
+  不是 suspend 前/中的命令；`PM: suspend exit` 被拖延了 15 秒，随后19:08:30 下一次
+  suspend 进入 10.5 分钟长睡。这个 boot 日志还能用 `journalctl -b -10` 复查。
+- 50 次 rtcwake20 测试未复现；7.3.10已含已有 hci_qca SSR memdump wake 修复；尚缺
+  “Reset IBS state on power off”/“Break endless crash and recovery loop”两个未合入补丁。
