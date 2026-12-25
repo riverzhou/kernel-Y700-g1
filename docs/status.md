@@ -2341,3 +2341,31 @@
 - 用 fastboot（`fastboot flash boot_a boot-y700-7.3.10-mhifix1.img` → reboot）回退到 #69，
   10:57 正常起来；随后再次 `systemctl stop/mask --runtime iio-sensor-proxy hexagonrpcd-sdsp`
   保持稳定。**0070 不能直接用于本机，暂不部署；保留在补丁库作记录。**
+
+### 2026-12-25 11:27 最终收尾：清理 debug 的正式内核 r7（#71）+ 已验证的 systemd sleep hook；0067–0071 结论
+
+- 11:07–11:10 fprpc3（#70 fastrpc sensors-PD 一行修复 + DT 给 sdsp 挂上 sdsp_region remote heap）
+  仍然 **boot loop**（journal 每 ~35 s 一次 boot，只到 systemd-journald / local-fs.target；
+  能看到 `assigned reserved memory node sdsp_region`，说明 memory-region 这次生效了，
+  但 fastrpc 的 remote-heap 路径在本机开机时仍会死）。fastboot 回 #69。**0070/0071 不部署，
+  git revert 掉；补丁文件保留记录。**
+- 回退临时 NVT debug（8c6043176、05054a5e4）与 CONFIG_PM_DEBUG（恢复为 not set）；
+  保留 0065/0066（S32_LE/96 k 采集）、0067/0068（ath11k）、0069（MHI DMA 复用）。
+  构建 **kernel #71**：`artifacts/boot/boot-y700-7.3.10-r7.img`
+  sha256 `71aec188f8735ce89509660de119a0021fe97482206845259b2d2e82890cb235`；
+  11:28 刷 boot_a → uname `7.3.10-y700 #71`；无 NVT 调试日志、无 PM debug 日志。
+- **已验证的修复 = systemd sleep hook**：`/usr/lib/systemd/system-sleep/99-y700-sensor-stack`
+  （仓库 `rootfs/99-y700-sensor-stack`）：
+  - pre：若 hexagonrpcd-sdsp 原在跑 → 记 `/run/y700-sensor-stack-was-active`；stop
+    iio-sensor-proxy + hexagonrpcd-sdsp（让 SLPI fastrpc 调用不发生）。
+  - post：等 /sys/class/remoteproc/remoteproc*/state 为 running 后 start
+    hexagonrpcd-sdsp，1 s 后 start iio-sensor-proxy。
+  - #69+debug 上 80 轮 `systemctl suspend`+RTC 循环（11:11→11:23）**success=80**，
+    `sensor_process crash` 0、`iova_magazine_free_pfns`/`arm_lpae_map`/`failed to dma map`/
+    `failed to resume`/`Recover for fw reset` 0、JS ERROR 0；循环结束后
+    hexagonrpcd-sdsp/iio-sensor-proxy 都是 active。
+  - 最终 #71 上再跑 30 轮验证（完成情况见下条）。
+- 根因链（综合）：每次 resume 的 SLPI sensor_process crash → 反复 fastrpc reattach →
+  IOVA allocator 损坏（iova_magazine_free_pfns WARN）→ 重复映射/fastrpc/ath11k DMA 失败 →
+  NVT/TDDI reset（黑屏）/ath11k 挂死。停传感器栈或 hook 都使 80 轮全绿。
+  内核 fastrpc 根因仍未修复（上游 fastrpc remote-heap 补丁在本机不适用，会 boot loop）。

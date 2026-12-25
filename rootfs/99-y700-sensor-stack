@@ -1,0 +1,31 @@
+#!/bin/sh
+# Y700 TB-9707F: stop the SLPI sensor userspace stack across s2idle.
+# If hexagonrpcd-sdsp / iio-sensor-proxy are running, SLPI sensor_process
+# crashes on every resume; repeated fastrpc re-attach then corrupts the IOVA
+# allocator (iova_magazine_free_pfns WARN) and later DMA users fail.
+# Stop before suspend, then start again only after SLPI is back.
+case "$1" in
+  pre)
+    if systemctl is-active --quiet hexagonrpcd-sdsp.service; then
+      : > /run/y700-sensor-stack-was-active
+    fi
+    systemctl stop iio-sensor-proxy.service hexagonrpcd-sdsp.service
+    ;;
+  post)
+    if [ -e /run/y700-sensor-stack-was-active ]; then
+      rm -f /run/y700-sensor-stack-was-active
+      i=0
+      while [ "$i" -lt 50 ]; do
+        case "$(cat /sys/class/remoteproc/remoteproc*/state 2>/dev/null)" in
+          *running*) break;;
+        esac
+        sleep 0.2
+        i=$((i + 1))
+      done
+      systemctl start hexagonrpcd-sdsp.service
+      sleep 1
+      systemctl start iio-sensor-proxy.service
+    fi
+    ;;
+esac
+exit 0
