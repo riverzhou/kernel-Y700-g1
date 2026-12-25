@@ -2744,3 +2744,17 @@
 - 之后 #84 继续自动循环 4组×6（success 98→122）：仍 **0 次 NVT timeout/reinit 触发**。
   目前 #84 自动累计 122 次 suspend 干净（96+24，加用户手动2）。因此“10 次上限够不够”
   仍未被现场验证。
+
+### 2026-12-25 19:08–19:19 #84 又出现独立问题：一次 suspend **10 分 31 秒没有被 RTC 唤醒**，全程无 NVT 报错
+
+- #84 自动循环到 success=146 后，19:08:30 `PM: suspend entry (s2idle)` → **19:19:01** 才
+  `PM: suspend exit`（10 分 31 秒）。这段时间内日志无 NVT `check_fw_reset_state` error、
+  无 `firmware not NORMAL_RUN`、无 WDT，也没有 PM 唤醒记录。
+  用户说“刚才黑屏，手动开了3-4次都没开起来，最后自己起来了，没重启”。
+- RTC wake 本应 6 s；我们脚本用 `rtcwake -m no -s 6`（红色重定向了 stderr，返回码没记录）。
+  这可能又是一次“RTC alarm 没叫醒/丢失”的问题；**上次 #77 的 9 分 33 秒长 suspend 我们曾归因于
+  #77 retry 路径，现在 #84（无 retry，无 NVT error）又出现同一形态 → 该归因不成立，应是独立的
+  唤醒问题或 rtcwake 测试脚本问题。**
+- 19:19 之后脚本恢复跑完：success 146→152（几次短 suspend 正常）。无 NVT timeout 发生。
+- 因此“#84 的 10 次上限够不够”仍未验证；同时新发现：除 NVT 问题外还有一次长时无法唤醒的
+  独立 suspend 异常需要区分（先检查 rtcwake 的返回/是否偶发设置失败，再谈内核唤醒源）。
