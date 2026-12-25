@@ -2162,3 +2162,28 @@
 - 待做：让 daemon 在 resume 的首个 `SetActive(false)` 被这个 GNOME 异常打断时
   （现象=黑屏但 dpms/bl 都 on）自动补一次 ScreenSaver on/off；或更晚地调用 deactivate。
   这不是内核/硬件问题，而是 GNOME ScreenShield 的软件异常。
+
+### 2026-12-25 09:07 真正根因/修复：lock-enabled=false 但 ubuntu-lock-on-suspend=true 的半配置
+
+- 09:00:29 黑屏时尝试 ScreenSaver.SetActive(true)→false（09:01:26-28）**没有**把屏救回来
+  （DPMS 做了 off/on、NVT resume ret=0，但屏仍黑）。09:05:06 用 `/dev/uinput` 发
+  KEY_F20 后 daemon `screen on`，**这一次没有 JS ERROR**，屏恢复（用户确认亮）。
+  这说明 ScreenShield 的 JS exception 才是黑屏原因，但也只是“先发个键”的绕过。
+- **根因**：用户会话设置是 `org.gnome.desktop.screensaver lock-enabled=false`、
+  `idle-delay=0`、`idle-activation-enabled=false`（我们早前为 screen-toggle 关闭的），
+  但 Ubuntu 的 `org.gnome.desktop.screensaver ubuntu-lock-on-suspend` **仍为 true**。
+  于是 `_prepareForSleep(aboutToSuspend=true)` 仍 `lock(true)` → 建了解锁 dialog；
+  resume 后 daemon 调 `ScreenSaver.SetActive(false)` → `deactivate` →
+  `_hideLockScreen` → `_showPointer` → `seat.uninhibit_unfocus()`（screenShield.js:387）
+  抛 `Argument descendant may not be null` → 整个 `_continueDeactivate` 中断 → 黑屏。
+  这个异常在每次 suspend-lock 的 resume 都出现（15 次 JS ERROR / 14 次 resume）。
+- **修复**：`gsettings set org.gnome.desktop.screensaver ubuntu-lock-on-suspend false`
+  （与 lock-enabled=false 一致；以后 suspend 不再 `lock(true)`，resume 时
+  `_wakeUpScreen()` 走正常路径，不再触发有 bug 的 deactivate）。
+  09:07 设置后：09:08:25→09:08:32（success=15）、09:08:58→09:09:04（16）、
+  09:09:05→09:09:13（17）、09:09:13→09:09:21（18）共 4 次 systemctl suspend + RTC
+  唤醒，**JS ERROR 数量 0**（之前每个 resume 一条），resume detected 正常，
+  `gnome screen saver inactive → screen on`。待用户目视确认屏幕。
+- 仓库里的 y700-screen-toggle.py 已撤掉临时“合成键”改动；保留的是之前的
+  stale power-key 修复（evdev 时间戳）。dconf 设置是用户级的、跨重启保留。
+  这是把之前留下的半配置改对，不是重复发键的补丁。
