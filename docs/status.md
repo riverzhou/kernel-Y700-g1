@@ -2585,3 +2585,23 @@
   可否不进入 IRQ/all-FD 路径（触控保持关闭到下一次 panel resume），避免 work_func 中
   nvt_update_firmware 破坏显示；c) 查看原厂是否把 WDT recovery 走 full reset（panel+touch）
   而不是在 IRQ 中直接重下。
+
+### 2026-12-25 16:40– 源码调研：同类 nt36523 机型也有 resume `reset state` 失败；等待/检查 ret 不是充分修复
+
+- 元宝检索（quick 有来源）指出：Xiaomi Pad 5 (nabu) 也出现 resume 时
+  `nvt_check_fw_reset_state error, retry=11, buf[1]=0x00` 后 nvt_update_firmware 成功但触摸失效，
+  社区用 suspend hook 解绑/重新绑定 SPI driver（hack，不采用）。
+- LineageOS review 502681（motorola sm7435 nova_0flash_mmi）：给 resume 的 nvt_update_firmware()
+  加返回值检查 + `nvt_check_fw_reset_state(RESET_STATE_REK)`；reviewer 说
+  “Doesn't fix the issue, after a few reboots getting the same unresponsive touchscreen”，
+  flush_work 已被 ts->lock 串行化；建议只当额外日志/检查，不算解。
+- Google novatek_touch 树有提交标题 “touch/novatek: Clear FW state before check for resume”
+  与 “Support touch IC NT36523N with flash mode”（diff 还没拿到，下一轮查）；
+  NT36523 系列有带 flash 的 NT36523N 版本，Xiaomi Pad5 那只则是 host-download（无 flash/固件不固烧）。
+  我们 Y700 是 host-download（每次 .bin），是否 flash 版待证。
+- 之前 #73 13:39 的现场：check retry=51 (state0xA0) 后 **没有** WDT 的 “Recover for fw reset”
+  日志，却黑屏；说明 firmware 没起来时 TDDI 显示一侧也可能黑，而不只是 WDT→update→条纹。
+- #75/#76/#77 中所有 NORMAL_RUN 超时后都没有出现 `DBG post-timeout state` 状态变化（3s 观察期间
+  0 次变化），即 0xA1 真的长时间不前进；#77 retry update 也没用。
+- 下一步源码方向：查 “Clear FW state before check for resume” 具体 diff（可能解决 stale state /
+  卡 A1），及 Google 对 NT36523N flash 的判定；同时思考若 NORMAL_RUN 永不完成时不能简单开 IRQ。
