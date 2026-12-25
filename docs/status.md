@@ -2204,3 +2204,20 @@
   09:12 已部署重启 daemon（同一脚本内还有 09:07 的 ubuntu-lock-on-suspend=false 设置）。
 - 注意：stale 判断只在 KEY_POWER 事件分支里；uinput/normal 输入不受影响，正常按键 age≈0。
   下一步再让用户手动测试。
+
+### 2026-12-25 09:15 短休眠（1 秒后按电源）验证：stale-key 判断生效，JS ERROR 0
+
+- 09:15:49 suspend → 09:15:50 `PM: suspend entry` → （用户 1 秒后就按电源，09:15:50
+  `Power key pressed short`）→ 09:15:56 才 `Freezing user space processes` →
+  `PM: suspend-to-idle` → 09:15:56 第二个 `Power key pressed short` → resume →
+  09:15:56 `PM: suspend exit` → success=24。
+- 日志现在出现 `ignoring stale power key (age=1.59s)/(1.38s)/(1.56s)`（修复前为 0 次）
+  → evdev 时间戳比较改成 time.time() 生效。09:15:40 起 **JS ERROR 计数 0**。
+- 解释“按了 2 次才亮”：第一次按键在 `PM: suspend entry` 之后、`Freezing` 之前
+  （suspend 还没真正完成，log 09:15:50→09:15:56 有 6 秒 sync/freeze 窗口），
+  系统还在持行 suspend 流程，这次按键不能唤醒；09:15:56 的第二次按键才真正
+  触发 IRQ 132 唤醒（`PM: Triggering wakeup from IRQ 132`）。这次还会发生
+  一次 fresh 电源键事件（age<0.5s）导致 09:15:56 `screen off`（只 bl_power），
+  09:15:57 resume detected 又 `screen on`；因为 `ubuntu-lock-on-suspend=false`，
+  没有 ScreenShield JS 异常、屏正常亮。**正常：等 suspend 完成（屏幕完全黑后
+  1~2 秒）再按，一次就够**。
