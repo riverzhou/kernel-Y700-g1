@@ -268,3 +268,16 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
 - 验证：#90 日志 pre-update reset_state=0xA3（冷启动 0x97）；#91/#92 skip-upload 后
   共 27 次 suspend（15+12）无新增 NVT error/reinit/WDT；#92 冷启动不再打
   nvt_check_fw_reset_state 的 500ms 超时日志。
+
+### 2026-12-26 03:09 r11 / kernel #93：0079 修复 DPU `enc35 timeout pending`（测试中可见条纹）
+
+- `0079-drm-msm-dpu-delete-timeout-timer-when-encoder-is-not-busy.patch`
+  （WSL commit `483f1ea04`，父 `f8fabca5f` / 0078）。来自上游 2026-09-03 Jun Nie 的
+  “drm/msm/dpu: delete timeout timer when encoder is not busy”：
+  frame_done IRQ 可能落在 kickoff() 清 busy bits 与 arm timer 之间；early-return 分支没清
+  `frame_done_timeout_ms`/timer，后来假 timeout 并可能有视觉 defect。
+  修复：在 `!frame_busy_mask[0]` early-return 前若 timeout_ms 非0 则置0 + timer_delete。
+- r11 = r10 + 0079；kernel #93，镜像 sha256
+  `698ff4ec9ffb983516029423b75dc749d60b27f75e58fd42db9c04f3852dc41c`。
+- 验证：r10 50 次 suspend 有10次 `dpu_encoder_virt_atomic_disable ... enc35 timeout pending`
+  且无 NVT error（用户看到条纹）；r11(#93) 30 次 suspend 后 `dpuerr=0 nvterr=0`。

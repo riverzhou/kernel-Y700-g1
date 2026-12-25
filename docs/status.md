@@ -2989,3 +2989,20 @@
   (nvtdpu1)，正在跑 30 次 suspend 验证 `enc35 timeout pending` 是否消失。
 - NDS32：WSL 编译安装 radare2 6.2.7（/tmp/r2src/build/binr/radare2/radare2），
   `-a nds32` 可用；0x0 第一指令解出 `j 0x344`，确认 ISA 是 Andes NDS32。
+
+### 2026-12-26 02:51–03:09 r10 看到条纹 → 真凶是 DPU enc35 timeout pending（0079，#93 / r11）
+
+- 用户报告 50 次自动测试期间看到“条纹”。回查 boot（#92）：
+  `journalctl -b -k | grep dpu_encoder_virt_atomic_disable` = **10条**
+  `enc35 timeout pending`（02:31–02:45）；没有 NVT error。boot -1 有3条、-10有1条
+  → 老 bug，被高频 suspend 触发；很可能是用户看到的条纹（不是 NVT 的黑屏/半屏）。
+- 上游 2026-09-03 patch `drm/msm/dpu: delete timeout timer when encoder is not busy`
+  (Jun Nie) 正好：frame_done IRQ 早于 timer arming 到达时，early-return 没清
+  `frame_done_timeout_ms`/timer → spurious timeout + visual defect。
+  本树有 busy bits 清零后的 cleanup，但缺 early-return 分支的 cleanup。
+- 应用（commit `483f1ea04`），build **#93**，pack r11:
+  sha256 `698ff4ec9ffb983516029423b75dc749d60b27f75e58fd42db9c04f3852dc41c`。
+- 验证：boot #93 后 GDM 下 `rtcwake -s20` 30 次 suspend：
+  `success=30 dpuerr=0 nvterr=0`（对比 #92 的 30/50 次范围内已 10 次）。→ 修复有效。
+- 另外：编译的 radare2 6.2.7 支持 nds32，`-a nds32 -b32` 0x0 → `j 0x344`，确认 ISA；
+  `aaa` 可得函数列表，但深挖 reset-state/NORMAL_RUN 还没有完成。
