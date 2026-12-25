@@ -2327,3 +2327,17 @@
 - 下一步：单独启 hexagonrpcd-sdsp（不启 iio-sensor-proxy）再跑循环，确定是哪一层；
   然后给出修法（比如 suspend 前停传感器栈、resume 后干净重启；或修 hexagonrpcd/libssc
   的 resume 调用）。当前设备 #69，传感器服务被 runtime-mask，suspend_stats=80。
+
+### 2026-12-25 10:47–10:57 #70（fastrpc SENSORS_PD remote-heap 一行补丁）→ 本机早期 **boot loop**，fastboot 回退 #69
+
+- 10:43 设备从 GDM 空闲自动挂起中由用户唤醒；10:47 刷 #70（`boot-y700-7.3.10-fprpc1.img`，
+  含 0070 `misc: fastrpc: Allocate message buffer from remote heap for sensors PD`）。
+  刷完 8 分钟无 SSH；用户报告“kernel 循环重启”，进入 fastboot。
+- journal 显示 10:50:52 起每 ~35 s 一次 boot（boot -9…-1），每次只到
+  `systemd-journald started / systemd-sysctl / EXT4 re-mounted` 便重启，**到不了 graphical**，
+  没有明显的 panic/Oops 行落盘。即 0070 的单行改动（SENSORS_PD 在 sid 存在时不走
+  fastrpc_buf_alloc，而走 fastrpc_remote_heap_alloc）在本机开机阶段导致启动循环。
+  推测是 boot 时 SLPI/sensors PD 初始化走 remote heap 分配失败/挂住（未证实）。
+- 用 fastboot（`fastboot flash boot_a boot-y700-7.3.10-mhifix1.img` → reboot）回退到 #69，
+  10:57 正常起来；随后再次 `systemctl stop/mask --runtime iio-sensor-proxy hexagonrpcd-sdsp`
+  保持稳定。**0070 不能直接用于本机，暂不部署；保留在补丁库作记录。**
