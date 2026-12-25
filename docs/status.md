@@ -2671,3 +2671,24 @@
   reinit 重试**；NORMAL_RUN 超时后不再只能黑屏等人按电源。
 - 仍需做：把 prototype 清理/稳定化（限次数、并发/锁、DRM状态）、去掉 debug 与临时
   reinit 日志，验证多轮 + 真实 GNOME 路径，最后出正式内核。
+
+### 2026-12-25 17:20–17:50 干净候选 #82/#83：无 debug 的最终形态；#83 24 次 suspend 中 1 次超时自动 1 次 reinit 恢复（用户确认屏/触控正常）
+
+- 从 **#73 tree (1f3360724)** 重新开始（丢掉所有 #74–#81 临时 debug 日志），只保留最终逻辑：
+  - `nvt_check_fw_reset_state(RESET_STATE_NORMAL_RUN)`（原为 REK，改等 0xA3）；
+  - ret!=0 且 `reinit_attempts<3` → `reinit_attempts++` + `schedule_work(&reinit_work)`；
+  - `reinit_work`：`drm_panel_disable/unprepare → msleep(20) → drm_panel_prepare/enable`（只 guard enabled/prepared）；
+  - 成功且有 reinit_attempts 时 `dev_info("touch firmware reached NORMAL_RUN after %d panel reinit attempt(s)")` 并归零；
+  - 无任何 `DBG` 日志/计时插桩；`git diff` 只有 nt36xxx.c +43/-1、.h +2。
+- **#82 (nvtfix1)**：30 次 suspend 后 17:30:07 抓到 timeout (buf[1]=0xA1) → reinit attempt1
+  一直跑到 "reusing retained panel power rails" 后没有失败日志（但当时没加成功 dev_info，无法确证）；
+  用户回来时是黑屏，按电源即正常（可能是 idle 熄屏）。
+- **#83 (nvtfix2, 加了 dev_info)**：4 组×6 suspend（共 24 次）：
+  - 第 1 组 17:45:32：`firmware not NORMAL_RUN (ret=-1); scheduling panel reinit attempt 1`
+    → `panel reinit attempt 1 ...` → **17:45:40 `touch firmware reached NORMAL_RUN after 1 panel reinit attempt(s)`**
+    （即 1 次 reinit 后成功恢复）。
+  - 之后第 2–4 组共 18 次 suspend 全部正常（suspend_stats success=24）。
+  - 用户确认：**屏幕和触控都正常**。
+- 结论：干净的 #83 候选在 24 次屏保式 suspend 中自动捕获并恢复了 1 次 NORMAL_RUN 超时；
+  无 debug 日志、无 sleep hook。下一步：整理为正式 release（导出 patch/文档/清理临时 autologin 与
+  sleep hook 痕迹、考虑再补验 GNOME 手动菜单路径）并出正式内核。
