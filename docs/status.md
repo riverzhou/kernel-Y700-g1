@@ -2758,3 +2758,18 @@
 - 19:19 之后脚本恢复跑完：success 146→152（几次短 suspend 正常）。无 NVT timeout 发生。
 - 因此“#84 的 10 次上限够不够”仍未验证；同时新发现：除 NVT 问题外还有一次长时无法唤醒的
   独立 suspend 异常需要区分（先检查 rtcwake 的返回/是否偶发设置失败，再谈内核唤醒源）。
+
+### 2026-12-25 19:21 补充：rtcwake 成功设置 alarm；19:08 长 suspend 前有 Bluetooth hci0 超时
+
+- 改进 /tmp/repro11.sh，记录 `rtcwake` 返回/输出、`/sys/class/rtc/rtc0/time`、`wakealarm`、
+  `date +%s` t0/t1：4 次 suspend 均 rc=0，wakealarm=now+7s，约6s 返回，无异常。
+  t0==t1 只是 `date` 在 resume 立即读时时钟还没更新的假象；等 5s 后时间前进了12s（正常）。
+  说明正常情况下 rtcwake 设置没关系。
+- 19:08:30→19:19:01 的日志在 gap 里只有 7 条 kernel 消息（19:08:32–34），全部是
+  **Bluetooth hci0**：`mem_dump_status: 3`、`clearing allocated memory due to memdump timeout`、
+  `command 0x0c01 tx timeout`、`Injecting HCI hardware error event`、
+  `Opcode 0x2042 failed: -110`、`Unable to disable scanning: -110`。
+  然后安静 10.5 分钟，到19:19:01 才开始一连串 resume（BT QCA 重下固件等，PM suspend exit）。
+  → 推测：那次 suspend entry 被 Bluetooth HCI 超时拖慢，`rtcwake -s 6` 的 alarm 可能在
+  s2idle 真正进入前就已触发/被错过，导致没人叫醒；也可能是 BT/驱动影响唤醒。尚未证实。
+  下一步：把 rtcwake 间隔改长（如20–30s）或者测试时暂时停蓝牙，看是否还出现长 suspend。
