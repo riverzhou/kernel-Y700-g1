@@ -3049,3 +3049,11 @@
   会自动恢复**；时间记不清。查 boot -1/#93 的音频日志：cs35l45 DSP firmware 只在 boot 时加载；
   无新的音频 error；只有 boot 时既有的 `SWR read enable valid mismatch` ×1、soundwire port
   mismatch ×4（AGENTS 已列为既有正常 warn）。尚未定位；已向用户确认是内置扬声器（时间不知）。
+
+### 2026-12-26 03:33 r12 (#94)：0080 hci_qca 两个候选正式打包进 r12（实验、未证实修复有效性）
+
+- r12 = r11 + 0080 = kernel #94；镜像 sha256
+  `d0eeaefe4efb315107dda85228ac7bd271bab6eb85e6a538b692b180efb6024f`。
+- 验证仅限：power off→on 成功；BLE scan 活跃 +10 次 suspend → btto0 bterr0 nvterr0。
+  因无法重现 19:08 hci timeout，不能声明 0080 已修复该问题。
+- 用户新报音频杂音（内置扬声器、自动恢复）已在案；下一步需要复现/日志/音频代码剖析。

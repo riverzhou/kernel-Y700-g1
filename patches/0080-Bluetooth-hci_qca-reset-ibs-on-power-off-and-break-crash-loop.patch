@@ -1,0 +1,62 @@
+From 49567367aefcace7ea9eeb828f66658547307bfe Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Sat, 26 Dec 2026 03:22:38 +0800
+Subject: [PATCH] Bluetooth: hci_qca: apply two pending upstream candidates
+
+- Reset the in-band sleep state on power off: stop IBS work/timers and put
+  tx/rx IBS state back to asleep when the controller loses power.
+- Break endless crash and recovery loop: flush hci tx, rx_work and cancel
+  error_reset before retrying BT power on.
+---
+ drivers/bluetooth/hci_qca.c | 21 +++++++++++++++++++++
+ 1 file changed, 21 insertions(+)
+
+diff --git a/drivers/bluetooth/hci_qca.c b/drivers/bluetooth/hci_qca.c
+index fda05b040..9225c95d8 100644
+--- a/drivers/bluetooth/hci_qca.c
++++ b/drivers/bluetooth/hci_qca.c
+@@ -2087,12 +2087,18 @@ static int qca_setup(struct hci_uart *hu)
+ 		if (retries < MAX_INIT_RETRIES) {
+ 			bt_dev_warn(hdev, "Retry BT power ON:%d", retries);
+ 			if (hu->serdev) {
++				if (hdev->flush)
++					hdev->flush(hdev);
+ 				qca_port_close(hu);
+ 				ret = qca_port_open(hu);
+ 				if (ret) {
+ 					bt_dev_err(hdev, "failed to open port");
+ 					return ret;
+ 				}
++				flush_work(&hdev->rx_work);
++				if (cancel_work(&hdev->error_reset))
++					bt_dev_warn(hdev, "Cancel hardware error 0x%2.2x recovery on retry",
++						    hdev->hw_error_code);
+ 			}
+ 			retries++;
+ 			goto retry;
+@@ -2261,7 +2267,22 @@ static void qca_power_off(struct hci_uart *hu)
+ 	 */
+ 	spin_lock_irqsave(&qca->hci_ibs_lock, flags);
+ 	set_bit(QCA_IBS_DISABLED, &qca->flags);
++	spin_unlock_irqrestore(&qca->hci_ibs_lock, flags);
++
++	/*
++	 * The controller loses the IBS state with its power and comes back
++	 * with both sides asleep, as qca_open() assumes.  Stop the IBS work
++	 * and timers, drop what they queued and start over from there.
++	 */
++	cancel_work_sync(&qca->ws_awake_device);
++	cancel_work_sync(&qca->ws_awake_rx);
++	timer_delete_sync(&qca->wake_retrans_timer);
++	timer_delete_sync(&qca->tx_idle_timer);
++
++	spin_lock_irqsave(&qca->hci_ibs_lock, flags);
+ 	qca_flush(hu);
++	qca->tx_ibs_state = HCI_IBS_TX_ASLEEP;
++	qca->rx_ibs_state = HCI_IBS_RX_ASLEEP;
+ 	spin_unlock_irqrestore(&qca->hci_ibs_lock, flags);
+ 
+ 	/* Non-serdev device usually is powered by external power
+-- 
+2.43.0
+

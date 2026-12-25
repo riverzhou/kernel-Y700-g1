@@ -1,18 +1,19 @@
 # Lenovo Legion Y700 Gen1 (TB-9707F) — Linux 7.3.10-y700 / Ubuntu 26.04.1 ARM64 移植
 
-> **2026-12-26 最新状态：r11 / kernel #93（std GDM 手动登录）** — r11 = r10 + **0079**。
-> r10 = r9 + 0078 = r7 (#71) + fastrpc 0075 (#73) + NVT 0076/0077/0078。
+> **2026-12-26 最新状态：r12 / kernel #94（std GDM 手动登录）** — r12 = r11 + **0080**。
+> r11 = r10 + 0079；r10 = r9 + 0078 = r7 (#71) + fastrpc 0075 (#73) + NVT 0076/0077/0078。
 > 0076：resume 等 `RESET_STATE_NORMAL_RUN` 才开 IRQ、超时 panel reinit 重试；
 > 0077：WDT/all-0xFD 不在 IRQ 里重下固件，改走同一 panel reinit（`reinit_pending` 防重入）；
-> 0078：resume 前 quiet peek，已 `NORMAL_RUN(0xA3)` 就**跳过 nvt_update_firmware()**（固件跨 s2idle 保留）。
-> **0079**：DPU 修复 —— frame_done IRQ 早于 timer 到达时清除 `frame_done_timeout_ms` 并
-> `timer_delete`，消除 50 次 suspend 测试里出现 10 次的 `enc35 timeout pending`（用户看到的条纹）。
-> 镜像 `artifacts/boot/boot-y700-7.3.10-r11.img` sha256
-> `698ff4ec9ffb983516029423b75dc749d60b27f75e58fd42db9c04f3852dc41c`。
-> 验证：r10 的 50 次后台 suspend 中 `dpu enc35 timeout pending` 10 次（无 NVT error）；
-> r11(#93) 30 次 suspend 后 `dpuerr=0 nvterr=0`。更早 NVT 证据见 docs/status.md。
+> 0078：resume 前 quiet peek，已 `NORMAL_RUN(0xA3)` 就**跳过 nvt_update_firmware()**（固件跨 s2idle 保留）；
+> 0079：DPU frame_done timer 清理（修掉 50 次测试中 10 次的 `enc35 timeout pending` 条纹）。
+> **0080**（实验，用户批准）：hci_qca 两个未合入上游候选（power-off 时 reset IBS 状态；
+> setup retry 前 flush/cancel error_reset）。仅验证了 power off→on 和 BLE 扫描+10 次 suspend 无 timeout，
+> 未能重现原来 19:08 的 hci0 timeout，所以**不能算已验证修复**。
+> 镜像 `artifacts/boot/boot-y700-7.3.10-r12.img` sha256
+> `d0eeaefe4efb315107dda85228ac7bd271bab6eb85e6a538b692b180efb6024f`。
+> 新报告：今晨 suspend/resume 测试中打开声音后，**内置扬声器有杂音、自动恢复**；尚未定位。
 > 旧 sleep hook `rootfs/99-y700-sensor-stack` 已从仓库删除；调试日志全部去掉。
-> 详细时间线、失败尝试和独立问题（hci0 timeout 的长 suspend 等）
+> 详细时间线、失败尝试和独立问题（hci0 timeout 的长 suspend / 扬声器杂音）
 > 见 [docs/status.md](docs/status.md) 末尾。以下 r6 及更早的状态为历史。
 
 > **2026-12-24 最终状态：r6 / kernel #61（标准 GDM/GNOME）** — **r6 是文档、配置
