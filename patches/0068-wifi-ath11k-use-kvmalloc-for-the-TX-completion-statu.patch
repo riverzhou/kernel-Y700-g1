@@ -1,0 +1,56 @@
+From daed1096d2e910cef88325f61e1f33c3f26b6020 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Fri, 25 Dec 2026 09:49:51 +0800
+Subject: [PATCH 68/68] wifi: ath11k: use kvmalloc() for the TX completion
+ status buffer
+
+Backport of the upstream fix by Yunseong Kim: the 1 MiB tx_status ring is host-only memory; kvmalloc avoids the order-8 allocation failure under the GFP_NOIO restrictions of suspend/resume. Also unwind tx_status/idr on allocation failure.
+---
+ drivers/net/wireless/ath/ath11k/dp.c | 15 +++++++++++----
+ 1 file changed, 11 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/net/wireless/ath/ath11k/dp.c b/drivers/net/wireless/ath/ath11k/dp.c
+index be65d73b9..45602ec2d 100644
+--- a/drivers/net/wireless/ath/ath11k/dp.c
++++ b/drivers/net/wireless/ath/ath11k/dp.c
+@@ -1040,7 +1040,7 @@ void ath11k_dp_free(struct ath11k_base *ab)
+ 			     ath11k_dp_tx_pending_cleanup, ab);
+ 		idr_destroy(&dp->tx_ring[i].txbuf_idr);
+ 		spin_unlock_bh(&dp->tx_ring[i].tx_idr_lock);
+-		kfree(dp->tx_ring[i].tx_status);
++		kvfree(dp->tx_ring[i].tx_status);
+ 		dp->tx_ring[i].tx_status = NULL;
+ 	}
+ 
+@@ -1093,10 +1093,10 @@ int ath11k_dp_alloc(struct ath11k_base *ab)
+ 
+ 		dp->tx_ring[i].tx_status_head = 0;
+ 		dp->tx_ring[i].tx_status_tail = DP_TX_COMP_RING_SIZE - 1;
+-		dp->tx_ring[i].tx_status = kmalloc(size, GFP_KERNEL);
++		dp->tx_ring[i].tx_status = kvmalloc(size, GFP_KERNEL);
+ 		if (!dp->tx_ring[i].tx_status) {
+ 			ret = -ENOMEM;
+-			goto fail_cmn_srng_cleanup;
++			goto fail_tx_status;
+ 		}
+ 	}
+ 
+@@ -1107,7 +1107,14 @@ int ath11k_dp_alloc(struct ath11k_base *ab)
+ 
+ 	return 0;
+ 
+-fail_cmn_srng_cleanup:
++fail_tx_status:
++	while (i >= 0) {
++		idr_destroy(&dp->tx_ring[i].txbuf_idr);
++		kvfree(dp->tx_ring[i].tx_status);
++		dp->tx_ring[i].tx_status = NULL;
++		i--;
++	}
++
+ 	ath11k_dp_srng_common_cleanup(ab);
+ 
+ fail_link_desc_cleanup:
+-- 
+2.43.0
+

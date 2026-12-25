@@ -2237,3 +2237,39 @@
   settings/时序）；②NVT/TDDI 在 resume 后偶发固件复位（约 1/20~30 次，尚未解决）。
 - 09:20:10-11 我用用户身份做了一次 ScreenSaver active→inactive（DPMS off/on）→
   panel re-prepare、nvt_ts_resume ret=0；之后 3 s 内无新的 NVT 恢复。待用户确认屏是否恢复。
+
+### 2026-12-25 09:28 自动循环挂死根因：ath11k s2idle crash recovery 的 GFP_NOIO 分配失败 + 错误路径损坏 HAL SRNG（已回移上游补丁，kernel #68）
+
+- 上一 boot（#66）跑了 40 轮 `systemctl suspend`+RTC 循环：journal 记 57 次
+  `PM: suspend exit` / 58 次 `PM: suspend entry`，最后一次没回来。09:28:28 的 resume
+  **`PM: resume of devices complete after 21476.030 msecs`**，ath11k 报：
+  `WARNING: drivers/iommu/io-pgtable-arm.c:402 at __arm_lpae_map`（重复 IOVA）→
+  `ath11k_ce_rx_post_buf: failed to dma map ce rx buf` → `failed to post rx buf to pipe: 1 err: -5`
+  → `failed to setup reo_dst_ring` → `failed to initialize reo destination rings: -12`
+  → `failed to start core: -12` → `timeout while waiting for restart complete`
+  → `failed to resume core: -110` → `pcie ... failed to resume async -110` →
+  `Hardware became unavailable upon resume` / `wiphy_resume returns -108`。
+  随后 `Freezing remaining freezable tasks failed after 20.003 seconds`，
+  1 个任务 `khugepaged` 卡在 `__lru_add_drain_all`；bluetooth hci 大量 -110；
+  WiFi 接口消失，桌面点不动 → 就是用户看到的“系统挂死、电源键能开关屏、WiFi 掉线”。
+- **这是 ath11k 在 suspend/resume crash-recovery 路径的已知问题（Yunseong Kim，
+  2026-11-02 的 3-patch 系列 "wifi: ath11k: fix crash recovery panic and order-8
+  allocation failure"，Debian #1152007）**：
+  - s2idle resume 走 `ath11k_core_restart() → ath11k_core_reconfigure_on_crash()`；
+    `ath11k_dp_alloc()` 分配 1 MiB `tx_status`（order-8 kmalloc, GFP_KERNEL）。PM 的
+    `pm_restrict_gfp_mask()` 把 GFP 限成 GFP_NOIO，内存碎片时 1 MiB 连续页失败 -ENOMEM。
+  - 失败路径 `ath11k_hal_srng_deinit()` 释放了 probe 时分配、本应 remove 才释放的 HAL
+    SRNG 内存（CE/DP 环还指向它）且没恢复 `ATH11K_FLAG_CRASH_FLUSH` → 后续
+    wiphy_resume/drv_start 访问已释放环 → IOMMU 报错/挂死。
+  - 我们的 v7.3.10 树没有这些修复（`core.c` 仍有 `err_hal_srng_deinit`，
+    `dp.c` 仍 `kmalloc(size, GFP_KERNEL)`）。
+- **已回移补丁 0067/0068**（上游 1/3、2/3，KUnit 3/3 不需要）：
+  - `0067-wifi-ath11k-don-t-free-HAL-SRNG-memory-when-crash-recovery-fails.patch`
+    （`29ee18510`）：失败路径不释放 HAL SRNG，并 `set_bit(ATH11K_FLAG_CRASH_FLUSH)`；
+  - `0068-wifi-ath11k-use-kvmalloc-for-the-TX-completion-status-buffer.patch`
+    （`daed1096d`）：tx_status `kmalloc→kvmalloc`、`kfree→kvfree`，并修
+    `ath11k_dp_alloc()` 的 fail unwind（destroy idr + kvfree）。
+- kernel **#68**（`boot-y700-7.3.10-athfix1.img`，09:52 刷）：保留 NVT/PM debug。
+  刷后 40 轮 RTC 循环：success=36（另 4 轮 systemctl 提前返回没真 suspend），
+  **0 次 ath11k error/warning、0 次 NVT recover、0 JS error**（前一次 ~32 轮就挂）。
+  09:58 起继续跑 80 轮验证。若稳定，则可据此认为挂死根因已修复。

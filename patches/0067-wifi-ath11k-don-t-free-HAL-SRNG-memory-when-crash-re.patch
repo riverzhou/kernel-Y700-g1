@@ -1,0 +1,49 @@
+From 29ee1851043c7d362aa57ad8d626f531233d8b24 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Fri, 25 Dec 2026 09:49:50 +0800
+Subject: [PATCH 67/68] wifi: ath11k: don't free HAL SRNG memory when crash
+ recovery fails
+
+Backport of the upstream fix by Yunseong Kim: keep the HAL SRNG memory across a failed crash recovery and set ATH11K_FLAG_CRASH_FLUSH so subsequent CE/WMI/DP operations bail out with -ESHUTDOWN instead of using freed rings. This is the error path taken when the suspend/resume crash-recovery reconfiguration fails under GFP_NOIO.
+---
+ drivers/net/wireless/ath/ath11k/core.c | 20 ++++++++++++++------
+ 1 file changed, 14 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/net/wireless/ath/ath11k/core.c b/drivers/net/wireless/ath/ath11k/core.c
+index 766ae2730..b859b26f3 100644
+--- a/drivers/net/wireless/ath/ath11k/core.c
++++ b/drivers/net/wireless/ath/ath11k/core.c
+@@ -2349,16 +2349,24 @@ static int ath11k_core_reconfigure_on_crash(struct ath11k_base *ab)
+ 	clear_bit(ATH11K_FLAG_CRASH_FLUSH, &ab->dev_flags);
+ 
+ 	ret = ath11k_core_qmi_firmware_ready(ab);
+-	if (ret)
+-		goto err_hal_srng_deinit;
++	if (ret) {
++		/* The firmware has been stopped and the data path is gone,
++		 * but mac80211 may still call into the driver (e.g. drv_start
++		 * from the wiphy resume). Treat the device as crashed so that
++		 * WMI, CE and DP TX bail out until a later recovery succeeds.
++		 *
++		 * Do not free the HAL SRNG memory here: it is allocated at
++		 * probe and freed at remove, and rings that were already set
++		 * up again (e.g. by ath11k_ce_init_pipes()) still point into
++		 * it.
++		 */
++		set_bit(ATH11K_FLAG_CRASH_FLUSH, &ab->dev_flags);
++		return ret;
++	}
+ 
+ 	clear_bit(ATH11K_FLAG_RECOVERY, &ab->dev_flags);
+ 
+ 	return 0;
+-
+-err_hal_srng_deinit:
+-	ath11k_hal_srng_deinit(ab);
+-	return ret;
+ }
+ 
+ void ath11k_core_halt(struct ath11k *ar)
+-- 
+2.43.0
+
