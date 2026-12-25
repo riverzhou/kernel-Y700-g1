@@ -2432,3 +2432,30 @@
   `Tested-by: River Zhou <...>`，并建议 commit message 提及 s2idle/freezer 场景。
 - 现网内核 **#73**（r7 + 0075）；r7 的 sleep hook 保留仅作 fallback（设备上已移出
   system-sleep 目录）。0070–0074 实验已从树里 reset，补丁文件仅作历史留档。
+
+### 2026-12-25 13:39 用户手动 resume 又黑屏 — **不是 sensor/IOVA 那条链，换成 NVT check_fw_reset_state 失败（#73 还未覆盖）**
+
+- 13:25 用户登录真实 GNOME 会话；13:39:21 从 GNOME 菜单 suspend（success=1），13:39:26
+  电源键唤醒（success=1 的 resume，屏幕闪一下），13:39:31 再次菜单 suspend（success→2），
+  13:39:35 电源键唤醒 → 屏幕一闪而过黑屏，用户把现场留给调查。
+- 关键日志（#73 已是无 debug 构建）：`PM: suspend exit` → `panel-novatek...: reusing retained
+  panel power rails` → **`[NVT-ts-spi] nvt_check_fw_reset_state 573: error, retry=51,
+  buf[1]=0xA0, 0x01, 0x2B, 0x23, 0x20`**（NVT_ERR，无 debug 也会打印）。
+  **同时 sensor_process crash / iova WARN / arm_lpae_map / Recover for fw reset 都是 0**，
+  说明 `#73`（fastrpc 3/3）确实切断了 IOVA 那条链，但 **另有一条 NVT/TDDI reset 触发器**。
+- 黑屏状态：`bl_power=0`, brightness=628, `dpms=On`；DRM DisplayConfig 认为 DSI-1 在 2560x1600@120
+  当前模式；但 CRTC debug status `width:0`（13:41），显示管道实际未输出。
+  13:42:36 daemon 的 180 s idle timeout 到了（set ScreenSaver active → DPMS off）属于正常屏保。
+- 恢复实验：13:46:05 `ScreenSaver.SetActive(false)`（DPMS on）时 panel prepare 进行（`reusing...`）
+  无 NVT error，但用户看仍黑；13:48:14 一次 true→false；13:55:57 再 true→false（DPMS off→on，
+  panel prepare）后 **用户确认屏幕亮了、画面回来** → 与之前一样的 **panel/TDDI re-init 可恢复**。
+  （注意：13:46/13:48/13:55 的 `ScreenSaver.SetActive` 也触发了 panel prepare 日志；因为 debug 关，
+  nvt resume 成功与否不可见，除 13:39 外无 NVT_ERR。）
+- 与旧的 NVT debug 失败（boot -43 09:18:16）对比：那次 `nvt_check_fw_reset_state ret=0` 成功，
+  1s 后 `nvt_ts_work_func` WDT 触发 “Recover for fw reset, FD” 才 firmware reset；本次是
+  `nvt_ts_resume` 里 check 就直接失败（retry=51），是**不同表现、同属 NVT/TDDI 恢复不可靠**。
+- 可能差异：用户是**长时间 idle（屏幕被 GNOME screensaver 以下）后从 GNOME 菜单 suspend**；
+  我们的 111 轮自动循环都是屏幕常亮、系统 `systemctl suspend`，没覆盖“屏保/DPMS off 状态下
+  suspend→wake”的路径。下一步需针对性复现 + 重新加 NVT 定向 debug（记录 panel_enabled /
+  nvt_ts_resume 返回、irq 状态、是否被快速 suspend/DPMS 切换打断），别再无依据刷机。
+- 当前：屏幕已恢复显示（用户确认 13:55 后亮），#73、GNOME 登录态；无 sleep hook。
