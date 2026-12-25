@@ -2291,3 +2291,19 @@
   context 跨 suspend 保留）——我们树里没有（无 `bhi_image` 字段）。该系列正是减少
   suspend 时释放再分配 DMA 内存 + 反复 init/deinit 的改动，可能才是此重复映射的
   root。若能拿到全部 hunk 就回移测试（否则找其他线索）。
+
+### 2026-12-25 10:13 #69（MHI 保 DMA/context 补丁）还是挂了：最先爆的是 **IOVA allocator 自身**
+
+- 回移 2025-06-30 的 MHI 系列（adapted，patch 0069，commit `78cf71ced`，kernel #69，
+  `boot-y700-7.3.10-mhifix1.img`）后自动循环很快又失败（10:13:25），10:13:44 重启
+  （应该是 panic→panic=-1 自动重启或用户看到黑）。
+- 这次**第一条** warning 不是 ath11k，而是
+  `WARNING: drivers/iommu/iova.c:632 at iova_magazine_free_pfns+0x50/0x188`
+  （`iova_depot_work_func` 中 `private_find_iova(iovad, mag->pfns[i])` 返回 NULL →
+  `WARN_ON(!iova)`）。随后 fastrpc_buf_alloc 的 iommu_dma_alloc → `__arm_lpae_map`
+  也报重复映射；ath11k 也挂。说明 **根因是全局的 IOVA 分配器状态坏了**
+  （per-CPU magazine 里的 pfn 已不在 rbtree / 被重复释放），ath11k 只是最先撞上的用户之一。
+  #69 保留 MHI DMA 后反而更快触发，说明这不是 MHI/ath11k 单独问题。
+- 下一步方向：查 7.3.10 的 iova.c `iova_depot_work_func`/`iova_magazine_free_pfns`
+  与 s2idle 并发（fastrpc 每次 SLPI crash 恢复后大量 alloc/free）相关的已知上游修复
+  /race；或至少用 iova debug 统计确认是哪类设备的 IOVA 被重复。**目标仍未完成。**
