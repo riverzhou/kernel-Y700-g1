@@ -2895,3 +2895,17 @@
   → resume 在检查到 NORMAL_RUN 后直接跳过固件上传，“每次 resume 重下”已被消除。
 - 下一步：用 quiet raw-state peek 代替预检查的 500ms timeout+error 日志（冷启动不误报）、
   做更长的驻留循环/用户触控确认，然后清理提交、出 r10。
+
+### 2026-12-26 02:10–02:19 #92 / r10 候选：quiet peek 版“已 NORMAL_RUN 就跳过重下” + 15 次 suspend 验证
+
+- #91（b9b1a2abb）验证后，再加 `nvt_fw_is_in_normal_run()` 单次只读 state，避免冷启动
+  pre-check 等500ms并打 `error retry=51` 日志；成功路径若正常直接跳过 upload。
+- 合并为 commit **f8fabca5f**（父249d060d9）并导出 0078 patch；build **#92**，pack r10：
+  sha256 `c860188537df19f9fcdc9a477c86d4a694c835f4ed6aeb02d0e23e149331148e`。
+- #92 实测：
+  - 冷启动：`nvt_check_fw_reset_state.*error` 计数 = **0**（quiet peek 生效；冷启动走 update）。
+  - GDM 下 `rtcwake -s20` 连续 suspend：先 3 次 + 再4组×3 = 共 **15 次**，success=15；
+    nvterr（check error / firmware not NORMAL_RUN / reinit / WDT）全程 0。
+  - 之前 #91 也 12 次 suspend 无新增 error。合计 #91+#92 27 次 suspend。
+- 这支持“resume 时固件本来就在 NORMAL_RUN、不必重下”的根因解法；0076/0077 的兜底
+ 逻辑仍在（若出现异常 state/WDT会走 reinit）。设备刷 r10 后 GDM 手动登录、成功计数清零。

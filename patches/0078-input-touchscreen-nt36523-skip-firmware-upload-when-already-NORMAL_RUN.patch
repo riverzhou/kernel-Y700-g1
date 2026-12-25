@@ -1,0 +1,70 @@
+From f8fabca5f3a3e327693f0a348171e3212cb0b2f1 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Sat, 26 Dec 2026 02:19:23 +0800
+Subject: [PATCH] input: touchscreen: nt36523: skip firmware upload when
+ already NORMAL_RUN
+
+The TDDI keeps its firmware across s2idle (the panel rails are retained);
+after the panel is prepared its reset state is already NORMAL_RUN.  Re-uploading
+the firmware on every resume was unnecessary and occasionally left the
+firmware stuck in INIT/REK.  Check the reset state first and only call
+nvt_update_firmware() when it is not NORMAL_RUN (for example on first boot).
+The check is a single quiet state read so a cold boot does not wait for a
+timeout.
+---
+ drivers/input/touchscreen/nt36523/nt36xxx.c | 32 +++++++++++++++++++--
+ 1 file changed, 29 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/input/touchscreen/nt36523/nt36xxx.c b/drivers/input/touchscreen/nt36523/nt36xxx.c
+index 9525abb57..863b12bc7 100644
+--- a/drivers/input/touchscreen/nt36523/nt36xxx.c
++++ b/drivers/input/touchscreen/nt36523/nt36xxx.c
+@@ -582,6 +582,18 @@ int32_t nvt_check_fw_reset_state(RST_COMPLETE_STATE check_reset_state)
+ 	return ret;
+ }
+ 
++static bool nvt_fw_is_in_normal_run(void)
++{
++	uint8_t buf[6] = {0};
++
++	nvt_set_page(ts->mmap->EVENT_BUF_ADDR | EVENT_MAP_RESET_COMPLETE);
++	buf[0] = EVENT_MAP_RESET_COMPLETE;
++	if (CTP_SPI_READ(ts->client, buf, 6))
++		return false;
++
++	return buf[1] >= RESET_STATE_NORMAL_RUN && buf[1] <= RESET_STATE_MAX;
++}
++
+ /*******************************************************
+ Description:
+ 	Novatek touchscreen get novatek project id information
+@@ -2031,9 +2043,23 @@ static int32_t nvt_ts_resume(struct device *dev)
+ 	if (ts->reset_gpiod)
+ 		gpiod_set_value_cansleep(ts->reset_gpiod, 1);
+ #endif
+-	ret = nvt_update_firmware(ts->fw_name);
+-	if (ret)
+-		NVT_ERR("download firmware failed\n");
++	/*
++	 * The TDDI keeps its firmware across s2idle (rail retained); after a
++	 * normal resume its reset state is already NORMAL_RUN.  Re-uploading
++	 * the firmware every resume is unnecessary and was the path that
++	 * occasionally got stuck in INIT/REK.  Only reload when the state is
++	 * not NORMAL_RUN (for example on first boot).
++	 */
++	if (nvt_fw_is_in_normal_run()) {
++		ret = 0;
++		NVT_LOG("firmware already in NORMAL_RUN; skipping firmware upload\n");
++	} else {
++		NVT_LOG("firmware not NORMAL_RUN; reloading firmware\n");
++		ret = nvt_update_firmware(ts->fw_name);
++		if (ret)
++			NVT_ERR("download firmware failed\n");
++		ret = nvt_check_fw_reset_state(RESET_STATE_NORMAL_RUN);
++	}
+ 
+ 	ret = nvt_check_fw_reset_state(RESET_STATE_NORMAL_RUN);
+ 	if (ret) {
+-- 
+2.43.0
+

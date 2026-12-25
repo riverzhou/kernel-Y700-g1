@@ -254,3 +254,17 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
   `WDT all-0xFD/0xFE frame; scheduling panel reinit attempt 1` → 8 s 后
   `touch firmware reached NORMAL_RUN after 1 panel reinit attempt(s)`；随后 GDM 3 次
   suspend 无 NVT/WDT 错误。#89 去掉测试参数的同代码 GDM 3 次 suspend 正常。
+
+### 2026-12-26 r10 / kernel #92：0078 已 NORMAL_RUN 就不再重下固件
+
+- `0078-input-touchscreen-nt36523-skip-firmware-upload-when-already-NORMAL_RUN.patch`
+  （WSL commit `f8fabca5f`，父 `249d060d9`）：
+  实测 suspend→resume 后（panel prepare 之后）`RESET_STATE` 已是 `NORMAL_RUN(0xA3)`。
+  新增 quiet `nvt_fw_is_in_normal_run()` 单次读 state；resume 若已 NORMAL_RUN 就**跳过
+  `nvt_update_firmware()`**，只有 state 无效（冷启动 0x97）才重下并检查。
+  （#91 先用 `nvt_check_fw_reset_state` 做预检查，冷启动会多 0.5s+误 log；#92 改成 quiet peek。）
+- r10 = r9 + 0078；kernel **#92**，镜像 `artifacts/boot/boot-y700-7.3.10-r10.img` sha256
+  `c860188537df19f9fcdc9a477c86d4a694c835f4ed6aeb02d0e23e149331148e`。
+- 验证：#90 日志 pre-update reset_state=0xA3（冷启动 0x97）；#91/#92 skip-upload 后
+  共 27 次 suspend（15+12）无新增 NVT error/reinit/WDT；#92 冷启动不再打
+  nvt_check_fw_reset_state 的 500ms 超时日志。
