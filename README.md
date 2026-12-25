@@ -1,17 +1,17 @@
 # Lenovo Legion Y700 Gen1 (TB-9707F) — Linux 7.3.10-y700 / Ubuntu 26.04.1 ARM64 移植
 
-> **2026-12-25 最新状态：r9 / kernel #89（std GDM 手动登录）** — r9 = r8 + **0077**。
-> r8 = r7 (#71) + fastrpc 0075 (#73) + NVT 0076：resume 等到 `RESET_STATE_NORMAL_RUN`
-> 才开 IRQ；等失败则 panel reinit 重试（最多 10 次）。
-> **0077**（20:31）：`nvt_ts_work_func` 的 WDT/all-0xFD 分支不再在 IRQ 里
-> `nvt_update_firmware()`，改成 `schedule_work(&reinit_work)`（`reinit_pending` 防重入，
-> 复用 0076 的 panel reinit 恢复）。
-> 镜像 `artifacts/boot/boot-y700-7.3.10-r9.img` sha256
-> `fbbfbb51e0d8a61b1f5252040df69fb78ed062427d4b60afdf40f57d52c8c1fd`。
+> **2026-12-26 最新状态：r10 / kernel #92（std GDM 手动登录）** — r10 = r9 + **0078**。
+> r9 = r8 + 0077；r8 = r7 (#71) + fastrpc 0075 (#73) + NVT 0076。
+> 0076：resume 等 `RESET_STATE_NORMAL_RUN` 才开 IRQ、超时 panel reinit 重试；
+> 0077：WDT/all-0xFD 不在 IRQ 里重下固件，改走同一 panel reinit（`reinit_pending` 防重入）。
+> **0078**：实测 suspend→resume 后 TDDI 固件仍在且 state 已是 `NORMAL_RUN(0xA3)`；
+> resume 改为 **先 quiet peek 读 state，已 NORMAL_RUN 就跳过 `nvt_update_firmware()`**，
+> 只有 state 无效（冷启动 0x97）才重下。这是根因层面的绕开：不再每次 resume 承受固件重载风险。
+> 镜像 `artifacts/boot/boot-y700-7.3.10-r10.img` sha256
+> `c860188537df19f9fcdc9a477c86d4a694c835f4ed6aeb02d0e23e149331148e`。
 > 旧 sleep hook `rootfs/99-y700-sensor-stack` 已从仓库删除；调试日志全部去掉。
-> 验证：#84/#86 自动 suspend 171 次无 NVT timeout；#85 故障注入强制 3 次 NORMAL_RUN
-> 失败→attempt1/2/3 后 dev_info 确认恢复；#88 强制 WDT 分支→scheduling reinit attempt1
-> →8 s 后 dev_info 确认恢复；#89 干净版 GDM 3 次 suspend 无 NVT/WDT 错误。
+> 验证：#90 直接读 resume 前 state=0xA3；#91/#92 跳过上传后共 27 次 suspend 无新增 NVT error；
+> 早期 #84/#86 171 次、#85/#88 故障注入等的 0076/0077 证据见 docs/status.md。
 > 详细时间线、失败尝试和独立问题（hci0 timeout 的长 suspend / DPMS 亮屏不亮）
 > 见 [docs/status.md](docs/status.md) 末尾。以下 r6 及更早的状态为历史。
 
