@@ -2406,3 +2406,15 @@
   7.3.10（7.3.10 只有 1/3+2/3，缺 3/3）。因此“提交主线”= 在原 thread 上给
   Tested-by（说明 SM8250/Y700 s2idle 场景实测），并已写 draft
   `work/upstream/fastrpc-s2idle-tested-by.md`；发送需用户邮箱/身份确认。
+
+### 2026-12-25 13:19–13:23 GNOME 已登录会话验证（临时 autologin，验证后已恢复 GDM 手动登录）
+
+- 为了满足“已登录 GNOME 会话”的验证条件，临时启用 GDM autologin（`custom.conf` 备份在
+  /root，验证后已 cp 回并 `reboot`）：`gnome-shell --mode=ubuntu` 进程存在。
+- #73（内核 fastrpc 3/3 修复）、sensors active、sleep hook **disabled**（文件已移到 /root）。
+  30 轮 `systemctl suspend` + RTC：13:19→13:23:39 **DONE，success=30**；
+  `sensor_process crash` 0、`iova_magazine_free_pfns/arm_lpae_map` 0、
+  `Recover for fw reset` 0、JS ERROR 0；hexagonrpcd-sdsp/iio-sensor-proxy active。
+- 恢复 GDM 手动登录配置并重启，回到 GDM（`gnome-shell --mode=gdm`）；#73 保持
+  sensors active、无 sleep hook。r7 时代的 sleep hook（rootfs/99-y700-sensor-stack）
+  现在只是 fallback，不再是运行必需。
