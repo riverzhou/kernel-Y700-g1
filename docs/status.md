@@ -3023,3 +3023,13 @@
 - 创建 `docs/nt36523-firmware-notes.md`：格式/头解析、NDS32 证据、工具；
   0x0 → j 0x344；0x344 检查 sp==0（cold boot 走0x388）→ 设 IVB、`sp=196096=0x2FE00`
   （EVENT_BUF顶）→ `jral5 0x4ba`；0x4ba 写 0x3f0ed/0x3f0da/0x3f049 等 MMIO。
+
+### 2026-12-26 03:20 IDA Pro 尝试 + Bluetooth scanning 复现尝试
+
+- IDA Pro 9.5 能加载 NDS32 raw（procs/nds32.dll）：`ida_auto.plan_and_wait(0,0x189ef)`
+  → 957 个函数（默认自动分析没跑）。但 **Hex-Rays 没有 NDS32 decompiler**（无 hexnds32
+  plugin，`init_hexrays_plugin()` False）→ 无法用 IDA 反编译出 C，只能用 IDA 反汇编/调用图/
+  xref；已记录到 docs/nt36523-firmware-notes.md。
+- 蓝牙：起 `bluetoothctl --timeout 900 scan on`（Powered yes/Discovering yes），
+  再做 10 次 rtcwake20 suspend：结果 `success=10 btto=0 nvterr=0 dpu=0`，测试后仍然
+  Powered:yes / Discovering:yes。→ 扫描活跃也没复现 19:08 的 hci timeout。

@@ -34,3 +34,17 @@
   （movi a0/a1，lbi/sbi 读写）——后续可对照驱动 mem_map 命名。
 - 下一步：从 0x4ba 的调用图及 event-buffer 相关地址（0x2fe00 区域）追 reset-state
   (0xA0–0xA3) 的写入/读取逻辑；host 命令链等。
+
+## IDA Pro 9.5 使用记录（2026-12-26）
+
+- `procs/nds32.dll` 存在 → IDA 能反汇编 NDS32：以 raw binary、processor=nds32、
+  image_base=0、entry_point=0、file_type=binary 打开（`work/fw/nt36523-ilm.bin`）。
+- MCP ida：`idb`成功打开；`ida_auto.plan_and_wait(0, maximum_ea)` 后 `ida_funcs.get_func_qty()=957`
+  （自动分析默认没跑，要 plan_and_wait）。
+- **Hex-Rays 没有 NDS32 解编译器**：plugins 里只有 hexarm/hexmips/hexppc/hexrv/hextricore/
+  hexv850/hexdalvik/hexqdsp6/hexx64/hexarc 等，没有 hexnds32；
+  `ida_hexrays.init_hexrays_plugin()` 返回 False，`decompile(0x344)` 返回 None。
+  → 无法用 IDA 的“反编译”功能做 NDS32 的 C 伪代码；只能用 IDA 的反汇编/函数图/xref，
+  外加 radare2 NDS32 反汇编、人工读汇编。
+- IDA 的自动分析把 0x0..0x3c8 认成一个函数 sub_0（含 0x344），0x4ba 可另建函数；之后
+  可用 IDA 函数浏览器/交叉引用来读调用图。
