@@ -1,0 +1,36 @@
+# nt36523 固件逆向笔记（2026-12-26）
+
+固件：`work/fw/novatek/nt36523.bin`（196608 = 0x30000 bytes）。
+
+## 头与分区（按 nvt_bin_header_parser 解）
+
+- bytes[0:4] = end = 0x200；byte0x20=0x03 → cascade_2nd_header_info=1。
+- info_sec_num = 14（cascade 时从 0x30 到 end/2，最后 +1）；partition = 16。
+- **ILM**: BIN 0x200, size 0x189ef → SRAM 0x0, crc 0xb0f2147b
+- **DLM**: BIN 0x22000, size 0xbef7 → SRAM 0x20000, crc 0x7011c8db
+- 尾部两个 header（各0xff）在 SRAM 0x2bef8 / 0x2bff8；文件 0x18bef..0x22000 和
+  0x2def7..0x30000 为 gap/其他（未详解）。
+- 解析脚本：按驱动 `nvt_bin_header_parser()` 的 cascade 逻辑（先 ILM/DLM 12字节头，
+  然后 info 段 16字节/项，find_bin_header 后 cascade 时 pos=end-0x10）。
+
+## ISA
+
+- **Andes NDS32**，混合 16/32 位；Black Alps 2026 talk “The MCU Under Your Fingertips:
+  Reversing Tablet Touchscreen Controller”（Petr Hodina / David Heidelberg）对 Xiaomi Pad 5
+  的 NT36523 固件同样判为 NDS32，并扩展 radare2 ESIL 做 MMIO 跟踪。
+  https://blackalps.ch/ba-26/talk/the-mcu-under-your-fingertips-reversing-tablet-touchscreen-controller
+- WSL 构建的 radare2 6.2.7 有 nds32 插件：
+  `/tmp/r2src/build/binr/radare2/radare2 -q -a nds32 -b 32 -c "aaa; pd 40 @ 0x344" /tmp/ilm.bin`
+  （/tmp/ilm.bin 是 BIN 0x200 开始 size 0x189ef 的 ILM；DLM 为 /tmp/dlm.bin）。
+  `aaa` 能发现一批函数；没有 ESIL/反编译可用但反汇编足够读控制流。
+
+## 入口（初读）
+
+- 0x0: `j 0x344`（重置向量）。
+- 0x344 的代码检查 `sp == 0`（beqz sp,0x388）：cold boot 走 0x388 初始化；否则异常
+  返回路径（保存到栈、sret 等）。0x388 之后设置 IVB、`movi sp, 196096`（0x2FE00，恰是
+  EVENT_BUF 顶！）、读 MSC_CFG 等，最后 `movi ta, 0x4ba; jral5 ta` 调用 0x4ba。
+- 0x4ba 是一段小型初始化：写 MMIO 地址 258285=0x3f0ed、258266=0x3f0da、258121=0x3f049
+  （movi a0/a1，lbi/sbi 读写）——后续可对照驱动 mem_map 命名。
+- 下一步：从 0x4ba 的调用图及 event-buffer 相关地址（0x2fe00 区域）追 reset-state
+  (0xA0–0xA3) 的写入/读取逻辑；host 命令链等。
