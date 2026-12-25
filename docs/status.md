@@ -2782,3 +2782,14 @@
 - 用 `rtcwake -m no -s 20` 跑了 3 次 suspend（success 156→159）：
   rc=0，返回正常（`date` 显示跨20s），期间没有新的 hci0 timeout、没有 NVT error/timeout。
   → 把 alarm 设远一点至少现在没复现长 suspend；是否根治“BT超时导致闹钟丢失”待更多验证。
+
+### 2026-12-25 19:32 最终 r8 重打包为 #84（上限 10）+ 验证统计
+
+- WSL 将 #84（limit 10）squash 成 commit **4d275a5c9**，重导出 0076 patch；
+  build + `pack_stage r8` → `artifacts/boot/boot-y700-7.3.10-r8.img`，sha256
+  `e9d381694872b6e3258a74073158db2a4c85883d5292709408b04fef66dcacee`（与 nvtfix3 镜像相同）。
+- #84 验证：`rtcwake -s 20` 又跑 4组×3 =12 次（success 159→171），全部正常；
+  #84 累计自动 suspend 171 次，0 次 NVT timeout。
+- 已知限制：10 次上限未在真实超时中验证（#83 的 3 次上限用户手动验证时用尽失败）；
+  19:08 出现的 hci0 Bluetooth timeout + 10.5min 长 suspend 是独立问题（改用 s20 后未再现）。
+- 恢复 GDM 手动登录（从 /root/custom.conf.y700-manual-backup）并 reboot 到最终 r8(#84)。
