@@ -319,7 +319,12 @@ def main():
                         # yet and this stale event toggles the just-lit
                         # screen off ("flashes once then black").  Judge by
                         # the event's own timestamp instead of loop timing.
-                        ev_age = now - (ev_sec + ev_usec / 1e6)
+                        # evdev timestamps are CLOCK_REALTIME on this
+                        # kernel (verified: 1.798e9 == time.time(), while
+                        # time.monotonic() is ~1323).  Comparing them with
+                        # time.monotonic() silently made ev_age huge negative
+                        # and the stale-key rule never fired.
+                        ev_age = time.time() - (ev_sec + ev_usec / 1e6)
                         if ev_age > 0.5:
                             log(f"ignoring stale power key (age={ev_age:.2f}s)")
                         elif now < ignore_power_until:
