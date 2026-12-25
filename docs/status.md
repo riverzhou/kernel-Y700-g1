@@ -3099,3 +3099,28 @@
   → 鼠标在 suspend/resume 后掉线、睡着不广播；必须物理动鼠标唤醒才能重连。主机侧主动 connect
   在它睡时不行。这不是之前 hci0 timeout 的形态（btto=0）。
 - 优先级1验证：r12 上 50（forced）+10（keep）=60次 suspend全是 **dpu0 nvt0**；无明显条状屏 error。
+
+### 2026-12-26 04:34 新的“条纹”现场：是 idle DPMS 关屏→鼠标亮屏，不是 suspend；无 DPU/NVT error
+
+- 用户报 04:34 左右屏幕条纹。查本 boot：
+  - 04:22:49 y700-screen-toggle.py: `gnome screen saver active (DPMS off)` / `screen off`
+  - 04:34:12 `gnome screen saver inactive` / `screen on`（panel prepare → “reusing retained...”）
+  - 04:34:16 蓝牙鼠标连接；用户看到条纹。
+  - 04:37:18 再次 DPMS off，04:38:10 再次亮屏 → **正常，条纹消失**；04:41:11/04:42:19 再一个 off/on 也正常。
+- **本 boot 无 `enc35 timeout pending`、无 NVT error、无 gnome-shell JS ERROR**（04:33:30–04:39:30）。
+  dpms=On/enabled/self_refresh_active=0 at04:34:52；背光 bl_power 当时查询时可能已因之后息屏为4。
+  → 上一次把条纹根因归为 DPU `enc35 timeout pending`（0079）**不完整**：0079 消除了 50 次 suspend 中的
+  timeout warning，但这次“屏幕条纹”仍发生而无任何 DPU error。需要重新定位。
+- 现场确认：屏幕是 **system 自动息屏**（180s idle，由 `y700-screen-toggle.service`/`scripts/y700-screen-toggle.py`
+  root daemon 触发：GNOME ScreenSaver.SetActive(true) 令 DPMS off）；用户只动一下鼠标即亮屏、发生条纹。
+  第二次鼠标亮屏正常。`idle-delay=0`, `lock-enabled=false`, `ubuntu-lock-on-suspend=false`.
+- 该 daemon 属仓库已有功能（`scripts/y700-screen-toggle.py`，systemd unit enabled）；它灯亮/灭调用
+  `org.gnome.ScreenSaver.SetActive`，可能与 GNOME 自身输入唤醒有竞态（本次无 JS ERROR）。
+- 04:44 建 uinput 虚拟鼠标 `/tmp/uinput_move.py` 成功（先移7px；daemon 会打开新 event 节点）。
+  已启动 `/tmp/dpms_long_test.sh`：等 DPMS Off（约04:47）→保持600s→uinput 移动唤醒；
+  `/tmp/fbwatch.sh` 在 DPMS 重新 On 后 dd `/dev/fb0`（1600x2560, 32bpp, stride6400）到
+  `/tmp/fb_stripe.raw`，用于下次条纹时判断是合成器/显示内容还是硬件。
+- 同期 BlueZ 改动：`/etc/bluetooth/main.conf` 的 [Policy] ReconnectUUIDs 加入 BLE HID UUID
+  0x1812（保留原4个默认；备份 `/etc/bluetooth/main.conf.y700-before-hid-reconnect`），重启 bluetooth。
+  原因：BlueZ 默认 ReconnectUUIDs 不含 1812；Device1 上无 ReconnectAttempts/ReconnectUUIDs 属性（BlueZ5.85）。
+  待测：鼠标重新连上后，断线是否能在其广播时自动重连。
