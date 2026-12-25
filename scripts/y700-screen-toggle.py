@@ -304,13 +304,25 @@ def main():
                     log(f"closed {path}")
                 continue
             for off in range(0, len(data) - EVENT_SIZE + 1, EVENT_SIZE):
-                _, _, etype, code, value = struct.unpack_from(EVENT_FMT, data, off)
+                ev_sec, ev_usec, etype, code, value = struct.unpack_from(
+                    EVENT_FMT, data, off)
                 if etype == EV_SYN:
                     continue
                 if etype == EV_KEY and code == KEY_POWER:
                     if value == 1:
                         last_activity = now
-                        if now < ignore_power_until:
+                        # The power key that woke the SoC has an evdev
+                        # timestamp from while the system was still in
+                        # s2idle (resume takes ~0.8 s).  If it is handled
+                        # before the suspend_stats increment is visible, the
+                        # old "ignore after resume" window does not apply
+                        # yet and this stale event toggles the just-lit
+                        # screen off ("flashes once then black").  Judge by
+                        # the event's own timestamp instead of loop timing.
+                        ev_age = now - (ev_sec + ev_usec / 1e6)
+                        if ev_age > 0.5:
+                            log(f"ignoring stale power key (age={ev_age:.2f}s)")
+                        elif now < ignore_power_until:
                             log("ignoring wake power key after resume")
                         elif now - last_power_toggle < 0.5:
                             log("debouncing repeated power key")
