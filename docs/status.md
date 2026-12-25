@@ -2621,3 +2621,23 @@
 - 另外 16:50:32 在无前台测试脚本时日志里又出现一次 logind
   "The system will suspend now!" → 16:50:35 suspend→16:50:40 resume（NVT flashboot 同样失败）。
   来源未确认（可能自己/某服务，没找到 repro 进程）；先记录，后面注意是否有遗留触发源。
+
+### 2026-12-25 16:55 #80：30 s 超时观察抓到“卡 0xA0 整整 30 秒不动”——是永卡不是慢
+
+- 在 #78 源上把超时后的状态观察从 3s 扩到 **30s**（`dbg_j < 3000`），kernel **#80** (`nvtdbg7`)。
+- 按用户要求只跑小组（5 次迭代×2 suspend，共 success=10）：**第 5 次迭代就抓到超时**（16:58:06）：
+  ```
+  nvt_check_fw_reset_state: DBG first_state=0xA0
+  nvt_ts_resume: DBG direct NORMAL_RUN ret=-1 took=32955722 us
+  ```
+  超时后 30s 的每 10ms 轮询中 `DBG post-timeout state` = **0 条** → **状态从 0xA0
+  30秒内一次都没变**。没有 `Recover for fw reset` / WDT 日志。
+  → “等待不够久/重试可救”不成立；这是 stuck（正是 13:39 的 0xA0 形态）。
+- 这是直接等 NORMAL_RUN（无 REK 前置）下的首状态 A0；之前 #75/#76/#77 先等 REK 的那些
+  超时首状态都是 A1，两者都是永不推进。suspend success=10，脚本已停。
+- 用户反馈：回来后发现黑屏；**按了一下电源键，屏幕亮了，WiFi/显示正常**。
+  也就是一次 panel 重新 enable（DPMS reinit 等价）能把屏幕救回（与 13:55 的恢复一致）。
+  → **stuck 后的可行恢复方向是“重做 panel/触摸初始化（reset+re-init）”，不是继续等或
+  在 IRQ 里重下 firmware。**
+- 下一步源码任务：看能否在 nvt_ts_resume 的 NORMAL_RUN 等待失败时，触发一次 **panel reinit**
+  或模拟下一次 suspend/resume 的 reset 流程；至少 timeout 后不得照常使能 IRQ 进 WDT/毁显示路径。
