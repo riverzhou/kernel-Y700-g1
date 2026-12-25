@@ -2909,3 +2909,39 @@
   - 之前 #91 也 12 次 suspend 无新增 error。合计 #91+#92 27 次 suspend。
 - 这支持“resume 时固件本来就在 NORMAL_RUN、不必重下”的根因解法；0076/0077 的兜底
  逻辑仍在（若出现异常 state/WDT会走 reinit）。设备刷 r10 后 GDM 手动登录、成功计数清零。
+
+### 2026-12-26 02:26–02:46 r10/#92 后台自动测试：5组×10 = 50 次 suspend 全部成功
+
+- `/tmp/autotest50.sh` 在 GDM 手动登录界面下运行，`rtcwake -m no -s 20` ×10/组 ×5组；
+  每组结束打印 success/nvterr/btimeout：
+  ```
+  GROUP 1 end 02:30:12 success=10 nvterr=0 btimeout=0
+  GROUP 2 end 02:34:12 success=20 nvterr=0 btimeout=0
+  GROUP 3 end 02:38:12 success=30 nvterr=0 btimeout=0
+  GROUP 4 end 02:42:12 success=40 nvterr=0 btimeout=0
+  GROUP 5 end 02:46:12 success=50 nvterr=0 btimeout=0
+  AUTOTEST_DONE 02:46:13
+  ```
+  整 boot `nvt_check_fw_reset_state.*error / firmware not NORMAL_RUN / WDT` =0；
+  `Bluetooth: hci0: .*timeout` =0。→ r10 的“resume 不重下固件”在50次背景测试稳定；
+  19:08 的 hci0 timeout 没再复现。
+
+### 2026-12-26 02:30–02:47 Bluetooth hci0 / 固件逆向 初步
+
+- 读 hci_qca.c：7.3.10 **已包含** SSR memdump 的 clear_and_wake_up_bit 修复及
+  MEMDUMP_TIMEOUT msecs_to_jiffies(8000)；hci_devcd_init 失败路径也会清 QCA_IBS_DISABLED。
+  上游较新但**不在本树**的候选：
+  - “hci_qca: Reset the in-band sleep state on power off”（v2/v3, 2026-10）：
+    qca_power_off 不清 tx/rx_ibs_state，导致 re-power 后命令 timeout；本树无此修复。
+  - “hci_qca: Break endless crash and recovery loop”（2026-12-13）：setup retry 时不
+    flush/cancel error_reset，会循环 crash/memdump；本树无。
+  - “Reprobe QCA6390 after hibernation” 明确说 s2idle unaffected（不适用）。
+  19:08 的实际日志中 0x0c01 timeout 在 hw_error 之前；hci_suspend_sync/hci_qca 顺序下
+  可能原因仍未确认；50 次（rtcwake20）未复现。下一步可试 rtcwake6/用户 GNOME+BT活跃 场景，
+  或评估应用上述两个未合入补丁。
+- nt36523.bin 固件格式：size0x30000, header end=0x200, cascade=1, info_sec_num=14。
+  ILM BIN 0x200 size0x189ef → SRAM0x0；DLM BIN0x22000 size0xbef7 → SRAM0x20000。
+  前面看起来像 Cortex-M 向量表（word0=0xA2010048 可为SP，reset=0xAEEA），但用
+  llvm-objdump thumbv7 在0xAEEA的反汇编不似正常代码；riscv32 全 unknown→架构未定。
+  下一步：更多验证CPU架构/查找能解析的加载地址（或找厂商SDK/开源NTK工具），
+  再定位 reset-state/0xFD相关逻辑。
