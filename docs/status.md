@@ -2773,3 +2773,12 @@
   → 推测：那次 suspend entry 被 Bluetooth HCI 超时拖慢，`rtcwake -s 6` 的 alarm 可能在
   s2idle 真正进入前就已触发/被错过，导致没人叫醒；也可能是 BT/驱动影响唤醒。尚未证实。
   下一步：把 rtcwake 间隔改长（如20–30s）或者测试时暂时停蓝牙，看是否还出现长 suspend。
+
+### 2026-12-25 19:25 更新：hci0 超时只出现在 19:08 那次长 suspend 附近；改用 rtcwake -s 20 跑 3 次正常
+
+- 本 boot 的 `Bluetooth: hci0: .*timeout` 一共 5 条，**全部在 19:08:24–19:19:01**；
+  先前 156 次 suspend 没有一条。→ 19:08 长 suspend 前后 BT 控制器确实异常（command timeout/memdump），
+  与长 suspend 强相关。
+- 用 `rtcwake -m no -s 20` 跑了 3 次 suspend（success 156→159）：
+  rc=0，返回正常（`date` 显示跨20s），期间没有新的 hci0 timeout、没有 NVT error/timeout。
+  → 把 alarm 设远一点至少现在没复现长 suspend；是否根治“BT超时导致闹钟丢失”待更多验证。
