@@ -3067,3 +3067,15 @@
 - 我们 #93 boot 音频日志没有新 error，cs35l45 DSP 只在 boot 加载（无 resume 重加载），
   SWR mismatch 只是 boot 既有正常 warning。还没找到能对应到具体代码的点。
 - 需要用户：下次播放时给大致时间/应用/音量或现象细节；否则难以定位。
+
+### 2026-12-26 03:43 用户指定优先级并开始无人值守测试（蓝牙鼠标）
+
+- 用户优先级：**1 休眠恢复条状屏 + 不能一次点亮** > **2 蓝牙休眠** > **3 扬声器杂音**。
+- 用户在设备连接了 Logitech M196 蓝牙鼠标（Connected yes，Battery95%，WakeAllowed yes）。
+- 启动 `/tmp/unattended1.sh`：5组×10；每轮
+  `bluetoothctl disconnect <mouse> → sleep1 → rtcwake -s20 → suspend → sleep3 →
+  (若未连接) timeout10 bluetoothctl connect <mouse> → sleep1`；
+  每组统计 `success`, `connectok`(10), `dpuerr`(enc35 timeout pending), `btto`(hci0 timeout),
+  `nverr`(NVT errors)。后台监控 job 启动（本地 bash-1e360842e6a54674）。
+- 目的：在连接蓝牙鼠标、主动断开/重连的真实活跃场景下，检查 r12(#94) 的 DPU 0079 修复
+  是否还条纹、0080 候选是否避免 hci0 timeout、并确认连接恢复率。
