@@ -2093,3 +2093,29 @@
   `check_fw_reset_state ret=0` → end。greeter 路径干净，**复现需要已登录的 GNOME
   用户会话（ScreenSaver/DPMS 路径）**；等用户登录后在用户会话再做 RTC 循环抓日志。
   根因尚未确定，未改任何触控/面板代码行为（只加 debug 日志）。
+
+### 2026-12-25 08:32–08:42 用户会话连续 s2idle：第 5 次“亮一下又黑”，第 6 次挂起后完全叫不醒
+
+- 用户报告循环挂起/唤醒，第 5 次按电源键“亮一下又黑，再按一次正常”，第 6 次休眠后
+  黑屏、电源键无反应，未重启。**当时 SSH 不可达**（WiFi 在 s2idle 中关闭），无法取现场。
+  长按电源强制重启（08:42:25）后读 `journalctl -b -1`（boot cbc696…，07:59:55→08:35:44）。
+- 第 5 次（resume success=26，08:35:29）日志：`resume detected` → daemon
+  `gnome screen saver inactive` → `screen on`；**1 秒后** daemon 又 `gnome screen saver active`
+  → `screen off`，08:35:32 再 `inactive` → `screen on`。这一次**没有**前几次的
+  `ignoring wake power key after resume` 日志。根因：`ignore_power_until` 在调用
+  `set_screen_off(False)` **之前**设了 now+2s，而 ScreenSaver D-Bus 解锁可能耗时 >2 s；
+  唤醒电源键事件晚到下一轮时窗口已过期 → 把刚亮的屏幕又 toggle 关了（就是“亮一下又黑”）。
+  **修正**：`scripts/y700-screen-toggle.py` 的 `ignore_power_until` 改到
+  `set_screen_off(False)` 返回之后再设为 `monotonic()+2s`。已部署重启服务。
+- 第 6 次 08:35:42 `The system will suspend now!` → 08:35:43 `panel_disabling awake=1
+  irq_enabled=1 ic_state=3` → `nvt_ts_suspend ... end` → 08:35:44 `PM: suspend entry (s2idle)`。
+  **之后整份 journal 再没有任何一条日志**（直到 08:42:25 强制重启），没有
+  `PM: suspend exit`、没有 hung_task/WARNING/Call trace。说明 suspend 没有走到醒来的
+  `PM: suspend exit`：可能停在进入 s2idle 的路径，也可能 resume 早期挂住。前 26 次
+  resume 都有 `panel_enabled/nvt resume/check_fw_reset_state ret=0`，第 6 次没有任何
+  resume 日志（没有 panel_enabled）。**尚未定位具体停点**。
+- 新调试内核 **#66**（#65 + `CONFIG_PM_DEBUG=y`，启动后 `echo 1 >
+  /sys/power/pm_debug_messages` 打开 `pm_pr_dbg` 逐步进度；NVT 调试日志保留）：
+  `artifacts/boot/boot-y700-7.3.10-suspdbg2.img` sha256
+  `9f53a75a3f63369d7f7900f38b633da3db2ce7e7ed94e276cdfe3ecd24422094`。
+  08:48 已刷、boot 到 #66、`pm_debug_messages=1`。用户在 GDM，需重新登录后继续复现。
