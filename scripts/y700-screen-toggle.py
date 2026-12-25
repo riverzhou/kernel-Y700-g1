@@ -273,9 +273,14 @@ def main():
         if suspend_count != last_suspend:
             last_suspend = suspend_count
             last_activity = now
-            ignore_power_until = now + IGNORE_POWER_AFTER_RESUME
             log(f"resume detected (success={suspend_count}); forcing screen on")
+            # Set the ignore window *after* the screen-on sequence: the
+            # ScreenSaver D-Bus calls can take >2 s, and the wake power-key
+            # event is only handled on the next loop iteration.  Starting the
+            # window before that let the stale event toggle the freshly lit
+            # screen back off ("bright once then black").
             set_screen_off(False)
+            ignore_power_until = time.monotonic() + IGNORE_POWER_AFTER_RESUME
             continue
 
         brightness = read_brightness()
