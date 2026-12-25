@@ -3033,3 +3033,19 @@
 - 蓝牙：起 `bluetoothctl --timeout 900 scan on`（Powered yes/Discovering yes），
   再做 10 次 rtcwake20 suspend：结果 `success=10 btto=0 nvterr=0 dpu=0`，测试后仍然
   Powered:yes / Discovering:yes。→ 扫描活跃也没复现 19:08 的 hci timeout。
+
+### 2026-12-26 03:24–03:33 蓝牙：应用两个未合入上游候选补丁 (#94) + 用户新报告内部扬声器杂音
+
+- #94 (btfix1, UTS #94) 在 7.3.10 的 hci_qca.c 上应用了用户批准的两个上游候选：
+  1) `Bluetooth: hci_qca: Reset the in-band sleep state on power off`（v2）：
+     qca_power_off 中停 IBS work/timers，tx/rx_ibs_state 置 ASLEEP；
+  2) `Bluetooth: hci_qca: Break endless crash and recovery loop`（2026-12-13）：
+     setup retry 前 flush hci tx / rx_work、cancel error_reset。
+  两个都不是 mainline 已合入补丁（前者邮件 v2/v3，后者 12-13 仍在 list）；不知是否修 19:08 现场。
+- 实测：boot 后 `bluetoothctl power off; sleep1; power on` 成功（无 timeout/failed）；
+  然后 BLE scan on 状态下 10 次 rtcwake20 suspend → `success=10 btto=0 bterr=0 nvterr=0`。
+  还是未能让 hci timeout 重现，不能算验证了补丁有效性。
+- 用户报告：刚才（今晨）休眠/恢复测试中，打开了声音（之前静音），**内置扬声器有杂音，
+  会自动恢复**；时间记不清。查 boot -1/#93 的音频日志：cs35l45 DSP firmware 只在 boot 时加载；
+  无新的音频 error；只有 boot 时既有的 `SWR read enable valid mismatch` ×1、soundwire port
+  mismatch ×4（AGENTS 已列为既有正常 warn）。尚未定位；已向用户确认是内置扬声器（时间不知）。
