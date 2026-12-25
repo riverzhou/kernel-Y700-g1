@@ -2828,3 +2828,23 @@
   `schedule_work(&ts->reinit_work)`，让现有 panel-reinit（#84/#86 已验证 1-3 次可恢复）去重下
   固件+重建 panel+重新 resume。增加 `reinit_pending`/计数器防重入，所有 all-FD 中断在 pending
   期间只返回不重复排队。构建→故障注入/自动循环验证→清理→正式 r9。
+
+### 2026-12-25 20:22–20:33 新目标 0077 完成：WDT/all-0xFD 恢复改走内核 panel reinit（r9 / #89）
+
+- #88（TEST-ONLY `force_wdt` module param + callback 调 nvt_ts_work_func 走 WDT 分支）：
+  ```
+  TEST: forcing WDT recovery path
+  Recover for fw reset, FF
+  nvt_schedule_panel_reinit: WDT all-0xFD/0xFE frame; scheduling panel reinit attempt 1
+  nvt_panel_reinit_work: panel reinit attempt 1 after touch resume failure
+  (约8s后) NVT-ts-spi spi14.0: touch firmware reached NORMAL_RUN after 1 panel reinit attempt(s)
+  ```
+  不再在 IRQ 里调用 nvt_update_firmware。随后 GDM 3 次 suspend 无 NVT/WDT 错误。
+- 去掉测试参数/回调并在 #89 重新 build：`git reset`? (此处为最终 commit `249d060d9`，父
+  `4d275a5c9`)；新增 0077 patch；`work/pack_stage.sh r9` → r9 镜像 sha256
+  `fbbfbb51e0d8a61b1f5252040df69fb78ed062427d4b60afdf40f57d52c8c1fd`，kernel **#89**。
+  - 包含 0076 的 reinit_work + reinit_attempts(10) 与 0077 的 reinit_pending 防重入；
+  - WDT 分支仅 `nvt_schedule_panel_reinit()`，不再直接 update_firmware；
+  - #89 干净版 GDM 3 次 suspend 正常（无 NVT/WDT 错误），autologin 保持 off。
+- 未验证：真实（非强制）WDT 事件在 #89 下的自动恢复（与 #88 同代码路径，#88 已验证）；
+  0076 的老 NORMAL_RUN timeout 路径也保留并通过过 #83/#85 验证。

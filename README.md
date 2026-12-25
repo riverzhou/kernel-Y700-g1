@@ -1,14 +1,17 @@
 # Lenovo Legion Y700 Gen1 (TB-9707F) — Linux 7.3.10-y700 / Ubuntu 26.04.1 ARM64 移植
 
-> **2026-12-25 最新状态：r8 / kernel #86（std GDM 手动登录）** — r8 = r7 (#71) +
-> fastrpc 0075 (#73) + NVT 0076。**0076**：nt36523 resume 等到
-> `RESET_STATE_NORMAL_RUN` 才开 IRQ；若等失败则自动做 panel reinit 重试（最多 10 次）。
-> 镜像 `artifacts/boot/boot-y700-7.3.10-r8.img` sha256
-> `9c1bb3a6798dfc121aa236aed708bf317f391f86f390bd2fa8b5562bf05fa175`。
+> **2026-12-25 最新状态：r9 / kernel #89（std GDM 手动登录）** — r9 = r8 + **0077**。
+> r8 = r7 (#71) + fastrpc 0075 (#73) + NVT 0076：resume 等到 `RESET_STATE_NORMAL_RUN`
+> 才开 IRQ；等失败则 panel reinit 重试（最多 10 次）。
+> **0077**（20:31）：`nvt_ts_work_func` 的 WDT/all-0xFD 分支不再在 IRQ 里
+> `nvt_update_firmware()`，改成 `schedule_work(&reinit_work)`（`reinit_pending` 防重入，
+> 复用 0076 的 panel reinit 恢复）。
+> 镜像 `artifacts/boot/boot-y700-7.3.10-r9.img` sha256
+> `fbbfbb51e0d8a61b1f5252040df69fb78ed062427d4b60afdf40f57d52c8c1fd`。
 > 旧 sleep hook `rootfs/99-y700-sensor-stack` 已从仓库删除；调试日志全部去掉。
-> 验证：#84/#86 自动 suspend 171 次无 NVT timeout；#85 故障注入强制前3次
-> NORMAL_RUN 检查失败时，走 attempt1/2/3 后 dev_info 确认恢复；
-> #83 曾在 NORMAL_RUN 超时后 1 次 reinit 恢复；用户手动 GNOME suspend 2 次正常。
+> 验证：#84/#86 自动 suspend 171 次无 NVT timeout；#85 故障注入强制 3 次 NORMAL_RUN
+> 失败→attempt1/2/3 后 dev_info 确认恢复；#88 强制 WDT 分支→scheduling reinit attempt1
+> →8 s 后 dev_info 确认恢复；#89 干净版 GDM 3 次 suspend 无 NVT/WDT 错误。
 > 详细时间线、失败尝试和独立问题（hci0 timeout 的长 suspend / DPMS 亮屏不亮）
 > 见 [docs/status.md](docs/status.md) 末尾。以下 r6 及更早的状态为历史。
 
