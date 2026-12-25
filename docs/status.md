@@ -2864,3 +2864,20 @@
 → **0076 的 limit 10 这次用到第 9 次才成功，非常接近用尽**。建议把上限从 10 提高到 30
   （与 #85 故障注入的机制一致），并考虑用户按电源与 reinit 并发的 `Skipping enable` 告警。
 - 0077（WDT 改走 reinit）这条事件中没有被触发；本事件是 0076 的 NORMAL_RUN 路径。
+
+### 2026-12-26 01:55–01:58 #90 关键突破：resume 后固件本来就在 NORMAL_RUN —— 每次重下固件是不必要的
+
+- 在 resume 的 `nvt_update_firmware()` **之前**读一次 reset state（#90 nvtpeek1，读后不改行为，
+  `DBG pre-update reset_state=... hw_crc=...`）：
+  ```
+  01:55:26  冷启动首次 resume  pre-update reset_state=0x97  (无效，需要下载)
+  01:56:12  suspend 后        pre-update reset_state=0xA3 [A3 D2 2B 23 20] hw_crc=2
+  ```
+  **普通 suspend→resume 后、panel prepare 之后，TDDI 的 firmware 仍在并且 state=NORMAL_RUN。**
+- 加 TEST-ONLY `test_skip_update`（一次性跳过 nvt_update_firmware）：设1后 resume
+  日志 `DBG test_skip_update: skipping nvt_update_firmware once`，随后
+  `nvt_check_fw_reset_state(NORMAL_RUN)` 无错误通过（没有错误/reinit 日志），suspend_stats 成功。
+  连续几次以 skip 方式 suspend，pre-update state 一直是 0xA3（每次[A3 .. 2B 23 20]）。
+- → 以前“每次 resume 都重新下载固件”的 vendor 流程是在浪费/暴露于风险；0064 保留电源轨后，
+  TDDI 固件跨 s2idle 保留。下一步正式改：resume 先读 state，若已 NORMAL_RUN 则**跳过下载**；
+  只有 state 无效/不在 NORMAL_RUN 时才重下并走现有 NORMAL_RUN 检查+reinit。
