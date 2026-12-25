@@ -217,3 +217,17 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
   30 轮 suspend/resume，sensor_process crash = 0、iova WARN = 0、NVT reset = 0。
   **0070–0074 全部是失败/未部署实验，已不在 #73 树中**（只留补丁文件记录）。
 - 已向上游 patch 3/3 的 To/Cc 发送 Tested-by 测试报告（163 网页显示发送成功）。
+
+### 2026-12-25 最终 r8：0076 NVT resume NORMAL_RUN wait + panel reinit recovery
+
+- `0076-input-touchscreen-nt36523-recover-failed-resume-via-panel-reinit.patch`
+  （WSL commit `f41fee862`，基于 #73 `1f3360724`）：
+  resume 不再只等 `RESET_STATE_REK` 就开 IRQ，而是等 `RESET_STATE_NORMAL_RUN`；
+  若等失败（firmware 可长期卡在 0xA0/0xA1，已实测 30s 不动）则
+  `schedule_work(&reinit_work)` 做 `drm_panel_disable/unprepare → prepare/enable`
+  全套 panel reinit，最多 3 次；成功后 dev_info 确认。
+- **r8 = #73（r7 + 0075 fastrpc） + 0076**；kernel #83，镜像
+  `artifacts/boot/boot-y700-7.3.10-r8.img`。
+- 验证：#83 在屏保式 suspend/resume 循环共 48 次中发生 1 次 NORMAL_RUN 超时，
+  自动 1 次 panel reinit 后 dev_info 确认恢复，用户确认屏幕+触控正常；之后 18+18 次正常。
+  无 debug 日志、无 sleep hook（`rootfs/99-y700-sensor-stack` 已从仓库删除）。
