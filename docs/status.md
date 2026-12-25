@@ -2984,7 +2984,7 @@
   在两者之间到达，busy bits 已清，callback early-return，timer 不会取消 → 假 timeout,
   会 “introduce visual defect”。我们的 dpu_encoder.c 有 busy-bits-zero 后的 timer 取消，
   但**缺 early-return 分支里的 timer cleanup**。
-- #93（commit `应用后补`，见 git log）在 early-return 分支前加：
+- #93（WSL commit `483f1ea04`）在 early-return 分支前加：
   if frame_done_timeout_ms non-zero → atomic_set 0 + timer_delete。build UTS #93
   (nvtdpu1)，正在跑 30 次 suspend 验证 `enc35 timeout pending` 是否消失。
 - NDS32：WSL 编译安装 radare2 6.2.7（/tmp/r2src/build/binr/radare2/radare2），
