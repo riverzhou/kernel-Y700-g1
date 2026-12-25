@@ -3163,3 +3163,17 @@
   3. daemon 每2s 用 gdbus 查 idle inhibitor（可能性低）。
 - 下一步实验：daemon 停止 + 先写 bl_power=1 再 SetActive(true)→600s→SetActive(false)→bl_power=0；
   以及 daemon 停止 + SetActive(true) 后按 uinput 输入唤醒，分清 bl_power 与 double-wake。
+
+### 2026-12-26 05:27–05:39 手工复刻 bl_power=1 的 600s 测试：也条纹；daemon是关键因素的说法被削弱
+
+- `dpms600bl.sh`（daemon stopped）：05:27:29 bl_power=1 → SetActive(true) → 600s →
+  05:37:34 SetActive(false) → bl_power=0 → 重启 daemon。用户确认：**刚才唤醒又条纹了**。
+  → 即使 daemon 停止，复刻它的 bl_power 步骤也产生条纹；和“600s 正常”的两次相比，
+  说明之前“daemon 是关键/长屏灭不足”的判断不牢，可能是**概率性**或更复杂条件。
+- 随后快速检查（daemon stopped）：把 bl_power=0/screen On 后，只 SetActive(true) 不写 bl：
+  1s 后读 dpms 仍 On 但 **bl_power=4** → 说明 GNOME DPMS off 本身就会设 bl_power=4，
+  daemon 的 bl_power=1 不是唯一差异（当时读取的 dpms 可能异步未完成，状态机因快速 toggles 搞乱）。
+- 快速 toggles 导致 daemon 重启时读到 bl_power=4 → screen_off=true；已用 uinput 输入让 daemon
+  set_screen_off(false) 恢复 dpms=On/bl=0/brightness628，当前屏幕正常。
+- 结论待定：长 DPMS off→首次亮屏的条纹似乎有一定概率（或某个未确认条件）；需要更多
+  对照样本 / 更细的状态记录；暂不能归因于 daemon/bl_power。
