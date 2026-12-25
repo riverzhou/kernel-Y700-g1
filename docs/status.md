@@ -2692,3 +2692,21 @@
 - 结论：干净的 #83 候选在 24 次屏保式 suspend 中自动捕获并恢复了 1 次 NORMAL_RUN 超时；
   无 debug 日志、无 sleep hook。下一步：整理为正式 release（导出 patch/文档/清理临时 autologin 与
   sleep hook 痕迹、考虑再补验 GNOME 手动菜单路径）并出正式内核。
+
+### 2026-12-25 17:58 r8 正式候选：0076 NVT resume 修复 + 清理
+
+- WSL：将 #82/#83 的干净提交 squash 成一条 **f41fee862**（基于 1f3360724），
+  导出 `patches/0076-input-touchscreen-nt36523-recover-failed-resume-via-panel-reinit.patch`。
+- 构建/打包：`work/build_final.sh` → `work/pack_stage.sh r8` →
+  `artifacts/boot/boot-y700-7.3.10-r8.img`（kernel **#83**，Image-r8.gz sha256
+  `3310ecc145bbcfcee34fc9b5dd460147ac54c0483f123f1c9d381556a77ac5f4`）。
+  r8 = #73（fastrpc 0075） + 0076（NVT）；无 debug 插桩。
+- 验证累计（#83，干净候选）：屏保式 suspend/resume 共 **48 次**，其中 17:45:32 一次
+  NORMAL_RUN 超时（A1）→ panel reinit attempt 1 → 17:45:40 dev_info
+  `touch firmware reached NORMAL_RUN after 1 panel reinit attempt(s)`；其余 47 次正常。
+  用户确认恢复后屏幕/触控正常。
+- 清理：`rootfs/99-y700-sensor-stack`（旧的 sleep hook）已从仓库 git rm；
+  设备上该 hook 仍只在 `/root/99-y700-sensor-stack.disabled`，`/usr/lib/systemd/system-sleep/`
+  无 y700 hook；GDM autologin 仍是临时（待最终验证后恢复备份 `/root/custom.conf.y700-auto-backup2`）。
+- 待办：刷 r8 正式镜像并恢复 GDM 手动登录、真实 GNOME 菜单 suspend→电源唤醒确认一次，
+  更新 README 状态表/推送。
