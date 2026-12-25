@@ -2307,3 +2307,23 @@
 - 下一步方向：查 7.3.10 的 iova.c `iova_depot_work_func`/`iova_magazine_free_pfns`
   与 s2idle 并发（fastrpc 每次 SLPI crash 恢复后大量 alloc/free）相关的已知上游修复
   /race；或至少用 iova debug 统计确认是哪类设备的 IOVA 被重复。**目标仍未完成。**
+
+### 2026-12-25 10:15–10:26 决定性窄化：停掉 `hexagonrpcd-sdsp`+`iio-sensor-proxy` 后 80 轮全绿
+
+- 在 #69 上 `systemctl stop hexagonrpcd-sdsp iio-sensor-proxy` 并 `mask --runtime` 两个服务
+  （/run 临时，重启失效），再跑 80 轮 `systemctl suspend`+RTC 循环：
+  10:15:49→10:26:28 **DONE，success=80**；`iova_magazine_free_pfns`/`arm_lpae_map`/
+  `failed to dma map`/`failed to resume`/`Recover for fw reset` 计数 **0**；
+  `sensor_process crash` **0**（之前每次 resume 都 crash）；JS ERROR **0**。
+- 之前 #68（ath11k patch）~84 次、#69（MHI patch）几次就挂；这次同样 #69 内核、同样
+  循环，唯一变化是停了传感器用户态栈 → **80/80 干净**。所以：
+  - 每 resume 必来的 SLPI `sensor_process` crash 不是 suspend 固有的，是
+    `hexagonrpcd-sdsp`/`iio-sensor-proxy` 在 resume 后通过 fastrpc 调 SLPI 触发的
+    （停掉后 0 次 crash）。
+  - 之前的 `iova_magazine_free_pfns` WARN / IOVA 重复映射 / fastrpc DMA 分配失败
+    也随传感器栈停下而消失 → IOVA 被破坏的源头在这条 SLPI/fastrpc 传感器链（每次
+    resume 的 crash+rpc 重试）。
+  - 对应的 ath11k 失败链、NVT/TDDI reset 很可能都是同一个 IOVA 状态被破坏后的下游症状。
+- 下一步：单独启 hexagonrpcd-sdsp（不启 iio-sensor-proxy）再跑循环，确定是哪一层；
+  然后给出修法（比如 suspend 前停传感器栈、resume 后干净重启；或修 hexagonrpcd/libssc
+  的 resume 调用）。当前设备 #69，传感器服务被 runtime-mask，suspend_stats=80。
