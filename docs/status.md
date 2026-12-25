@@ -2545,3 +2545,21 @@
   SSH 仍不通，已超过预计时间很久，故判断 #77 候选在某个 resume 里卡死/死机。
 - 需要用户长按电源强制重启后，读 journalctl -b -1 最后日志确认：是 NORMAL_RUN 超时→重下固件
   后卡住（SPI 挂？），还是又在更长等待里卡。**#77 这个 retry 候选不能直接作为修复。**
+
+### 2026-12-25 16:12 读回 #77 上一 boot（15:26:08–16:11:23）：不是死机，而是 retry 路径之后的一次 suspend 9 分 33 秒叫不醒
+
+- 设备 16:11:55 由用户长按重启（新 boot）。上一 boot 统计：`PM suspend exit`=90，
+  `PM suspend entry`=91；`Recover for fw reset`=0；REK check ret=-1=0；
+  `wait NORMAL_RUN try0 ret=-1`=3（15:27:58、15:36:12、16:01:28），每次跟着
+  `DBG retry update_firmware ret=0`（~140ms），然后 `try1 ret=-1` 仍失败（3/3，5.1s 超时）。
+  → 重下 firmware 并不能让卡在 REK 的芯片到达 NORMAL_RUN。
+- 关键：16:01:34 最后一次 retry 失败后的下一个 `PM: suspend entry` **16:01:34 →16:11:07
+  才出现 `PM suspend exit`（9 分 33 秒）**，期间没有 RTC 唤醒（脚本每轮 `rtcwake -s 6`）。
+  16:11:07 应是用户按电源才唤醒；16:11:23 又 suspend，16:11:55 用户长按重启。
+  这解释了 16:07–16:11 的“屏幕不动+SSH 不可达”：**#77 的 retry 路径后，下一次 suspend
+  没有在 6 s RTC 醒来，手机处于长时 suspend**（不是之前 #74 的 WDT 条纹）。
+  → #77 的“超时重下固件”候选必弃。
+- #75 的 120 次循环里同样有 3 次 try0 超时（只 wait，不 retry），总耗时正常(~20min)、
+  没有这种长 suspend；所以问题绑定于 #77 的 retry-update 路径，而不是单纯等待本身。
+- 待试方向：(a) 不再重下固件，改为 **直接等 NORMAL_RUN（更长 timeout，别先 REK check）**，
+  看 0xA0 的情况是否也只是启动慢；(b) 需要处理 0xA1 长期基线未完成时的行为。
