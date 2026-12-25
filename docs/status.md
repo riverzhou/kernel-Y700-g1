@@ -2459,3 +2459,34 @@
   suspend→wake”的路径。下一步需针对性复现 + 重新加 NVT 定向 debug（记录 panel_enabled /
   nvt_ts_resume 返回、irq 状态、是否被快速 suspend/DPMS 切换打断），别再无依据刷机。
 - 当前：屏幕已恢复显示（用户确认 13:55 后亮），#73、GNOME 登录态；无 sleep hook。
+
+### 2026-12-25 14:15–14:28 #74 NVT 定向插桩（nvtdbg2）：60 轮屏保式循环抓到 1 次 WDT recovery，但未抓到 check retry=51
+
+- 在 #73 上临时恢复 NVT DEBUG（`#define DEBUG 1` + 之前 8c6043176/05054a5e4 的日志）并加：
+  `DBG resume enter`（bAwake/pm_suspend/ic_state/irq_enabled）、`nvt_update_firmware` 返回值+耗时、
+  `check_fw_reset_state` 返回值+耗时+first_state、失败后额外 3 s 观察状态推进的日志。
+  另外临时开启 GDM autologin（GNOME 会话）以便复现。
+  kernel **#74**（`boot-y700-7.3.10-nvtdbg2.img`，Image sha `26b581a0…`），无 fastrpc sensorsPD 补丁。
+- 先复现用户路径风格：14:16:57 `org.gnome.ScreenSaver.SetActive(true)`（DPMS off）→
+  `systemctl suspend`+RTC 6s → 醒来 4s 后再 suspend+RTC → 2/2 success，无 NVT error。
+  正常 resume 的实测：`nvt_update_firmware ret=0 took≈137–152 ms`，
+  `check_fw_reset_state ret=0 took≈10–20 ms`。
+  日志里能看到 `panel_enabled` → `nvt_ts_resume` 正常；有一次 `panel_disabling` 在
+  nvt_update_firmware 进行中进入（flush_workqueue 等 resume 完再 nvt_ts_suspend）→ 仍成功。
+- 然后跑 30 次迭代（每次：SetActive(true) 屏 off → suspend/RTC → sleep4 → suspend/RTC → sleep2），
+  共 60 次 suspend：success 累计 62，`check_fw_reset_state ret=-1` **0**。
+  但在 **14:26:18**（第 ~17 次迭代附近）抓到了 **WDT 型**失败现场：
+  ```
+  nvt_ts_resume: DBG update_firmware ret=0 took=136081 us
+  nvt_ts_resume: check_fw_reset_state ret=0 took=20325 us
+  nvt_ts_resume: end
+  nvt_ts_work_func: Unknown pen format id 0xBE (frame 1)
+  nvt_ts_work_func: WDT point_data: 00 FD FD FD FD FD FD FD
+  nvt_ts_work_func: Recover for fw reset, FD
+  nvt_dump_fw_history ...
+  nvt_get_fw_info... (再次 nvt_update_firmware 成功迹象)
+  ```
+  即 resume 自检 ret=0 成功后，FIRST 批 work_func 读到的还是全 FD 帧，连续触发 WDT →
+  nvt_update_firmware。这与 09:18 (boot -43) 那次旧失败形态一致（那次随后黑屏）。
+  需继续确认此 WDT 后屏幕是否黑、以及 check retry=51 的触发条件。
+- 目前 #74 带 debug 在运行、autologin 开着，屏幕状态由刚才循环的 SSetActive/suspend 决定；下次继续复现/分析。
