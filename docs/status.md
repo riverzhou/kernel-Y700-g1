@@ -2273,3 +2273,21 @@
   刷后 40 轮 RTC 循环：success=36（另 4 轮 systemctl 提前返回没真 suspend），
   **0 次 ath11k error/warning、0 次 NVT recover、0 JS error**（前一次 ~32 轮就挂）。
   09:58 起继续跑 80 轮验证。若稳定，则可据此认为挂死根因已修复。
+
+### 2026-12-25 10:04 #68 上 ath11k 两个补丁仍不够：84 次 resume 后再次 IOMMU 重复映射
+
+- #68（athfix1，含 0067/0068）刷后在 GDM 自动跑：第一轮 40（实 36 次）成功；第二轮
+  80 轮跑到 success=84 时，10:04:53 再次出现
+  `WARNING: drivers/iommu/io-pgtable-arm.c:402 at __arm_lpae_map`（重复 IOVA），这次
+  最先在 `ath11k_mhi_start → iommu_dma_alloc_noncontiguous`（挂起恢复的
+  `ath11k_core_resume_early`）出现，随后 `ath11k_ce_rx_post_pipe` dma_map_single 也
+  duplicate → `failed to dma map ce rx buf` / `-5` → reo `-12` → 同样的失败链。
+  10:04:55 `PM: suspend entry` 后 journal 结束，10:05:13 重启（无 Kernel panic 日志，
+  应是用户强制重新启动）。**结论：0067/0068（GFP_NOIO 分配/bad unwind）没有解决
+  这条 IOMMU 重复映射链**——它们仍应保留（上游修复，防另一条 fatal 路径），但挂死
+  根因还在 IOMMU/DMA 映射反复建立清理中留下重复项，约 80 次 resume 后爆。
+- 下一步候选：`bus: mhi: keep dma buffers through suspend/hibernation cycles` 系列
+  （Muhammad Usama Anjum，2025-06-30，3 patch：bhi buffer / HAL SRNG / MHI device
+  context 跨 suspend 保留）——我们树里没有（无 `bhi_image` 字段）。该系列正是减少
+  suspend 时释放再分配 DMA 内存 + 反复 init/deinit 的改动，可能才是此重复映射的
+  root。若能拿到全部 hunk 就回移测试（否则找其他线索）。
