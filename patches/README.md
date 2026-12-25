@@ -228,10 +228,12 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
   全套 panel reinit，**最多 10 次**；成功后 dev_info 确认。
   （最初上限 3；用户手动测时 18:05 一次 A1 超时后连续 3 次 reinit 仍卡在 0xA0 直至用尽，
   按电源几次才恢复，故 #84 把上限提高到 10。）
-- **r8 = #73（r7 + 0075 fastrpc） + 0076**；kernel **#84**，镜像
-  `artifacts/boot/boot-y700-7.3.10-r8.img`，sha256
-  `e9d381694872b6e3258a74073158db2a4c85883d5292709408b04fef66dcacee`。
+- **r8 = #73（r7 + 0075 fastrpc） + 0076**；最终重新 build 为 kernel **#86**（与 #84 代码等价，
+  去掉了仅用于测试的 fail_normals 参数），镜像 `artifacts/boot/boot-y700-7.3.10-r8.img`，sha256
+  `9c1bb3a6798dfc121aa236aed708bf317f391f86f390bd2fa8b5562bf05fa175`。
 - 验证：#83 曾发生 1 次 NORMAL_RUN 超时，1 次 panel reinit 后 dev_info 确认恢复；
-  #84（上限 10）屏保式 suspend/resume 共 171 次，其中没有再次触发 NVT timeout，
-  所以 “10 次上限够不够” 还没有在真实超时现场验证到。
+  #84（上限 10）屏保式 suspend/resume 共 171 次，其中没有再次触发 NVT timeout。
+  用 TEST-ONLY 的 fail_normals 参数强制前 3 次 NORMAL_RUN check 失败（#85）：走了
+  attempt1/2/3 三次 reinit 后 dev_info `reached NORMAL_RUN after 3 panel reinit attempt(s)`，
+  证明“3 次失败后才成功”的路径在 #84/#86 的 limit10 下能自动恢复（#83 的 limit3 会用尽）。
   无 debug 日志、无 sleep hook（`rootfs/99-y700-sensor-stack` 已从仓库删除）。
