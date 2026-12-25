@@ -1,0 +1,40 @@
+From 483f1ea04de26f8a8b1d542299eb37ec307b4791 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Sat, 26 Dec 2026 02:52:42 +0800
+Subject: [PATCH] drm/msm/dpu: delete timeout timer when encoder is not busy
+
+If the frame done IRQ arrives between dpu_encoder_kickoff() setting the
+busy bits and dpu_crtc_commit_kickoff() arming the frame done timer, the
+busy bits are already clear when the callback runs.  The timer is then
+never cancelled and later logs a spurious enc35 timeout pending, with a
+possible visual defect.  Cancel the pending timer in that path too.
+---
+ drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c
+index 0a6be69a3..a5fa286f1 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c
+@@ -1571,6 +1571,18 @@ void dpu_encoder_frame_done_callback(
+ 			| DPU_ENCODER_FRAME_EVENT_PANEL_DEAD)) {
+ 
+ 		if (!dpu_enc->frame_busy_mask[0]) {
++			/*
++			 * dpu_crtc_commit_kickoff() marks the busy bits and
++			 * then arms the frame done timer.  If the frame done
++			 * IRQ arrives between those two steps, the busy bits
++			 * are already clear here and the timer is left running
++			 * until it fires a spurious timeout.  Cancel it now.
++			 */
++			if (atomic_read(&dpu_enc->frame_done_timeout_ms)) {
++				atomic_set(&dpu_enc->frame_done_timeout_ms, 0);
++				timer_delete(&dpu_enc->frame_done_timer);
++			}
++
+ 			/**
+ 			 * suppress frame_done without waiter,
+ 			 * likely autorefresh
+-- 
+2.43.0
+
