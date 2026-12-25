@@ -3057,3 +3057,13 @@
 - 验证仅限：power off→on 成功；BLE scan 活跃 +10 次 suspend → btto0 bterr0 nvterr0。
   因无法重现 19:08 hci timeout，不能声明 0080 已修复该问题。
 - 用户新报音频杂音（内置扬声器、自动恢复）已在案；下一步需要复现/日志/音频代码剖析。
+
+### 2026-12-26 03:40 音频杂音调研
+
+- 找到同类记录 Hyoko-Mos/alioth-armada docs/AUDIO-REGRESSION-2026-11-17.md（不同机型/CS35L41）：
+  suspend/resume 后持续破音，功放寄存器正常、PipeWire 波形正常；结论是故障位于 PipeWire 之后、
+  扬声器之前的 **ADSP/Q6AFE/MI2S 时钟/数据帧/DSP 路径**；重启 PipeWire 走 AFE STOP→SET_PARAM→START
+  后恢复。该报告是 “持续破音、重启音频服务才恢复”，和我们用户“杂音自动恢复”不完全相同。
+- 我们 #93 boot 音频日志没有新 error，cs35l45 DSP 只在 boot 加载（无 resume 重加载），
+  SWR mismatch 只是 boot 既有正常 warning。还没找到能对应到具体代码的点。
+- 需要用户：下次播放时给大致时间/应用/音量或现象细节；否则难以定位。
