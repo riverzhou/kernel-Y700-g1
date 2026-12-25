@@ -48,3 +48,16 @@
   外加 radare2 NDS32 反汇编、人工读汇编。
 - IDA 的自动分析把 0x0..0x3c8 认成一个函数 sub_0（含 0x344），0x4ba 可另建函数；之后
   可用 IDA 函数浏览器/交叉引用来读调用图。
+
+## RESET_COMPLETE (0x2FE60) 相关函数（IDA 反汇编初读，2026-12-26）
+
+IDA 搜 immediates 0x2F000–0x31000 得 169 条；其中：
+- fcn 0x56e–0x59a：先 `jal 0x2296`；若返回0则ret；否则
+  `movi r1,0xffffff9f; movi r0,0x2FE60; sbi r1,[r0]`（写 0x9F 到 RESET_COMPLETE?），
+  再把 r6 的低字节/>>8 写入 0x2FE61、0x2FE62；若 r6!=0 还写 `0x3F04A <- 0x55`，
+  然后循环。可能与清零/重置状态写有关，还不能确定语义。
+- fcn 0x698–0x73a：读 0x2FE78、0x2FEF1/2FEF0；分支里写 0x2FE60=0x8F、0x2FE61、
+  0x2FE62、0x2FE63、0x2FE64（读 0x3F007/0x3F004 的字节写入）；调用 sub_24C2 三次
+  （参数含 2、1 等）并在 0x2FE78 写0。这像是 RESET/FW-info/事件缓冲的一组字段写入。
+- 仍需：把 0x2FE00 区各 offset 对到驱动 mem_map 的名字；找写 0xA0–0xA3 的代码/延迟状态机。
+  （IDA 无 NDS32 Hex-Rays，以上是读 IDA 反汇编；radare2 也一致。）
