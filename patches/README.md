@@ -237,3 +237,20 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
   attempt1/2/3 三次 reinit 后 dev_info `reached NORMAL_RUN after 3 panel reinit attempt(s)`，
   证明“3 次失败后才成功”的路径在 #84/#86 的 limit10 下能自动恢复（#83 的 limit3 会用尽）。
   无 debug 日志、无 sleep hook（`rootfs/99-y700-sensor-stack` 已从仓库删除）。
+
+### 2026-12-25 r9 / kernel #89：0077 WDT(all-0xFD) 恢复改走内核 panel reinit
+
+- `0077-input-touchscreen-nt36523-route-WDT-recovery-through-panel-reinit.patch`
+  （WSL commit `249d060d9`，基于 4d275a5c9 / 0076）：
+  `nvt_ts_work_func()` 的 `nvt_wdt_fw_recovery()` 分支不再在 IRQ 里
+  `nvt_update_firmware(ts->fw_name)`（这会复位 TDDI，导致半屏/黑屏），改为
+  `nvt_schedule_panel_reinit(ts, "WDT all-0xFD/0xFE frame")` 调度既有 `reinit_work`
+  （panel disable/unprepare/prepare/enable → follower 重走 nvt_ts_resume → 重下固件）。
+  新增 `reinit_pending` 防重入：pending 期间后续 WDT 中断不再排队/消耗 attempts；
+  attempts 仍上限 10（与 0076 共用），成功后 dev_info 清零。
+- r9 = r8 + 0077；kernel **#89**，镜像 `artifacts/boot/boot-y700-7.3.10-r9.img` sha256
+  `fbbfbb51e0d8a61b1f5252040df69fb78ed062427d4b60afdf40f57d52c8c1fd`。
+- 验证：#88（带 TEST-ONLY force_wdt 参数的同一代码）强制 WDT 分支 →
+  `WDT all-0xFD/0xFE frame; scheduling panel reinit attempt 1` → 8 s 后
+  `touch firmware reached NORMAL_RUN after 1 panel reinit attempt(s)`；随后 GDM 3 次
+  suspend 无 NVT/WDT 错误。#89 去掉测试参数的同代码 GDM 3 次 suspend 正常。
