@@ -3146,3 +3146,20 @@
 - 待做：在禁用/启用 y700-screen-toggle 两种情况下对比长 DPMS-off 复现；量时长阈值；
   怀疑点：长时间 DPMS off（display/DSI runtime suspend）后的首次 enable 留存错误 DPU/PSR 状态，
   Gnome 第二次 re-init 才清掉；需找 kernel 侧 DPU/DSI 状态没恢复全的路径。
+
+### 2026-12-26 05:05–05:26 条纹对照：daemon 是关键因素，不只是“屏灭时间”
+
+- 测试 B：`systemctl stop y700-screen-toggle` → 手动 `ScreenSaver.SetActive(true)` → **300s** →
+  `SetActive(false)` → 2s → 重启 daemon：用户确认 **正常无条纹**。dpu=0。
+- 测试 C：同上但 **600s**（daemon 全程 stopped）：05:26:00 亮屏，用户确认 **正常无条纹**；dpu=0。
+  `pm_debug_messages` 写失败 Permission denied（root 也不能写；未启用 PM debug）。
+- 对比：600s **daemon 运行时**（04:57 那次，uinput 唤醒）→ **有条纹**；11min 空闲那次（04:34）也有。
+  → 单纯 DPMS off 600s 不足以产生条纹；**y700-screen-toggle 的参与（或它带来的差异）是关键**。
+  Daemon 与手动 SetActive 的差异：
+  1. daemon 先 `bl_power=1`（背光 off），再 SetActive(true)；亮时 SetActive(false) 后写 bl_power=0。
+     手动测试 bl_power 一直是0。
+  2. daemon 活跃时，uinput/鼠标输入会同时被 gnome-shell 自己和 daemon（读 evdev 后
+     SetActive(false)）处理，可能对 DPMS/wake 双调用；手动测试只有一次 SetActive(false)。
+  3. daemon 每2s 用 gdbus 查 idle inhibitor（可能性低）。
+- 下一步实验：daemon 停止 + 先写 bl_power=1 再 SetActive(true)→600s→SetActive(false)→bl_power=0；
+  以及 daemon 停止 + SetActive(true) 后按 uinput 输入唤醒，分清 bl_power 与 double-wake。
