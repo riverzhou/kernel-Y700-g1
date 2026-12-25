@@ -2070,3 +2070,26 @@
     `work/camera/flash_camera.py` 只写 boot_a、回读 SHA、reboot → #64。
     刷完后设备停在 GDM 登录界面（用户需重新登录）。仓库新增
     `rootfs/99-y700-rates.conf`。
+
+### 2026-12-25 07:49 短 s2idle 复现“花屏/黑屏”：与 12-24 相同的 NVT 固件复位签名（调查中）
+
+- 用户在 07:41–07:49 做了 3 次 s2idle：#1 07:41:57→07:42:25（greeter）、
+  #2 07:48:48→07:49:00（用户会话）、#3 07:49:08→07:49:21（用户会话）。
+  **#3 唤醒后 07:49:23**: `[NVT-ts-spi] ... Unknown pen format id 0xFE (frame 1)` /
+  `Recover for fw reset, FD` / `Dump FW history:` — **与 12-24 7h43 失败完全同一签名**。
+  所以与挂起时长无关：短的第三次也复现（此前 20+ 次 resume 无此日志）。
+- #3 唤醒后 daemon 调 `gnome screen saver inactive`（ScreenSaver.SetActive(false)），
+  gnome-shell 同时有已知的 `screenShield.js _showPointer: Argument descendant may not be null`
+  JS 错误（#2 成功那次也有同一 JS 错误，不能单独当根因）。#3 之后用户又按电源键
+  （07:49:31 熄屏 → 07:49:38 亮屏，panel 再次 prepare）后恢复。
+- 调试用 kernel **#65**（临时提交在 #64 之上，`#define DEBUG` + NVT_LOG：
+  `panel_enabled/panel_disabling awake/irq/ic_state`、`check_fw_reset_state ret`）：
+  `artifacts/boot/boot-y700-7.3.10-suspdbg1.img` sha256
+  `672c1b4512a283cc60bd246fe6341ea182d9127a0016f7303b24f49134e58d88`。
+  仅 boot_a；这是 debug 内核，不是最终版。
+- **20 次 RTC s2idle 循环（greeter 会话，success=20 fail=0）**：零 NVT 恢复日志；
+  每次成功序列为 `panel_disabling awake=1 irq_enabled=1 ic_state=3` → suspend →
+  `panel_enabled awake=0 irq_enabled=0 ic_state=1` → `nvt_ts_resume resume start` →
+  `check_fw_reset_state ret=0` → end。greeter 路径干净，**复现需要已登录的 GNOME
+  用户会话（ScreenSaver/DPMS 路径）**；等用户登录后在用户会话再做 RTC 循环抓日志。
+  根因尚未确定，未改任何触控/面板代码行为（只加 debug 日志）。
