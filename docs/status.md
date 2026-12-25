@@ -2970,3 +2970,22 @@
   radare2 或 nds32le binutils 才能真正反汇编。
 - 下一步：获取/构建支持 nds32 的反汇编器（或从 BlackAlps 作者工具），对 ILM 0x200.. 反汇编；
   若做不到就先写格式/数据解析。
+
+### 2026-12-26 02:51 用户又见条纹 → 根因在 DPU（不是 NVT）：`enc35 timeout pending` ×10 during 50-suspend test
+
+- 用户说刚才自动测试期间又看到条纹。查本 boot（r10/92）发现有 **10 次**
+  `[drm:dpu_encoder_virt_atomic_disable:1423] [dpu error]enc35 timeout pending`，
+  时间跨 02:31–02:45（50次测试中）。没有 NVT error。此前 boot -1 有3次、-10有1次→
+  不是 #92 新引入，而是老 DPU bug 被高频 suspend 触发，很可能就是用户看到的“条纹”
+  来源（NVT 的报告是半屏/条不全，DPU 的是真正的条纹，且没有NVT log）。
+- 找到上游 **2026-09-03 patch “drm/msm/dpu: delete timeout timer when encoder is not busy”**
+  （Jun Nie，lore link / 20260903143004.1026181-1-jun.nie@linaro.org）：
+  `dpu_crtc_commit_kickoff` 先设 busy bits、后 arm frame_done timer；若 frame_done IRQ
+  在两者之间到达，busy bits 已清，callback early-return，timer 不会取消 → 假 timeout,
+  会 “introduce visual defect”。我们的 dpu_encoder.c 有 busy-bits-zero 后的 timer 取消，
+  但**缺 early-return 分支里的 timer cleanup**。
+- #93（commit `应用后补`，见 git log）在 early-return 分支前加：
+  if frame_done_timeout_ms non-zero → atomic_set 0 + timer_delete。build UTS #93
+  (nvtdpu1)，正在跑 30 次 suspend 验证 `enc35 timeout pending` 是否消失。
+- NDS32：WSL 编译安装 radare2 6.2.7（/tmp/r2src/build/binr/radare2/radare2），
+  `-a nds32` 可用；0x0 第一指令解出 `j 0x344`，确认 ISA 是 Andes NDS32。
