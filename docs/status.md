@@ -2848,3 +2848,19 @@
   - #89 干净版 GDM 3 次 suspend 正常（无 NVT/WDT 错误），autologin 保持 off。
 - 未验证：真实（非强制）WDT 事件在 #89 下的自动恢复（与 #88 同代码路径，#88 已验证）；
   0076 的老 NORMAL_RUN timeout 路径也保留并通过过 #83/#85 验证。
+
+### 2026-12-26 01:44 r9(#89) 实测：NORMAL_RUN 超时后连续 9 次 panel reinit 才恢复 —— 10 次上限刚好够用
+
+- 用户手动第17次休眠/唤醒时（约 01:44:14）又黑屏。日志：
+  - 01:44:16 `nvt_check_fw_reset_state error retry=51 buf[1]=0xA1` → `firmware not NORMAL_RUN` →
+    schedule panel reinit attempt 1；
+  - 01:44:21 起 state=0xA0，attempt 2…9 连续都超时（01:44:21..28，每 ~1s 一次）；
+  - 01:44:29 还出现 retry=11 buf[1]=0x00（在重下固件 INIT 阶段）再 retry=51 0xA0；
+  - 01:44:38 `touch firmware reached NORMAL_RUN after 9 panel reinit attempt(s)`（成功后清 reinit_attempts）
+  - 01:44:36 有 `Skipping enable of already enabled panel`（此时用户按电源，屏幕 on/off 与我们的
+    reinit 同时进行：01:44:15、19、28、33、37 power key short，screen on/off 多次）。
+  - 整个过程 **22 秒**（01:44:16→01:44:38）；期间没有 WDT/0077 日志。
+- 用户说“开了4次才开起来”；日志显示用户按键与 reinit 链并行，最后由 auto reinit #9 成功。
+→ **0076 的 limit 10 这次用到第 9 次才成功，非常接近用尽**。建议把上限从 10 提高到 30
+  （与 #85 故障注入的机制一致），并考虑用户按电源与 reinit 并发的 `Skipping enable` 告警。
+- 0077（WDT 改走 reinit）这条事件中没有被触发；本事件是 0076 的 NORMAL_RUN 路径。
