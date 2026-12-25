@@ -2187,3 +2187,20 @@
 - 仓库里的 y700-screen-toggle.py 已撤掉临时“合成键”改动；保留的是之前的
   stale power-key 修复（evdev 时间戳）。dconf 设置是用户级的、跨重启保留。
   这是把之前留下的半配置改对，不是重复发键的补丁。
+
+### 2026-12-25 09:11 设置修好后第一次仍黑：发现 evdev 时间戳是 CLOCK_REALTIME，先前 stale-key 判断从未生效
+
+- 设 `ubuntu-lock-on-suspend=false` 后，用户第一次手动 suspend/resume（09:10:54→09:10:59,
+  success=19）唤醒时 daemon 日志顺序又是：09:11:00 `gnome screen saver active (DPMS off)`
+  → `screen off` → `resume detected (success=19); forcing screen on` → **JS ERROR 再次出现**
+  → `gnome screen saver inactive` → `screen on`。用户描述“先亮，显示桌面（和之前不一样），
+  然后又黑了”——说明真正触发的仍是“suspend_stats 更新前把唤醒电源键当 toggle”那条路，
+  set_screen_off(True)（SetActive true）后马上 SetActive false 又踩 ScreenShield 的 JS 异常。
+- 查证：08:56 起 `ignoring stale power key` 一次都没出现过。实测 uinput 的 input_event
+  时间戳字段=1798161183.103704（就是 **CLOCK_REALTIME/time.time()**），而 time.monotonic()
+  =1323.109 —— 我们之前算的 `ev_age = now(monotonic) - evtime` 是−17.98 亿，永远不大于
+  0.5 → 旧判断形同虚设。**修正：`ev_age = time.time() - (ev_sec + ev_usec/1e6)`**；
+  睡眠唤醒键的 age ≈ resume 时长（0.8s 量级）>0.5s → 会被忽略，不再把刚亮的屏 toggle 掉。
+  09:12 已部署重启 daemon（同一脚本内还有 09:07 的 ubuntu-lock-on-suspend=false 设置）。
+- 注意：stale 判断只在 KEY_POWER 事件分支里；uinput/normal 输入不受影响，正常按键 age≈0。
+  下一步再让用户手动测试。
