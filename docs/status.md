@@ -2369,3 +2369,7 @@
   IOVA allocator 损坏（iova_magazine_free_pfns WARN）→ 重复映射/fastrpc/ath11k DMA 失败 →
   NVT/TDDI reset（黑屏）/ath11k 挂死。停传感器栈或 hook 都使 80 轮全绿。
   内核 fastrpc 根因仍未修复（上游 fastrpc remote-heap 补丁在本机不适用，会 boot loop）。
+  - **最终 #71（r7，clean）30 轮验证**：11:31→11:33 `DONE`，success=30；
+    `iova_magazine_free_pfns`/`arm_lpae_map`/`Recover for fw reset`/`sensor_process crash` 计数 0；
+    JS ERROR 0；循环后 hexagonrpcd-sdsp、iio-sensor-proxy 均 active；`bl_power=0`、`dpms=On`。
+    → 采用 sleep hook 的最终状态通过验证。
