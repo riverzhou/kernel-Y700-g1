@@ -2710,3 +2710,25 @@
   无 y700 hook；GDM autologin 仍是临时（待最终验证后恢复备份 `/root/custom.conf.y700-auto-backup2`）。
 - 待办：刷 r8 正式镜像并恢复 GDM 手动登录、真实 GNOME 菜单 suspend→电源唤醒确认一次，
   更新 README 状态表/推送。
+
+### 2026-12-25 18:04–18:12 r8（#83）用户手动 GNOME 测试：3 次 reinit 用尽仍未恢复，说明 3 次上限不够
+
+- r8 刷入并恢复 GDM 手动登录后，用户手动菜单 suspend→电源唤醒重复几次（suspend_stats success=3，
+  18:04:40/18:04:56/18:05:06 三次成功）。18:05:09 最后一次 resume 后：
+  ```
+  18:05:10 check error retry=51 buf[1]=0xA1 → firmware not NORMAL_RUN → reinit attempt 1
+  18:05:15 check error buf[1]=0xA0 → reinit attempt 2
+  18:05:16 check error buf[1]=0xA0 → reinit attempt 3
+  18:05:17 firmware not NORMAL_RUN after 3 panel reinit attempts   ← 用尽，放弃
+  ```
+  用户说“中间失败了两次，最后又成功了”，并确认现在屏幕亮、触控正常、系统没重启。
+  18:05:25–26 有 `screen on`/`Power key pressed short`、一次 `reusing retained…` prepare，
+  伴随一条 `Skipping enable of already enabled panel`（因为我们的 reinit 最后留下 enabled=true）。
+  之后没有新的 NVT resume 成功 dev_info；用户按键几次后最后一次性点亮、触控正常。
+  → **自动 3 次 reinit 不够；现实需要更多次（或留更长恢复时间）。**
+- 于是 **#84**：把 `reinit_attempts < 3` 改成 `< 10`（逻辑其余不变）。
+  #84 boot 后临时重新打开 autologin（保存了手动登录时的 `/root/custom.conf.y700-manual-backup`）。
+  #84 上跑 8 组×6 = 48 次屏保式 suspend：**无超时发生**（success=48，失败0），
+  没再抓到需要 >3 次 reinit 的场景。
+- 待办：继续小组验证/抓一次失败确认 10 次够；完成后恢复 GDM 手动登录、重做 r8 正式镜像与
+  0076（带新上限）、更新 README 状态表。
