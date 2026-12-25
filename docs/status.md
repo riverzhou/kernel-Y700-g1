@@ -3006,3 +3006,14 @@
   `success=30 dpuerr=0 nvterr=0`（对比 #92 的 30/50 次范围内已 10 次）。→ 修复有效。
 - 另外：编译的 radare2 6.2.7 支持 nds32，`-a nds32 -b32` 0x0 → `j 0x344`，确认 ISA；
   `aaa` 可得函数列表，但深挖 reset-state/NORMAL_RUN 还没有完成。
+
+### 2026-12-26 03:10 Bluetooth 进一步调研
+
+- 扫描最近 21 个 boot：`Bluetooth: hci0: .*timeout` 只在 boot -12（12-25 18:15–19:33）
+  出现 5 条；其余 boot（含 r10 的50次/ r11 的30次测试）都是 0。非常稀有。
+- 找到同类公开 issue：aaronsb/sm-x800-linux#63“WCN6855 times out on HCI Set Event Mask at
+  resume (1 in 2 on r43) and does not recover”：同样是 resume notifier 第一条 HCI 命令
+  0x0c01 超时、控制器不回来；作者怀疑 deep suspend 中 bt-enable/PMU 电源掉了、hci_qca
+  却认为还在；尚未解决、0 comments（不是答案，但说明不是 Lucky7 独有）。
+- 查 pwrseq-qcom-wcn.c：无 system suspend/resume 回调；它只在 consumer power on/off 时
+  操作音量电源/GPIO。还未能确认 19:08 控制器为什么 resume 不响应。
