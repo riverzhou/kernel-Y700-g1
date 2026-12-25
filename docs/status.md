@@ -3017,3 +3017,9 @@
   却认为还在；尚未解决、0 comments（不是答案，但说明不是 Lucky7 独有）。
 - 查 pwrseq-qcom-wcn.c：无 system suspend/resume 回调；它只在 consumer power on/off 时
   操作音量电源/GPIO。还未能确认 19:08 控制器为什么 resume 不响应。
+
+### 2026-12-26 03:15 固件逆向笔记新建 + NDS32 入口初读
+
+- 创建 `docs/nt36523-firmware-notes.md`：格式/头解析、NDS32 证据、工具；
+  0x0 → j 0x344；0x344 检查 sp==0（cold boot 走0x388）→ 设 IVB、`sp=196096=0x2FE00`
+  （EVENT_BUF顶）→ `jral5 0x4ba`；0x4ba 写 0x3f0ed/0x3f0da/0x3f049 等 MMIO。
