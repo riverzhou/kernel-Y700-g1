@@ -2221,3 +2221,19 @@
   09:15:57 resume detected 又 `screen on`；因为 `ubuntu-lock-on-suspend=false`，
   没有 ScreenShield JS 异常、屏正常亮。**正常：等 suspend 完成（屏幕完全黑后
   1~2 秒）再按，一次就够**。
+
+### 2026-12-25 09:18:13 短休眠后“闪一下又黑”：这次没有 JS ERROR，复现的是 NVT/TDDI 固件复位
+
+- 09:18:13 `PM: suspend entry` → 09:18:15 按电源（等 2-3 s 后；`Power key pressed short`）→
+  `PM: suspend exit`（success=25）→ 09:18:16 daemon: `resume detected (success=25)` →
+  `gnome screen saver inactive` → `screen on` → `ignoring stale power key (age=1.68s)`
+  （stale 判断生效，没有再 screen off）。**JS ERROR = 0**（`ubuntu-lock-on-suspend=false`
+  仍生效）。NVT 日志：panel_enabled → nvt_ts_resume → `check_fw_reset_state ret=0` → end。
+- 但 09:18:17（+1 s）`nvt_ts_work_func`：`Unknown pen format id 0xFE` →
+  `Recover for fw reset, FD` → `Dump FW history: 0B E1 31 0F ...` → nvt_update_firmware。
+  **这是与 12-24 7h43、07:49 一样的 TDDI/触控固件复位签名**；这次屏幕“闪一下又黑”由它
+  引起（TDDI 共用显示，固件复位后显示黑，DPMS/背光仍 on）。09:18 之前本 boot 无此日志。
+- 即：黑屏至少有两个独立触发链：①我们 daemon 时序造成的 ScreenShield JS 异常（已修
+  settings/时序）；②NVT/TDDI 在 resume 后偶发固件复位（约 1/20~30 次，尚未解决）。
+- 09:20:10-11 我用用户身份做了一次 ScreenSaver active→inactive（DPMS off/on）→
+  panel re-prepare、nvt_ts_resume ret=0；之后 3 s 内无新的 NVT 恢复。待用户确认屏是否恢复。
