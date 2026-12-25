@@ -3240,3 +3240,22 @@ SAMPLE_DONE 07:07:37
   间歇事件（或与当时环境有关）。当前无法用此设置稳定重现条纹。
 - 注意：截图只是 640x400 选区（中心壁纸），若是只出现在其他区域的局部条纹会漏；用户之前
   描述为整屏。下一步可考虑多次采样/让截图覆盖整屏，或换别的方法。
+
+### 2026-12-26 07:23–07:38 用户吃饭回来：黑屏→电源亮屏后触摸完全死、后来条纹+音频杂音
+
+- 07:23 用户回来机器黑屏，按电源亮屏后**触摸完全没反应**（重力自动旋转正常，系统没死）。
+- 本 boot #94：`/proc/interrupts` 的 `NVT-ts-spi` 计数 = **841**，用户刚触摸多次后仍841。
+  输入设备仍注册（NVTCapacitiveTouchScreen event2、NVT Pen event3），NVT_ERR=0、无 NVT_ERR 日志。
+  IRQ 不增长 → 触摸中断根本没来，非“事件未上报”。
+- 07:37:04 我 DPMS off→on 一次触发 panel prepare；07:37:26 unbind→bind NVT-ts-spi 驱动
+  （input41/42 重建），IRQ仍841，无 error。
+- 07:37 用户说**现在条纹屏**。07:38:07 用 uinput PrintScreen+Enter 自动截 GNOME screen：
+  **截图是完全正常的壁纸（与正常时同图 hash f70cddd…）**，但用户看到条纹。→ 合成后的内容正确，
+  问题在合成之后到 DSI/面板显示路径。现场 dpuerr=0、nvterr=0、无 JS error、vsync正常/underrun0。
+- 07:38:13 用户说**声音杂音也来了**；kernel 恰有：
+  `cs35l45 4-0030: Failed to set mailbox cmd 1 (status 0)` → `ASoC PRE_PMD: SPK1 DSP1 event failed: -42`；
+  `4-0031` 同样 → SPK2 DSP1 -42。以前 0049 修过 CS35L45 DSP 启动/hibernate；现在 DSP 的
+  PAUSE mailbox 无响应（.running 仍true，非“DSP not running”）→ 杂音的直接证据/待查。
+- 07:38:37 强制 ScreenSaver on→off 重亮：用户确认屏幕正常了，但**触摸仍无反应**（IRQ仍841）。
+  触摸驱动无错误日志。
+- 已获用户同意 systemctl reboot 恢复触摸（日志已保存）。
