@@ -3124,3 +3124,25 @@
   0x1812（保留原4个默认；备份 `/etc/bluetooth/main.conf.y700-before-hid-reconnect`），重启 bluetooth。
   原因：BlueZ 默认 ReconnectUUIDs 不含 1812；Device1 上无 ReconnectAttempts/ReconnectUUIDs 属性（BlueZ5.85）。
   待测：鼠标重新连上后，断线是否能在其广播时自动重连。
+
+### 2026-12-26 04:58–05:02 长 DPMS-off（600s）→uinput 唤醒复现条纹；无任何 kernel error
+
+- `/tmp/dpms_long_test.sh`：04:47:41 自动 DPMS off，保持 600 s，04:57:41 uinput 虚拟鼠标
+  `/tmp/uinput_move.py` 唤醒。用户确认：**亮了，有条纹**。
+  当时：dpms=On, enabled=enabled, bl_power=0, brightness628；
+  `crtc-0 status`: width1600 height2560 mixer0/1 800，plane47 stage1 fb100 XR30
+  1600x2560 pitch6400, dst1600x2560；encoder0 vsync28333 underrun0。
+  `dpuerr=0 nvterr=0`，journal 只有 input+panel prepare(“reusing...”）。
+  → **这次 10min DPMS-off 第一次唤醒可复现条纹，且无 DPU timeout/NVT error**。
+  之前04:38/04:42（屏灭 ~1min）唤醒都正常，暗示与屏灭时长/深度状态有关。
+- 尝试看清内容：`/sys/class/drm/card0-DSI-1/dpms` 写 Off/On 返回 EPERM；`/dev/fb0` 是一条黑
+  的旧 console fb（不是 GNOME 在用 buffer），无用。用 `ffmpeg -device /dev/dri/card0 -f kmsgrab`
+  抓 plane47 成功（XR30, modifier `0x500000000000001`，需 `hwdownload,format=x2rgb10le,format=rgb24`），
+  但抓到的图看起来也是噪点条纹；**在强制 ScreenSaver off/on 让用户确认屏幕正常后，同样抓到的图
+  仍然噪点条纹** → kmsgrab 按 linear 读 UBWC/tiled modifier 解码不对，**不能用来判断内容**，
+  之前“framebuffer 实际损坏”是错误推断，已撤回。
+- 05:01 用 `gdbus org.gnome.ScreenSaver.SetActive(true)`→2s→false 强制重亮；用户确认屏幕恢复正常。
+  → 再走一次 DPMS on 可清掉条纹（与04:38 的第二次亮屏正常一致）。
+- 待做：在禁用/启用 y700-screen-toggle 两种情况下对比长 DPMS-off 复现；量时长阈值；
+  怀疑点：长时间 DPMS off（display/DSI runtime suspend）后的首次 enable 留存错误 DPU/PSR 状态，
+  Gnome 第二次 re-init 才清掉；需找 kernel 侧 DPU/DSI 状态没恢复全的路径。
