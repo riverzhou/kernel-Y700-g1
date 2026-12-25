@@ -1,0 +1,40 @@
+From eead3c5c963d8dffc834179b7599d6556df4bcc5 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Fri, 25 Dec 2026 10:59:08 +0800
+Subject: [PATCH] arm64: dts: qcom: sm8250-lenovo-tb9707f: give sdsp fastrpc a
+ remote heap
+
+The fastrpc SENSORS_PD fix routes SDSP message buffers through fastrpc_remote_heap_alloc(). The sm8250 sdsp fastrpc node had no memory-region, so the fix caused an early boot loop. Label the existing sdsp_region shared-dma-pool and reference it from the sdsp fastrpc node (direct edit: the label-based override did not apply).
+---
+ arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi | 2 +-
+ arch/arm64/boot/dts/qcom/sm8250.dtsi                | 1 +
+ 2 files changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+index 58b0d7d8c..cd07ed9fb 100755
+--- a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+@@ -296,7 +296,7 @@ adsp_region {
+ 			size = <0x0 0xc00000>;
+ 		};
+ 
+-		sdsp_region {
++		sdsp_remote_heap: sdsp_region {
+ 			compatible = "shared-dma-pool";
+ 			alloc-ranges = <0x0 0x0 0x0 0xffffffff>;
+ 			reusable;
+diff --git a/arch/arm64/boot/dts/qcom/sm8250.dtsi b/arch/arm64/boot/dts/qcom/sm8250.dtsi
+index 311ce31b5..49a87da12 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8250.dtsi
+@@ -3135,6 +3135,7 @@ fastrpc {
+ 					qcom,glink-channels = "fastrpcglink-apps-dsp";
+ 					label = "sdsp";
+ 					qcom,non-secure-domain;
++					memory-region = <&sdsp_remote_heap>;
+ 					#address-cells = <1>;
+ 					#size-cells = <0>;
+ 
+-- 
+2.43.0
+
