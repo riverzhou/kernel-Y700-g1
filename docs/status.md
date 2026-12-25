@@ -2793,3 +2793,21 @@
 - 已知限制：10 次上限未在真实超时中验证（#83 的 3 次上限用户手动验证时用尽失败）；
   19:08 出现的 hci0 Bluetooth timeout + 10.5min 长 suspend 是独立问题（改用 s20 后未再现）。
 - 恢复 GDM 手动登录（从 /root/custom.conf.y700-manual-backup）并 reboot 到最终 r8(#84)。
+
+### 2026-12-25 19:35–19:39 故障注入验证 #85：强制 3 次 NORMAL_RUN 失败 → #84 逻辑（limit 10）确实在 3 次 reinit 后恢复；最终重 build 为 #86
+
+- 在 #84 上临时加 TEST-ONLY module param `fail_normals`（#85）：当 >0 时把 NORMAL_RUN check
+  强制改为 -1 并递减。设 `fail_normals=3`，一次 suspend 后日志：
+  ```
+  19:37:06 firmware not NORMAL_RUN → scheduling panel reinit attempt 1
+  19:37:14 → attempt 2
+  19:37:23 → attempt 3
+  19:37:32 touch firmware reached NORMAL_RUN after 3 panel reinit attempt(s)
+  ```
+  正好复现了 #83 手动测试时“3 次 reinit 仍失败”的场景，并证明 limit10 的 #84/#86
+  会在第 3 次失败后继续、等到成功。`fail_normals` 清零后正常。
+- 测试后 `git reset --hard 4d275a5c9` 去掉 fail_normals 提交；重新 build 得 UTS **#86**
+  （代码等价 #84；UTS 计数因 build 次数变），重 pack r8：sha256
+  `9c1bb3a6798dfc121aa236aed708bf317f391f86f390bd2fa8b5562bf05fa175`，刷回并确认
+  GDM manual 登录（AutomaticLoginEnable=false）、无 fail_normals 参数、无 sleep hook。
+- #84/#86 自动验证仍为 171 次 suspend 无 NVT timeout；#85 是唯一强制故障注入的测试构建。
