@@ -3223,3 +3223,20 @@
   记录最新 `~/Pictures/截图/*.png`→Esc→记录 dpu/nvt/success/encoder状态；共 **4 轮**，约50分钟。
 - 06:17:39 开始；CYCLE1 已 DPMS_OFF，预计 06:27:39 wake + 自动截图。
 - 后续逐张取回截图检查（正常=640x400 蓝天闪电壁纸；如有条纹/内容不同则分析）。期间请勿触碰设备。
+
+### 2026-12-26 06:17–07:07 长时无人值守4轮采样：全部正常壁纸（无条纹）
+
+```
+CYCLE1 DPMS_OFF 06:17:39 → HOLD600 → WAKE 06:27:45 → SHOT06:27:49  正常
+CYCLE2 DPMS_OFF 06:30:54 → WAKE 06:40:59 → SHOT 06:41:04          正常
+CYCLE3 DPMS_OFF 06:44:09 → WAKE 06:54:17 → SHOT 06:54:18 (06:54:20) 正常
+CYCLE4 DPMS_OFF 06:57:23 → WAKE 07:07:24 → SHOT 07:07:33          正常
+SAMPLE_DONE 07:07:37
+```
+- 每轮：daemon idle 自动 DPMS off→保持600s→uinput 唤醒→自动 PrintScreen+Enter 截图→Esc；
+  每轮 `dpuerr=0、nvterr=0`，encoder vsync 递增, underrun0, frame_done_cnt0；success 保持62（无 suspend）。
+- 4 张截图均为 640x400、368408B、内容完全相同（蓝天闪电壁纸）。
+- 连上 06:09 的同流程正常：**连续 5 次 600s DPMS-off 首次亮屏均为正常**；此前04:57的条纹是罕见的
+  间歇事件（或与当时环境有关）。当前无法用此设置稳定重现条纹。
+- 注意：截图只是 640x400 选区（中心壁纸），若是只出现在其他区域的局部条纹会漏；用户之前
+  描述为整屏。下一步可考虑多次采样/让截图覆盖整屏，或换别的方法。
