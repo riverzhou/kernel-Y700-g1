@@ -2881,3 +2881,17 @@
 - → 以前“每次 resume 都重新下载固件”的 vendor 流程是在浪费/暴露于风险；0064 保留电源轨后，
   TDDI 固件跨 s2idle 保留。下一步正式改：resume 先读 state，若已 NORMAL_RUN 则**跳过下载**；
   只有 state 无效/不在 NORMAL_RUN 时才重下并走现有 NORMAL_RUN 检查+reinit。
+
+### 2026-12-26 02:00 #91（candidate）实现“已 NORMAL_RUN 就不重下固件”并初步验证
+
+- commit `b9b1a2abb`（父 `249d060d9`/0077），在 `nvt_ts_resume()`：
+  先 `ret = nvt_check_fw_reset_state(RESET_STATE_NORMAL_RUN)`；成功 → 不调用 update_firmware；
+  失败（冷启动 state 0x97）→ nvt_update_firmware + 再 check NORMAL_RUN；仍失败走原 reinit 逻辑。
+- #91 (UTS) 实测：冷启动 02:01:38 pre-check 得到 state=0x97，**预期地**打了一条
+  `nvt_check_fw_reset_state error retry=51` 然后走 update（这是冷启动正常流程，但会多 ~0.5s）。
+  suspend→resume 后 pre-check 通过（**没有 error 日志**）→ **没有重下固件**，success=1。
+- 随后 GDM 下跑 4 组×3=12 次 suspend（rtcwake20）：success 1→13；
+  `nvt_check_fw_reset_state.*error` 计数始终 =1（只有冷启动那条），**没有新增 error/reinit/WDT**。
+  → resume 在检查到 NORMAL_RUN 后直接跳过固件上传，“每次 resume 重下”已被消除。
+- 下一步：用 quiet raw-state peek 代替预检查的 500ms timeout+error 日志（冷启动不误报）、
+  做更长的驻留循环/用户触控确认，然后清理提交、出 r10。
