@@ -2119,3 +2119,24 @@
   `artifacts/boot/boot-y700-7.3.10-suspdbg2.img` sha256
   `9f53a75a3f63369d7f7900f38b633da3db2ce7e7ed94e276cdfe3ecd24422094`。
   08:48 已刷、boot 到 #66、`pm_debug_messages=1`。用户在 GDM，需重新登录后继续复现。
+
+### 2026-12-25 08:50–08:57 #66（PM debug）用户会话连续循环：唤醒“闪一下”根因 = daemon 在 suspend_stats 更新前把唤醒电源键当 toggle
+
+- 用户登录后在 #66 做了 10 次手动 s2idle（success 1→10，08:50→08:53:54）。PM debug
+  显示每次路径都正常：`PM: suspend entry` → `suspend of devices complete` →
+  `PM: suspend-to-idle` → `PM: Triggering wakeup from IRQ 132` → `resume ... complete`
+  → `PM: suspend exit`；耗时稳定（noirq resume ~380 ms、early ~560 ms、resume ~280 ms）。
+  **这 10 次没有复现第 6 次那种挂死**。
+- 但 08:51:03（success=3）和 08:53:29（success=9）出现：daemon 先 `gnome screen saver
+  active (DPMS off)` → `screen off`，然后下一轮才 `resume detected ... forcing screen on`
+  → `screen saver inactive` → `screen on`。**根因**：daemon 的 select 循环可能在读到
+  `suspend_stats.success` 增加**之前**就处理了“唤醒电源键”事件；此时上次 resume 时设的
+  `ignore_power_until` 早已过期，`screen_off` 还是 False → 把刚亮的屏 toggle 关掉。
+  这就是用户看到的“亮一下又黑”。（08:53:54 success=10 的 resume 日志本身正常。）
+- **修正**：`y700-screen-toggle.py` 的 KEY_POWER 分支改为先解 evdev 时间戳
+  （`struct input_event` 的 tv_sec/tv_usec，CLOCK_MONOTONIC）：`ev_age = now - 事件时间`；
+  **age > 0.5 s 视为休眠唤醒按键 → 忽略**（resume 本身约 0.8 s，所以唤醒键天生是“旧”的），
+  正常按键 age≈0 → 仍然 toggle。日志 `ignoring stale power key (age=...s)`。
+  08:56:56 已部署并重启 daemon。
+- 仍未解决：每次 resume 都有 SLPI `sensor_process` crash → remoteproc 自动 recover
+  （#66 第 10 次时 `handling crash #10 in slpi`）。待观察它是否与多次循环后的挂死相关。
