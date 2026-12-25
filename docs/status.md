@@ -2517,3 +2517,20 @@
   60 次迭代的屏保式循环验证是否不再出现 WDT/recovery。
 - 注意：check retry=51 的失败（13:39）是在到达 0xA1 之前就 500ms 超时，可能是同一“固件启动慢”
   的不同阶段；等 NORMAL_RUN 的改动是否也覆盖它，需继续观察/分析。
+
+### 2026-12-25 14:55–15:16 #75 NORMAL_RUN-wait 循环：120 次 suspend 无 WDT，但 3/122 次 NORMAL_RUN 等待超时（卡在 0xA1）
+
+- 修改为：check REK（原）通过后，再 `nvt_check_fw_reset_state(RESET_STATE_NORMAL_RUN)`，
+  等待 0xA3 后才继续。然后跑 60 次迭代 ×2 suspend（每次先 SetActive(true) 屏 off）。
+- 结果：success=121；`Recover for fw reset` WDT **0**、`check_fw_reset_state ret=-1`（REK）0。
+  与 #74 同模式 88 次 suspend 发生 2 次 WDT 对比，等待 NORMAL_RUN 明显消除了 WDT。
+- **但 `DBG wait NORMAL_RUN ret=-1` 有 3 次 / 122**（占 ~2.5%）：
+  - first_state = **0xA1 (REK)**，1 秒多 log 是 `buf[1]=0xA1, 0x66/0x62, 0x2B...`，
+    即 500 ms 里一直在 REK，没到 0xA3（不是 13:39 的 0xA0）。
+  - 等待我们的 post-timeout 3s 观察只对 `RESET_STATE_REK` 开了；这次 check 是 NORMAL_RUN，
+    所以没有看到后续是否变 0xA3。
+  - 这 3 次超时后我们照常继续，后续循环里没有 WDT/checkfail，screen state未单独询问用户。
+- 结论：**“等到 REK 就开 IRQ”确实会引起 WDT（强证据：等待 NORMAL_RUN 后 120 轮 0 WDT）**，
+  但 firmware 偶尔会在 REK 停留 >500ms。下一步把 NORMAL_RUN 的等待窗口从 500ms 延长
+  （例如 2s，retry_max=200）并记录状态是否最终推进，看这 2.5% 的“stuck at 0xA1”以及
+  13:39 的“stuck at 0xA0”是否都是等待时间不够。
