@@ -4468,3 +4468,8 @@ SAMPLE_DONE 07:07:37
 
 - #154 `order2` = #153 ORDER + DSI_CFG2（msm_dsi_host_enable→dsi_op_mode_config(true) 后读同18个DSI寄存器）+ PHY_CFG（dsi_7nm_phy_enable 末尾读 CNM_CTRL0/2-5, LANE_CTRL0/1, PHY_STATUS, PLL_COMMON_STATUS_ONE, PLL_SYSTEM_MUXES, TIMING_CTRL0-13, LN_CFG2(0-4), LN_TX_DCTRL(0-4)）。
 - UTS #154 06:12:38；镜像 boot-y700-7.3.10-order2.img；**未刷机**，设备仍 #152。等按 docs/sleep-test-plan.md 集中试验。
+
+### 2026-12-27 06:45 汇总研究为统一知识文档 docs/sleep-resume-knowledge.md
+
+- 整合现象(A/B)、硬证据/时间线、suspend/resume 全调用链、touch follower、vendor 约束、覆盖矩阵、疑点、试验计划、诊断build状态与关键证据路径。
+- 明确：研究尚未彻底到“所有细节都把握”（SSPP高频/video后DSI/PHY配置/clk/regulator/vendor对比等缺口），结论保持未解。

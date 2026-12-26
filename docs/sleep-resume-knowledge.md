@@ -1,0 +1,190 @@
+# Y700 (TB-9707F) s2idle 休眠/唤醒 — 知识文档
+
+> 2026-12-27 06:45。**状态：根因未明、未解决；研究阶段。** 本文整合已证实事实、代码调用链、已排除项、覆盖缺口与疑点。
+> 当前音频基线 tag `y700-7.3.10-audio-baseline`（kernel #151 `cleanaudio1`）。当前设备 #152 诊断（DSI_CFG）；#154 已 build 未刷。
+> 原始研究与历次现场：`docs/sleep-resume-full-research.md`、`docs/sleep-test-plan.md`、`docs/status.md`、`work/incident-*`、`work/dpusamp/*`。
+
+## 1. 现象（用户/现场）
+
+### A 型 — NVT nt36523 触摸 resume 异常
+- s2idle resume 后偶发 `nvt_check_fw_reset_state` 等不到 `NORMAL_RUN`。
+  - 通常卡在 **A1 (REK baseline)**：timeout 采样 state=0xA1（`66 2B 23 20` 或 `62...`），20s 等待仍不动（#141/#142 实测）。
+  - 也有 **A0 (INIT)** timeout：03:11:53 采样 `A0 01 2B 23 20`。
+  - 也有 **WDT**：`nvt_ts_work_func: Unknown pen format id 0xFE` → `Recover for fw reset, FD`；11帧全 0xFD/0xFE 触发 `nvt_wdt_fw_recovery`。
+- #147 抓到真实 WDT 序列：`DBG WDT frames cnt=11 first=fe fe fe fe fe fe last=fd fd fd fd fd fd dt_ms=12`（#149 为全 FD 11帧/12ms）。
+- 不是“等得短”；不是 march 0x3F061 的普通计数（见 §2）。
+- 失败后有 WDT 恢复/重下固件；恢复不可靠。
+
+### B 型 — 无日志横向色带
+- **s2idle resume 后首次 screen-on 瞬间**出现横向色带，常随后变黑（背光仍亮，dpms On、bl_power=0）。
+- **纯灭屏再点亮（DPMS off→on）从未出现条纹**（用户确认）。
+- 用户观察：“每次亮屏失败必然有条纹，没有无条纹的纯亮屏失败”。
+- 屏幕截图/合成内容正常 → 故障在 scanout→DSI→panel 链路。
+- 屏幕灭再亮（再次 modeset）可恢复（多次确认）。
+- **纯 B 存在**：#146 第5次03:52 / #148 第3次04:25 等，无任何 NVT/WDT/SMMU/DPU 报错仍然条纹；所以 **B 不依赖 A**。A+B 也经常同现（04:03/04:16/04:37/05:53），可能共享 resume 诱因，但没有因果证据。
+- #150 第4次(04:57) 曾“持续条纹、不黑屏、无 WDT/timeout”——形态可不同。
+
+## 2. 已证实的关键证据（时间/数值）
+
+### 2.1 时间顺序（#152 第12次，05:53:25，条纹+黑屏背光亮）
+- 05:53:25.386996 `PM: suspend exit`
+- 05:53:25.831091/.831289 两路 `DSI_CFG`（= `dsi_ctrl_enable` 末尾，**pre-video**）
+- 05:53:25.831428 `panel ... reusing retained power rails...`（在 `nt36523_prepare` 开头）
+- 05:53:27.495 NVT `Unknown pen format id 0xFE` → 27.510 `Recover for fw reset, FD`
+- **条纹在 screen-on(25.83) 瞬间；WDT 晚 1.68s → WDT 不是瞬间条纹的原因。**
+- SMMU context fault 21 条全部在 05:53:01（更早，24s前），不在事件窗口；以前也有同秒同现；非一致。
+
+### 2.2 已验证为“正常”的 probe（故障现场）
+| probe | 内容 | 结果 |
+|---|---|---|
+| #147 DPU blocks | 31 块：ctld0–5,lmd0–5,intfd0–3,ppd0–5,dscd0–3,dsppd0–3,wbd0；20Hz 3s（ctld0,lmd0/1,intfd0–3,ppd0/1）+ 全31一次 diff | 除 SSPP 外正常（见缺口） |
+| #148 DSI host status | STATUS0/FIFO/ACK_ERR/TIMEOUT/DLN0_PHY/CLK；`dsi_err_worker=0` | 与正常值一致；无 DSI 报告错误 |
+| #149 DSI PHY status | CMN_PHY_STATUS=1 (REFGEN ready), PLL_COMMON_STATUS_ONE=0x22 | 正常 |
+| #152 DSI_CFG | 18 个 host config/timing (ctrl,vids,active,total,hsync,vsync,lane,swap,trig,clkout,clk,cphy,tpre,lp,hs,eot) | 与 boot 基线逐字一致（但为 video 之前） |
+| #150 TDDI sync | 在 init 末尾补 `page0x2a/0x23=0x0d` | 第4轮仍纯 B 条纹无 WDT；未再证 |
+| #146/#147 etc | DPU `dpu error`=0、WARNING=0；DPMS On、bl_power0 
+
+- `DSI_CFG` 在 ctrl_enable（pre_enable 的 power_on）读；**video enable（msm_dsi_host_enable→dsi_op_mode_config true）后没采**。
+- DPU `state`/blocks `state=...` 正常；fb id 变化正常。
+
+### 2.3 A 型 firmware/视界
+- 固件状态：A0 INIT / A1 REK baseline / A2 REK_FINISH / A3 NORMAL_RUN（公开 nt36xxx）。
+- 20s 等仍 A1（#141/#142）→ gate 死等。timeout 关键差异 `0x3F061`：成功 PRE/OK bit2=1（0x04/0x14/0x1c/0x24），timeout=0x00；其余 gp-13C4=0x0D/gp-159E=0/ptr ok 等**成功也一样**。`0x3F061` 是全局模式选择位（`sub_DF1C` 三态），不是已证原因。
+- A0 路径：`sub_99C4`（唯一调用者 0x15AC）→写A0→`sub_8F14(0x2C254)`→`sub_49B6(0x51)`→loop `sub_93BC` 读 `0x3F07F` bit4，等不到写 0x55→0x3F04A。**没有固件指令写 0x3F07F**（疑硬件）。但 btst 位序/raw 解读仍有不确定；成功 PRE `0x3F07F`=0x07(bit4=0) 可能不走该路径。
+- 0x3F07F/0x3F04A 的 timeout 对比尚未拿到（#145 后未出现 timeout）。
+- 上游/社区：NT36523 公共源码没这些 gate 命名；Yuanbao 搜 99degree/Rasenkai/LineageOS 无命中。
+- 我们曾试 `nvt_ts_resume` 跳过 firmware upload（0078）→ DPMS/s2idle 均触摸死；已 revert（always upload，见 #99）。所以 **always re-upload** 是当前状态。
+
+### 2.4 已排除/降级的候选（不一定全）
+- SMMU 15000000.iommu（WiFi SID0x1c01）context fault：不同 IOMMU domain、不同时且多次没有条纹；不是 B 根因。
+- DPU blend/LM stage 混叠误读：实际 lmd0/1 0x20 (stage1) 0x600/0xff0000 正常；差异只是未用 stage2。
+- DPU runtime_resume 范围、UBWC HBB/配置、gamma/PCC、PSR/DSC（未启用）、DPU frame-done timeout 等旧结论仍有部分未逐项重验。
+- msm_mdss 手写 PM：nabu 后来发现他们 force_suspend overlay 才是 bug、回上游(mdss_pm_suspend)正常；我们就是上游手写版 → 排除 force。
+- `#150 TDDI 末尾同步`：第4轮仍 B（无黑/WDT）；未证明有效。
+- `dsi_phy: Unprepare iface clock` 新 patch 作者撤回（5d803e181196=#0088 已吸收）；`PLL_SYSTEM_MUXES` 我们已有；`active CTL single-flush` 我们 core_major>=5 已等价。
+- `nt36523_reset()` 时序与 vendor `<1 10><0 10><1 10><0 10><1 20>` 一致。
+- H/W 视频没关；背光独立（ktz8866）正常。
+
+## 3. 休眠/恢复代码调用链（已读）
+
+### 3.1 suspend 侧
+- DPU dev `.prepare = msm_kms_pm_prepare`（msm_kms.c:342）→ `drm_mode_config_helper_suspend`：
+  - `drm_atomic_helper_suspend`：`drm_atomic_helper_duplicate_state()` 保存当前 state → `drm_atomic_helper_disable_all()`（disable 提交）→ `mode_config.suspend_state=state`。
+- panel disable：`nt36523_disable()` → 两路 `set_display_off` (0x28) → `enter_sleep_mode` (0x10) → msleep70。
+- panel unprepare：`reset_gpio=1`；**rails_kept=true → 直接 return**（0064，vddio/vdd/lab/ibb 保留）。
+- DPU dev `SET_SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)`；dsi dev 同样。
+- DSI PHY `LATE_SYSTEM_SLEEP_PM_OPS(dsi_phy_suspend_late, dsi_phy_resume_early)`：suspend=force_suspend+`dsi_phy_unprepare_ahb_clk`（#0088），resume=prepare ahb+force_resume。
+- DSI host runtime suspend 只 `clk_bulk_disable_unprepare(bus_clks)`。
+- MSM_MDSS 手写 `mdss_pm_suspend/resume`: if (pm_runtime_suspended(dev)) return0; else runtime_suspend/resume (`msm_mdss_disable/enable` = clk_bulk_disable_unprepare + icc bw0 / icc min + clk_bulk_prepare_enable + UBWC setup).
+- `dsi_mgr_bridge_pre_enable`→`dsi_mgr_bridge_power_on`: `dsi_mgr_phy_enable`→`msm_dsi_host_power_on`(master+slave)→`msm_dsi_phy_toggle_resync_fifo`→enable_irq。
+- `msm_dsi_host_power_on` 内部：regulators → pm_runtime_get → link_clk set_rate/enable → pinctrl → **dsi_timing_setup → dsi_sw_reset → dsi_ctrl_enable** → `power_on=true`.
+- `msm_dsi_host_power_off`: `dsi_ctrl_disable`, pinctrl sleep, link clk disable, pm_put, regulator disable, sfpb off, `power_on=false`.
+
+### 3.2 resume 侧（顺序）
+- DPU `.complete=msm_kms_pm_complete` → `drm_mode_config_helper_resume` → `drm_atomic_helper_resume(dev,state)`:
+  1. **`drm_mode_config_reset(dev)`** → 调 DPU `dpu_crtc_reset`/`dpu_plane_reset`（重新分配 initial state；只有 resume 走）
+  2. `drm_atomic_helper_commit_duplicated_state(state)` → 把 saved new_* 的 old_state 改指现行 state → `drm_atomic_commit` → `msm_atomic_commit_tail`（=标准 helper）→ `commit_modeset_disables`/`commit_planes`/`commit_modeset_enables`
+- `drm_atomic_helper_commit_modeset_enables`：
+  1. `commit_crtc_enable` → `dpu_crtc_enable`（只 pm_runtime_get、bandwidth_ref、`dpu_encoder_assign_crtc`、`drm_crtc_vblank_on`；**不启 video**）
+  2. `commit_encoder_bridge_pre_enable` → bridge chain **reverse**（链 = [dsi bridge→panel bridge]，故 panel first）→ `drm_panel_prepare` → `nt36523_prepare`（reset+init_seq）→ dsi pre_enable(power_on → DSI_CFG)
+  3. `commit_encoder_bridge_enable`:
+     - first **encoder `atomic_enable`** = `dpu_encoder_virt_atomic_enable` → slave/master ops.enable → `resource_control(KICKOFF)` → `_dpu_encoder_virt_enable_helper` → `dpu_enc->enabled=true`
+     - then bridge chain **forward** → dsi bridge enable → `msm_dsi_host_enable` → `dsi_op_mode_config(...,true)` = **真正 video enable（DSI_CTRL_VID_MODE_EN）** → panel bridge enable → `drm_panel_enable` → follower.
+- 关键更正：`DSI_CFG` 的 `dsi_ctrl_enable` 是 **pre_enable 里的 msm_dsi_host_power_on** 调用；`msm_dsi_host_enable` 只 `dsi_op_mode_config(true)`（没有打印）。#152 ctrl=0x171 的 bit1(VID_MODE_EN)=0 → 确认 record 是 pre-video。
+- `drm_atomic_helper_duplicate_state`: state->duplicated=true，对每个 crtc/plane/connector 走 drm_atomic_get_*_state→驱动 duplicate（kmemdup driver state）。`commit_duplicated_state` 只改 old_state 指针，不重算 flags。`state->duplicated` 只在 connector best_encoder NULL、check_modeset unregistered 两处特殊。→ 没找到丢字段直接证据（要 dump 比）。
+- `dpu_encoder_virt_atomic_disable`（:1405）置 `dpu_enc->enabled=false` → suspend 后 runtime_resume 的 `if (!enabled) goto out` 跳过 restore（疑点23排除）。
+- `dpu_encoder_virt_runtime_resume`: if enabled → slave/master ops.restore + enable_helper。
+
+### 3.3 touch 侧（panel follower）
+- `drm_panel_enable`：panel.enabled=true → 对每个 follower 调 `panel_enabled`。
+- `nt36xxx_panel_enabled`（nt36xxx.c:2096）：`ts->panel_on=true`；flush_workqueue；queue_work(resume_work)。
+- `nvt_ts_resume`：if bTouchIsAwake return；lock；注释“make sure display reset(RESX) 和 mipi dsi cmds 已发送”；**无条件 nvt_update_firmware()** → `nvt_check_fw_reset_state(NORMAL_RUN)` → 可能等很久/失败 → `nvt_irq_enable` 等。
+- `nt36xxx_panel_disabling` → nvt_ts_suspend。
+- 观测：screen-on(25.83) 后 1.68s 才 NVT 0xFE/WDT →时间吻合 nvt_resume 超时。
+
+### 3.4 vendor 约束（Y700 vendor DTBO 00.dts NT36523 video panel）
+- `qcom,mdss-dsi-lp11-init;`
+- `qcom,mdss-dsi-on-command-state = "dsi_lp_mode"`；off = dsi_hs_mode
+- `qcom,mdss-dsi-reset-sequence = <01 0a 00 0a 01 0a 00 0a 01 14>`；**我们的 nt36523_reset 完全一致**（GPIO_ACTIVE_LOW：0=high、1=low；10/10/10/10/20 ms）。
+- 8.8" 1600x2560 120Hz、3 lanes、C-PHY、RGB888、burst、bllp-pwrmode、lp11-init 等已体现。
+
+## 4. 已排除/已降级（简要）
+- SMMU WiFi SID0x1c01 context fault（不同 domain、时有时无、有时更早）→ 不是 B 根因。
+- DPU blend/LM stage（之前误读；实际正确）→ 排除。
+- DPU error/WARNING＝0；DPMS On/背光正常；页面合成正常。
+- 0088 AHB clock 已吸收（5d803e181196）。（之前 iface clock 新 patch 已撤回）
+- PLL_SYSTEM_MUXES（我们已有）、DPU active CTL single flush（我们 core_major>=5 已等价）。
+- msm_mdss force_suspend（nabu overlay 才是 bug；我们=上游手写）。
+- TDDI sync #150（第4轮仍B，未证有效，已 revert）。
+- `dsi_phy` references 新 patch 等不是。
+- ng `msm_mdss` etc.
+
+## 5. 覆盖矩阵（截至 2026-12-27 06:30）
+| 层 | 状态 |
+|---|---|
+| DPU 31 blocks（ctld/lmd/intfd/ppd/dscd/dsppd/wbd） | **一次故障 diff 正常**；但20Hz只采9个文件 |
+| **SSPP（活跃 sspp_8→debugfs sspp/9）** | **仅单次故障 dump（incident-0352）；无正常active对照；未20Hz** |
+| DSI host status6 | 正常（#148） |
+| DSI host config18（pre-video） | 正常（#152） |
+| **DSI config video enable 后** | **未采**（#154 DSI_CFG2 待刷） |
+| DSI PHY status2 | 正常（#149） |
+| **DSI PHY config/timing/lane** | **未采**（#154 PHY_CFG 待刷） |
+| clock rates/parents | 仅早期单次快照；未系统比 |
+| regulator(vddio/vdd/lab/ibb) | 未测 |
+| DPU top/vbif | 单次 drip dump（vbif部分）；无系统基线 |
+| panel reset 时序 | 已比，匹配vendor → 排除 |
+| memory/fb 内容 | 未读回 |
+| ORDER 实际次序 | #154 ORDER 待刷 |
+
+**SSPP 索引映射（易错）**：SM8250 catalog 名 `sspp_0..3`=VIG0–3(enum1–4)，`sspp_8..11`=DMA0–3(enum9–12)。debugfs 目录名是 enum id → 活跃 plane-0 `sspp_8` = debugfs **sspp/9**。lists 1,2,3,4,9,10,11,12（无5–8 RGB SSPP 非缺）。
+incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane-0 = XR30, modifier0x500000000000001, 1600x2560, stage1, multirect parallel, src0=800x2560+0+0, src1=800x2560+800+0；sspp9 值与之相符（0xa00=2560,0x320=800）。
+
+## 6. 疑点/待读（按优先级）
+1. **调序矛盾**：源码上 pre_enable 应 panel_prepare 先于 DSI_CFG（panel bridge 先）；实测日志 DSI_CFG 在 `reusing...` 前0.34ms。需 ORDER 验证；若是真的（resume时 video先于panel准备）极关键。
+2. **`drm_mode_config_reset` 后 commit duplicated state**：resume 特有；已读 `duplicate_state`，未发现丢字段；需 dump flags 比对。
+3. **DSI config video 后**（#154 DSI_CFG2）是否偏离。
+4. **PHY config**（#154 PHY_CFG）是否偏离。
+5. **SSPP active 基线**是否正常（先拿正常 active bas）。
+6. **DPU top/vbif**、UBWC config。
+7. **PM 回调次序/state**：DPU/DSI force suspend-resume、DSI PHY late/early、MSMD MSS hand-written; 实际回调顺序未打印。
+8. **时钟/父时钟** resume 后 rates/parents是否正常（dispcc core/PLL, DSI byte/pixel, MDP OPP）。
+9. **rail** 保留后 vddio/vdd/lab/ibb 是否一直稳定；regulator summary。
+10. **Shio delayed-video patch**改变了顺序：DPU encoder KICKOFF 早于 DSI host video enable（vs 上游 DSI pre_enable 先开video）。这是新疑点（可能影响系统？普通DPMS同样）。
+11. vendor s2idle 是否也每次完整 reset+init？mainline每次 resume都是 reset_gpio+init_seq（0x11/0x29）。我们不知道 vendor 的 s2idle 行为，需 vmlinux 反编译对照。
+12. `dsi_mgr_bridge_power_on` 每次 toggle resync FIFO；`dsi_sw_reset(stop_video=true)`等。
+13. `dpu_encoder` KICKOFF/_enable_helper 与 DSI bridge enable 的先后。
+14. **`dpu_crtc_enable`**先于 pre_enable（只 vblank_on,不 video）— 它on的vblank与IRQ有没有 resume异常。
+15. **`nvt_ts_resume` 无条件 re-upload firmware**（0078 revert）；WDT后重下。
+16. WDT 晚于条纹1.68s → 不是因；但可能共享同一原因。
+17. SMMU fault 时序（05:53:01 早24s）非一致 → 弱。
+18. async commit path 在 resume 是否启用（duplicated state flags）。
+19. `drm_mode_config_reset`→DPU crtc/plane reset（重新分配 state）有没有副作用（缓存/旧plane分配）。
+20. `dpu_encoder_virt_runtime_resume` 在 suspend disable 后 enabled=false → skip restore ✅排除。
+21. 记忆：`msm_dsi_host_power_on` 里 `regulator_bulk_enable` + `link_clk_set_rate/enable` → `dsi_timing_setup`→`dsi_sw_reset`→`dsi_ctrl_enable`；`msm_dsi_host_enable` → dsi_op_mode_config(true)。
+22. panel `nt36523_prepare` 的 init sequence（每次 resume）与 vendor 是否一致（时间/顺序）。
+23. (已解) 疑点23 同上 20。
+
+## 7. 整体试验计划（详细 docs/sleep-test-plan.md）
+- **T0**：刷 #154 (ORDER) → 正常 boot → 纯 DPMS off→on → 1次 s2idle；比较 ORDER。
+- **T1**：正常 active 基线：#154 DSI_CFG2/PHY_CFG + `sspp/9/src_blk` + vbif + clk_summary + regulator_summary + state。
+- **T2**：纯 DPMS off→on 对照。
+- **T3**：s2idle 逐次（用户配合；20–30轮）；出现条纹立即停手、不重启。
+- **T4**：故障现场一次采全套（ORDER/DSI_CFG2/PHY_CFG、SSPP、vbif、clk、regulator、state、dpms、bl_power、suspend_stats）。按与 T1/T2 的差异判定方向。
+- 记录：每轮 docs/status.md；工作目录 work/incident-*。
+
+## 8. 诊断 build 状态
+- **#152**（设备上）：DSI_CFG 18 regs（pre-video）。UTS 05:48:32，刷 05:49:58。
+- **#153 order1**：ORDER printk（已 build，未刷）。
+- **#154 order2**：= #153 + `DSI_CFG2`（msm_dsi_host_enable→dsi_op_mode_config(true) 之后）+ `PHY_CFG`（dsi_7nm_phy_enable 末尾；CMN_CTRL0/2-5, LANE_CTRL0/1, PHY_STATUS, PLL_COMMON_STATUS_ONE, PLL_SYSTEM_MUXES, TIMING_CTRL0–13, LN_CFG2(0–4), LN_TX_DCTRL(0–4)）。UTS #154 06:12:38；`boot-y700-7.3.10-order2.img`；**未刷**。
+- 正式干净基线：#151 `cleanaudio1`（=#140 edda7648b + 音频0086；tag audio-baseline）。
+- 已弃：#150 TDDI sync 候选（#147–150 diag 已从 clean baseline 去掉）。
+
+## 9. 关键路径
+- docs/sleep-resume-full-research.md、docs/sleep-test-plan.md、docs/status.md
+- docs/nt36523-firmware-notes.md（A型固件逆向）
+- work/incident-0553/journal_k.txt（#152 第12次全时序）
+- work/incident-0404/{blocks.txt,blocks.diff,state.txt,journal*.txt}（04:03 stripe+WDT）
+- work/incident-0352/{dri_dbg_dump.txt,state,journal*.txt}（03:52 pure B）
+- work/blockdiag-147/{baseline.txt,baseline-state.txt}
+- work/dpusamp/success*.txt（20Hz DPU blocks：success9-149, success3-148, success11 etc）
+- work/dpusamp.py（FILES=ctld0,lmd0,lmd1,intfd0-3,ppd0,ppd1）
