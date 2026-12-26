@@ -4713,3 +4713,9 @@ SAMPLE_DONE 07:07:37
 
 - PM exit16.772，T7 on17.197，T5 218c0（有 cursor），无 WDT；用户确认正常。
 - 期间发现 DSI devmem 相对 header offset 整体 +4（共19+9项核对）；修正 sampler 并重启 started2。
+
+### 2026-12-27 07:49:07 #158 第3次（succ=3）：正常；修正 DSI 解码验证通过
+
+- 59 样本，blocks 1829=59×31，SSPP472=59×8，PHY354=59×6，errors0。
+- last DSI0: ctrl=173 vid0=9230 av=0aac00ac total=0ac5035d ... cphy=1 eot=1，与 kernel DSI_CFG2 完全一致（DSI_SHIFT=4 修正确认）。
+- 已调度第4次。
