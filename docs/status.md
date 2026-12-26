@@ -4623,3 +4623,6 @@ SAMPLE_DONE 07:07:37
 - success7 sampler 132 样本，+0.072s SSPP active，首个 active 样本同 normal6 完全一致（仅fb地址）；240f0 +0.36s 变10030；counter 正常。
 - kmsgrab `x2rgb10` 抓到扫描帧但 UBWC 未解→噪声，不能作证据。
 - 07:17 短DPMS恢复；07:17–07:18 **纯 DPMS off 45s→on（无suspend，succ仍7）**对照，待用户视觉。
+
+- 用户确认短DPMS恢复且**45秒纯DPMS off→on 正常** → 长时间灭屏不是触发条件，s2idle 必要（至少目前）。
+- 07:19 部署 dpusamp3：增采 interconnect_summary(qxm_mdp avg_bw)+core_perf/core_clk_rate；修掉 pkill 自匹配 bug；已调度 round8（systemd-run --on-active=4）设备已睡。
