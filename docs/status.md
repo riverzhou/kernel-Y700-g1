@@ -4404,3 +4404,9 @@ SAMPLE_DONE 07:07:37
 - **坑**：通过 `systemd-run --user` 服务启动 playlist 时 p1_441 全程 hw48000（被重采样）；直接 `runuser ... sh playlist.sh` 才 hw44100。以后此测试不要用 systemd-run 包装 pw-play。
 - **麦克风**：`pw-record --format s32 --rate48000 --channels2`（录7s，播放进行中）；hw S32_LE/48000；2.63MB，peak 841285632（≈39% FS），RMS≈109M，99.53% nonzero → 有强信号（录到扬声器/环境），麦克风路径正常。
 - 等用户听完确认音质/切换爆音，然后音频 PASS。
+
+### 2026-12-27 05:45 用户确认音频听感全部正常 → AUDIO PASS / 音频结案
+
+- 用户确认 44.1/48 交替播放音质正常、无切换爆音 → 音频目标全部达成，结案；麦克风48k正常。
+- 固化：docs/audio-design-goals.md §7 + README 顶部；基线 tag `y700-7.3.10-audio-baseline`；kernel #151 `cleanaudio1` (WSL 504871665 / tree edda7648b)，镜像 SHA-256 7898baa175ef1129d8c9e7e68fd4674488761f7d43df09617e1b8059cb695696。
+- 后续仅剩休眠 A/B 问题。

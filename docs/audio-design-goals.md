@@ -59,3 +59,12 @@ grep -E 'format:|rate:' /proc/asound/card0/pcm1c/sub0/hw_params; wait; ls -l /tm
 - **#151 `cleanaudio1`**：树恢复为 #140 `edda7648b`（含音频 0086），去掉 #141–#150 的全部诊断代码与 TDDI 候选。
 - 镜像：`artifacts/boot/boot-y700-7.3.10-cleanaudio1.img`。
 - 设备已刷入并验收（2026-12-27 05:27 boot OK）。
+
+## 7. 用户听感验收与结案（2026-12-27 05:45）
+
+- 2026-12-27 05:36:35–05:41:33 在 #151 基线上做 24 段交替回归（44.1→48 … ×3，来源均为公开 16-bit WAV，44.1 用 10ms 淡入淡出裁剪）：
+  实测 hw_params 在 44100 (S32_LE) 与 48000 (S32_LE) 间正确切换；本 boot PipeWire error/xrun=0；24 play / 24 end。
+- 麦克风：48k S32_LE 录 7s，2.63MB，peak≈0.84e9 / RMS≈109M / 99.5% 非零 → 有强信号，录音路径正常。
+- **用户听感结论：全部正常（音质正常、44.1/48 切换无爆音）。→ 音频 PASS，结案。**
+- 基线 tag：`y700-7.3.10-audio-baseline`（workspace HEAD 含本文件；kernel #151 `cleanaudio1`，WSL 504871665，tree #140 edda7648b）。
+- 基线镜像：`artifacts/boot/boot-y700-7.3.10-cleanaudio1.img`（32,804,864 B，SHA-256 `7898baa175ef1129d8c9e7e68fd4674488761f7d43df09617e1b8059cb695696`）。
