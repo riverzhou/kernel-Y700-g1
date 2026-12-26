@@ -3763,3 +3763,9 @@ SAMPLE_DONE 07:07:37
     作者自述 intermittent corruption 在测试窗口未复现；我们的 DTS 确认为 PHY_TYPE_CPHY 双DSI，树里尚无该补丁（`msm_dsi_host_is_cphy` etc 缺）。
   - i2c: QCOM GENI cancel-before-abort v3（2026-07 在审）；BT: QCA6390 hibernation reprobe patch 明说 s2idle unaffected（不适用）。
 - 尚无新代码/测试；goal 已更新为上述范围。
+
+### 2026-12-26 18:40 元宝子代理核验修正（研究文档 §7）
+
+- C-PHY v4 一手链接 https://lists.freedesktop.org/archives/dri-devel/2026-December/623910.html ；v5/合入未检出；作者原症状=_半竖向模糊+半旧帧_、非 s2idle特定、非横向色带，且自述 intermittent corruption 未复现 → 只是候选非确认修复。
+- 1500ms 是 delayed_work 调度延迟非硬件超时；drm_panel_* 是导出符号，准确说是生命周期所有权/重入问题；主线 novatek-nvt-ts 不支持 NT36523，v5系列 Patchwork 状态可能 Superseded（需再确认）。
+- 其它弱线索：DSI AHB clock s2idle prepare_count 泄漏（已进 msm-next 5d803e181196，无画面 corruption 证据）；DSC 1.2 RC、slave video interface 非同症。
