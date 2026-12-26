@@ -3417,3 +3417,29 @@ SAMPLE_DONE 07:07:37
 - 其它对照：pw-play 播 100ms/0.5s/1s/3s tone 在 wake 后不触发这个错误；uinput 音量键触发的 GNOME 音量提示音路径才触发。
   （canberra-gtk-play 直接跑被 X/Wayland 授权挡住，没成功对照。）
 - 结论待做：根因还在查（不是时间、不是 cache、不是简单状态丢失）。下一条路：查唤醒后 **DSP 时钟/供电/复位或 cs_dsp/DAPM 状态机不匹配**。
+
+### 2026-12-26 12:16–12:48 音频杂音：DAPM 事件诊断 / DSP 重启失败 / WirePlumber idle-timeout 实验
+
+- #105 (audiodiag1，源码 reset 回 46f51f3c8=#102 后加 cs35l45 事件日志，5ms原轮询)：
+  正常 boot 的 PRE_PMU→POST_PMU→PRE_PMD 全部很快（PRE_PMU→PRE_PMD 16–90ms）且 `mbox cmd1 ok polls=1 sts=1`。
+  wake 后（即便 wake 后~2s 立刻发音量键）PRE_PMU 12:45:04.12 → PRE_PMD 12:45:09.63（约5.5s）→
+  audio_ev PRE_PMD 发 PAUSE → status0 5ms后失败 → PRE_PMD -42；随后 DAPM SPK1 AMP/AMP_EN/ASP_EN 等 On → 无流持续杂音。
+- #106 试验（cs35l45_sys_resume 里 wm_adsp_stop + wm_adsp_power_down → 下次 PRE_PMU 重新下载固件）：
+  6轮 wake+volumekey PAUSE都 ok(errs0)，但随后 **`DSP Watchdog Timer condition detected!`** ×2amp，之后彻底无声
+  （GNOME声道测试也无声）→ 失败，已刷回#105。
+- #107 试验（只在 sys_resume wm_adsp_stop，保留 booted=true，不 reload；让 cs_dsp_run 重启 core）：
+  同样出现 DSP Watchdog；`DSP1: Legacy support not available`。→ 失败。
+  （原因：#106/#107 用 wm_adsp_stop→cs_dsp_stop；cs35l45 设 dsp->cs_dsp.rev=0 → 用 cs_dsp_adsp2_ops[0]，其中没有
+   .stop_watchdog；只有 ops[2] 有 stop_watchdog。CS35L45 regmap 是 reg_bits=32/val_bits=32/reg_stride=4，而 cs_dsp
+   的 ADSP2_WATCHDOG=0x0A 对 stride4 是非对齐地址；cs35l45.h 也没有自己的 WDT 控制寄存器定义（只有中断位）。
+   所以“手动清 WDT”的 #108 只是 build（未刷），regmap 可能拒绝该地址，且关闭安全 watchdog 本身不应是修复，已丢弃。）
+- 重要对照（#105，GDM刚启动 good vs rtcwake5 唤醒后尚未播放的 post-wake）：全量 regmap 的222k？寄存器 diff 仅 date
+  时间戳一行；关键 DSP 寄存器/ DAPM 全Off / booted=Y running=Y 完全相同。→ 不是静态寄存器/时钟配置改变。
+- 延迟来源：WirePlumber `/usr/share/wireplumber/scripts/node/suspend-node.lua`：
+  `timeout = tonumber(node.properties["session.suspend-timeout-seconds"]) or 5`，idle后5秒发 Suspend → 此时 DAPM PRE_PMD。
+  - pipewire-pulse.conf 的 pulse.idle.timeout 是另一层（改过无效，已还原）。
+  - 临时把 WirePlumber default timeout 改1s：PRE_PMU→PRE_PMD 约1.5s，仍 Failed；
+    改0.1s：约0.25s仍 Failed，且 idle→suspend→重开流形成连锁(errs12)。→ 不是“5秒太久”。
+  - 已恢复 `/usr/share/wireplumber/scripts/node/suspend-node.lua` (or 5)、pipewire-pulse.conf，重启 WirePlumber/pulse。
+- 当前未解：DSP在wake后对 PAUSE 不响应，但 regs 相同、无 watchdog（说明没死）。boot successes的PMU→PMD gap 16–90ms;
+  仍需确认是否 wake后只有极短窗口可收 PAUSE 还是别的内部状态。设备#105（有DIAG，重启可清）。
