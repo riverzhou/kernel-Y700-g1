@@ -4168,3 +4168,11 @@ SAMPLE_DONE 07:07:37
 - WSL commit fa6455680，build #145 (03:19:29) `nvtgate5`，03:20:47 刷入 boot OK（success counter=0），无 loop。
 - 下次 timeout（希望 A0）会打印 0x3F07F bit4 与0x3F04A，加上旧 gate/state，区分卡在 sub_8F14 还是等 bit4 循环。
 - 等用户手动重测（12轮左右）。
+
+### 2026-12-27 03:23:43 第2次测试：按2-3次才醒 — 是按键太早(entry窗口)，不是唤醒失败；无 timeout
+
+- 03:23:43 systemd-logind “The system will suspend now!”（某人/用户发起 suspend）；03:23:45 PM suspend entry。
+- 03:23:45 的 `Power key pressed short` 在 suspend entry 窗口内；logind 配置 HandlePowerKey=ignore（`/etc/systemd/logind.conf.d/zz-y700-powerkey.conf`）→ 该按被忽略（y700-screen-toggle 也 “ignoring stale power key”）。
+- 03:23:50 再一次 Power key → PM suspend exit → 03:23:51 helper “resume detected(success=1)” “screen on”。
+- succ=1 fail=0；to=0、nvtfail=0、wdt=0、smmu=0；无 timeout、无条纹。→ “按2-3次才醒” = 第一次太早在entry窗口被 ignore，并非唤醒失败。
+- #145 成功时新读数：0x3F07F raw `7f 07 e0 ff ff ff`（buf[1]=0x07）；0x3F04A PRE `4a 00 ff 00 00 01`，OK `4a 00 ff bf c4 01`（值随状态变）；无 timeout 样本。
