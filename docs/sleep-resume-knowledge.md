@@ -188,3 +188,15 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - work/blockdiag-147/{baseline.txt,baseline-state.txt}
 - work/dpusamp/success*.txt（20Hz DPU blocks：success9-149, success3-148, success11 etc）
 - work/dpusamp.py（FILES=ctld0,lmd0,lmd1,intfd0-3,ppd0,ppd1）
+
+## 10. 谁触发 s2idle 后的 screen-on？（用户态时序，2026-12-27 06:20 补）
+
+- helper `/usr/local/sbin/y700-screen-toggle.py`：空闲计时/电源键只做屏幕开关；`gnome_screensaver_set(False)` 用 `gdbus` 调 GNOME `org.gnome.ScreenSaver.SetActive(false)` → mutter DPMS off/on。它轮询 `/sys/power/suspend_stats/success`，变化后打 `resume detected (success=N); forcing screen on`，成功后打 `gnome screen saver inactive`、`screen on`。它**不**调 suspend。
+- **04:16 #147 第11次（boot -5）**：PM exit 09.301；helper `resume detected` 09.656 → （SetActive(false)） → 高采 sample12 09.687 DPU blocks 上电编程 → `gnome screen saver inactive` 09.692 → `screen on`09.693。sample0–11 (09.33–09.64) blocks 全0 → **resume 后没有自动亮屏**（saved state inactive）→ 这次的 screen-on 是 helper 的普通 DPMS on，仍然条纹。
+- **05:53 #152 第12次**：PM exit25.386 → **DSI_CFG 25.831** → helper `resume detected` 25.880 → `screen saver inactive`26.146 → `screen on`26.147。**DSI_CFG 比 helper 早 0.049s** → 这次 screen-on 来自内核 resume 的 `drm_atomic_helper_resume`（saved state active）。
+- ⇒ 两条路径都会条纹：
+  1) s2idle 后 saved state active → DRM resume 提交即点亮（#152 05:53）
+  2) s2idle 后 saved state inactive → helper SetActive(false) 的普通 DPMS on 点亮（#147 04:16），依然条纹。
+- ⇒ B 不是“userspace DPMS on 本身”（用户说纯DPMS off→on从不出），而是 **s2idle 系统 resume 后的状态** 导致随后的任何 screen-on 都坏（DRM resume commit 或 resume 后的 DPMS on）。
+- 这也是要把 `drm_mode_config_reset`/省电/PHY/DSI等 **s2idle-only** 后效作为重点的原因。
+- 注意：下次试验要记录 **该次 s2idle 前屏幕状态（是否已被 idle 熄灭）**，并区分上述两种 screen-on 触发路径；纯 DPMS off→on 对照用同一 helper 方式。
