@@ -4209,3 +4209,10 @@ SAMPLE_DONE 07:07:37
 - `nvt_ts_work_func` 从 read(1115-1295) 到 `XFER_ERROR` 只有开头 `nvt_set_page(EVENT_BUF_ADDR)`；之后无 `CTP_SPI_WRITE`/无清 event buffer 写/无 ACK。
 - → WDT 判定 latent 要求固件在 host 读后自行更新 buffer 或清 IRQ；若同一全-FD数据未刷新/IRQ重入，可能被重读11次达阈值（假阳性可能保留）。
 - 真实 WDT 或重读假阳性，两者尚未区分；可以加计数/打印 point_data 前几字节/中断次数来判别。
+
+### 2026-12-27 03:48 第93轮：#146 WDT forensics 已刷机；测试方案
+
+- #146 = #145 + `nvt_wdt_fw_recovery` 在触发时打印 `DBG WDT frames cnt=N first=... last=... dt_ms=...`（第一帧/cnt==1与触发时 point_data[1..6] 及 jiffies 差）。
+- WSL a96068e53；build UTS #146 03:47:27；03:48:51 刷入 boot OK（success=0），无 loop。
+- **下次测试方案**（告诉用户）：① 保持 #146 boot；② 复现上次路径：不插电先做约40轮 s2idle；③ 插电后再做3轮；④ 出现条纹/黑屏立即停手，告诉助手（“现在”），不重启；⑤ 每次 wake 的电源键在系统进入 suspend 约2s后按，别在 entry 窗口按（会被 HandlePowerKey=ignore 忽略）；⑥ 若40+3没有出现，告诉助手已做多少轮。
+- 助手随后读 `DBG WDT frames` 的 first/last/dt_ms 判断真 WDT vs 同帧重读；或读 gate TIMEOUT 看另一种 timeout。
