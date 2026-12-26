@@ -4719,3 +4719,5 @@ SAMPLE_DONE 07:07:37
 - 59 样本，blocks 1829=59×31，SSPP472=59×8，PHY354=59×6，errors0。
 - last DSI0: ctrl=173 vid0=9230 av=0aac00ac total=0ac5035d ... cphy=1 eot=1，与 kernel DSI_CFG2 完全一致（DSI_SHIFT=4 修正确认）。
 - 已调度第4次。
+
+### 2026-12-27 07:49:36 #158 第4次（succ=4）：正常 → 第5次
