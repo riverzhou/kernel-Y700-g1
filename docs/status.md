@@ -4121,3 +4121,9 @@ SAMPLE_DONE 07:07:37
 - sub_DF1C: 0x3F061 bit7→0，else bit2→2，else1。
 - 成功 PRE 的 0x3F061 都是 bit2=1 → 返回2 (mode2，正常)；timeout 0x00→返回1。
 - ⇒ 0x3F061 的位是全局模式/状态选择；公开语义仍无名。下一步需查其硬件源或固件内间接写者。
+
+### 2026-12-27 01:42 第72轮：两条相关但不匹配的线索
+
+- nabu Arch Linux 休眠触摸失效博客（xusu616.gitlab.io/2026/10/04/）：resume 时 check_fw_reset_state buf[1]=0x00 → nvt_update_firmware；根因是 system-sleep post 钩子/显示解码时机过早 → 解绑/重绑固件成功。**不是**我们的 A1=0xA1 卡20s（也无 0x3F061）。
+- google-modules/touch/novatek_touch 的 commit 提到 “call nvt_ts_resume 10ms right...” / `goto update_fw_retry`（Android 厂商改动，diff 页 web_fetch 超时未核实）；可能是 resume 时机/重试改善，待查。
+- 其它搜索结果无 0x3F061 名字；A 根因仍 gate 语义未知。
