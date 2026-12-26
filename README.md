@@ -1,5 +1,7 @@
 # Lenovo Legion Y700 Gen1 (TB-9707F) — Linux 7.3.10-y700 / Ubuntu 26.04.1 ARM64 移植
 
+> **2026-12-27 05:27 音频收口 + 干净基线：kernel #151 `cleanaudio1`（已刷机）** — 音频设计目标与全系统复查见 [docs/audio-design-goals.md](docs/audio-design-goals.md)：playback 44.1/48 原生、录音固定48k、24 valid bits in S32LE（32位容器）、不再允许88.2/96；WSL 树恢复 #140 `edda7648b`（去掉 #141–#150 全部诊断与 TDDI 候选）。
+
 > **2026-12-27 01:37 最新状态：kernel #140（已刷机）** — #140 = #138 去掉 0069（MHI keep-DMA）。0069 上游从未合入且被 Greg KH/Baochen 反对，已 revert（WSL edda7648b）；去 0069 后 SMMU fault 仍出现 → 不是其直接原因。patches/0069 文件已删除。
 > #135 = #134 + 0088（msm-next AHB clock 5d803e181196）；#134 = 完整删除 0076/0077 不合规 NVT panel reinit（0087）。#141–#144 只是已弃的诊断试验（NVT 20s wait / gate 读取），不产生正式 patch。
 > **当前唯一待办**：A 型（NVT timeout/WDT 根因，未解）；B 型（无日志横向色带，未解）。调研见 [docs/s2idle-ab-research.md](docs/s2idle-ab-research.md)；社区清单 [docs/sm8250-community-fixes.md](docs/sm8250-community-fixes.md)、审核矩阵 [docs/sm8250-community-audit.md](docs/sm8250-community-audit.md)。

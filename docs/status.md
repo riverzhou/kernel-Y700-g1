@@ -4388,3 +4388,10 @@ SAMPLE_DONE 07:07:37
 - **最终音频基线**：allowed-rates [44100 48000]、default.clock.rate 48000；S32LE 24-valid；**playback 44.1/48 均原生验证✓；capture 48 原生✓；capture 44.1 未通**。
 - 32bit: ADSP ASM 拒绝 bits_per_sample=32(error9)；q6afe TX DMA 拒绝 bit_width32 → 只能 24-valid-in-32；未证实 codec 本身32。
 - 关于“统一到24bit(S24_3LE)”：PipeWire graph 内部始终 float32；S32_LE 的24有效位不是额外量化（同上24bit）；用24bit packed不会提高精度/可能增加打包转换、且 capture 没有 S24_3LE。没有必要；保持 S32_LE(24valid) 是正确。
+
+### 2026-12-27 05:27 音频设计目标成文 + #151 干净基线（声音定案完成）
+
+- 新建 `docs/audio-design-goals.md`：playback 原生44.1/48无缝；录音只需48；24有效位（可选32bit容器S32LE）；不采用88.2/96。
+- 干净基线 **#151 cleanaudio1**：WSL commit 504871665，tree=`edda7648b`（#140 音频0086），`git restore --source=edda` 去掉 #141–#150 全部 diag 与 TDDI 候选；UTS #151 05:25:57；05:27:19 刷入。
+- 全系统复查（#151）：pw-metadata rate48000 / allowed[44100 48000]；play 44100→S32_LE/44100；play48000→S32_LE/48000；capture48000→S32_LE/48000 (1.47MB)；dmesg ASoC/DSP/AFE error 0、WARNING0；DSI_DBG/PHY_DBG/DBG.WDT=0（干净）。
+- 结论：音频设计目标全部达成（44.1采集不在目标内；真32bit不支持）。声音问题结案。接下来继续休眠问题。
