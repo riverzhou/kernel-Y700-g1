@@ -3443,3 +3443,19 @@ SAMPLE_DONE 07:07:37
   - 已恢复 `/usr/share/wireplumber/scripts/node/suspend-node.lua` (or 5)、pipewire-pulse.conf，重启 WirePlumber/pulse。
 - 当前未解：DSP在wake后对 PAUSE 不响应，但 regs 相同、无 watchdog（说明没死）。boot successes的PMU→PMD gap 16–90ms;
   仍需确认是否 wake后只有极短窗口可收 PAUSE 还是别的内部状态。设备#105（有DIAG，重启可清）。
+
+### 2026-12-26 12:50–12:58 重大更正：**不是 s2idle 引出的问题**；全新 boot 后 uinput 音量键也失败
+
+- 全新 boot（#105，success计数未增，无任何 suspend）→ 登录 → uinput KEY_VOLUMEUP → 5.5s后
+  PRE_PMD cmd1 失败(status0) ×2 amp → PRE_PMD -42。**与唤醒无关**！
+- 同一 boot其它流成功（用 short-precise 时间）：
+  - pw-play 5s 1kHz tone：event2 12:56:08.96 → event4 12:56:19.04 (等待 WirePlumber 5s) → mbox cmd1 ok，errs0
+  - pw-play 100ms tone：event2 12:56:39.79 → event4 12:56:44.97 → ok
+  - `systemd-run --user canberra-gtk-play -i audio-volume-change` → event2 12:56:59.35→event4 12:57:04.52 → ok
+  - wpctl set-volume 0.4→0.52 + canberra → event2 12:57:18.95→event4 12:57:24.11 → ok
+- 但随后重建 uinput_vol.py 发音量键（音量 0.52→0.64）→ errs 0→2，仍失败。
+  （一次“primed后音量键成功”是误判：reboot 清掉 /tmp/uinput_vol.py，rc=127，音量没变。）
+- 结论更正：**s2idle 不是必要条件**；此前所有“wake后失败”是因为测试流程都用 uinput 音量键。
+  差异缩小到 **GNOME 音量键（gsd-media-keys → GVC + libcanberra）这条路径**；同为 libcanberra 的
+  canberra-gtk-play 单独/配 wpctl volume 都成功。还需比较 gsd-media-keys 音量键与我们的替代
+  （可能是音量变化与提示音并发时序/属性差异）。
