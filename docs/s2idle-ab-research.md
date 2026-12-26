@@ -46,12 +46,12 @@
 ### 2.2 上游怎么做 resume / reset / 固件（已确认/在审）
 - 已合入 mainline `novatek-nvt-ts`：`nvt_ts_suspend()/resume()` 是空桩；电源/复位放 `open/close`（regulator + 可选 `reset-gpios`），**不碰 DRM**。
 - 在审 RFC `novatek-nt36672a-spi`（2026-09）：
-  - `drm_panel_follower`：`panel_prepared` → 排队 1500 ms `fw_reload_work`；`panel_unpreparing` → cancel；
+  - `drm_panel_follower`：`panel_prepared` → cancel 后 `queue_delayed_work(..., 1500 ms)` 的 `fw_reload_work`（**1500ms 只是 delayed work 调度延时，不是硬件 reset/固件完成超时**）；`panel_unpreparing` → cancel；
   - 轮询 reset state 20×10 ms，`buf[1]` 在 0xA0–0xAF 才算 fw running；状态不合法则“firmware boot timeout”；
   - 触摸只走 SPI + panel follower，不调用 DRM panel API。
   - 来源：[RFC 06/10](https://lists.freedesktop.org/archives/dri-devel/2026-September/595821.html)、[LKML 版](https://lkml.iu.edu/2609.1/09981.html)
-- 上游硬规则：
-  - DRM panel 的 prepare/enable/disable/unprepare 只能由 DRM modeset（pre_enable/atomic 链）调用；**panel 驱动不得自己调 drm_panel_***：
+- 上游规则（准确表述：**生命周期所有权**，并非“导出符号禁止调用”）：
+  - DRM modeset 的 atomic/pre_enable/post_disable 链拥有 panel prepare/enable/disable/unprepare 的生命周期；**从无 atomic 状态、无 prepare/enable 配对的 touch recovery work 反向调用 drm_panel_* 会重入/重复上电序列**。
     commit `c8f67cd1d931f2e61a3456d0122ffdeb90b699f7` 的 message 原文 "Panel drivers shouldn't be calling these functions themselves."
   - `drm_panel_prepare()...` 现返回 void（Dmitry Baryshkov, 2025-04），因为它们本来只能从 atomic 回调链里调用。
   - `drm_panel_follower`（Douglas Anderson, 2023-05）：触摸做 follower，在 panel prepare 之后/unprepare 之前被通知：[link](https://lore.kernel.org/all/20230523122802.3.Icd5f96342d2242051c754364f4bee13ef2b986d4@changeid/)
@@ -126,3 +126,15 @@
 - nabu 社区报告: https://www.cnblogs.com/xvsu/p/19764162
 - QCOM GENI i2c v3: https://lkml.iu.edu/2607.2/00173.html
 - QCA6390 hibernation patch: https://lore.kernel.org/linux-arm-msm/20261017174310.22484-1-nbryskin@gmail.com
+
+
+## 7. 元宝子代理核验补充（2026-12-26 18:40）
+
+- **C-PHY dual-DSI v4** 一手邮件链接：https://lists.freedesktop.org/archives/dri-devel/2026-December/623910.html （另有 lkml 镜像）。截至 12/26 元宝未检出 v5、Reviewed/Applied、主线 commit；Patchwork 状态有滞后。按“在审、未证实合入”处理。
+- 重要限定：作者报告的原症状是“**一半竖向模糊而 live、另一半卡旧帧**”；**没有报告 s2idle resume 触发，也不是横向色带**；作者明确“intermittent corruption did not reproduce during the test window”。→ 只是同机同拓扑、同 C-PHY 相位机理候选，**非确认修复**。
+- 修正：`drm_panel_*` 是导出函数，不能写“符号禁止外部调用”。准确问题是生命周期所有权/重入：正常由 DRM atomic 链拥有；touch work 没有 KMS atomic 状态却直接动 panel 会重复/重入。
+- 主线 `novatek-nvt-ts` 是 I2C 老驱动，支持 NT11205/NT36672A，**尚未支持 NT36523**；2026-12 v5 系列针对 NT36536/no-flash 并兼容既有族，**没有 NT36523 support**；其 Patchwork 状态可能 Superseded（需再确认，当前仅“在审/状态不定”）。NT36672A SPI RFC 是 SM6125 RFC，不可直接套到 SM8250。
+- 其它弱线索：
+  - `drm/msm/dsi: ...` DSI AHB clock 在 s2idle 期间仍 enabled 的修复已进 msm-next（commit 5d803e181196，2026-12-12 Applied）；只确认 prepare_count 泄漏，**无画面 corruption 证据**，不能当 B 修复。
+  - DSC 1.2 RC table（SM8750，持续 horizontal banding，非 resume 偶发）、slave video interface stop（SM8850，DPMS 后稳定黑屏非色带）均不是同症。
+  - 未检索到与本机“SM8250 + s2idle resume 后偶发 + 无 dpu/dsi/panel error + 截图正常 + 灭屏再亮恢复”精确匹配的已合入修复/开放 issue。
