@@ -282,3 +282,14 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
   - 修 `dpu_hw_ctl_clear_pending_flush()` 漏清 `pending_periph_flush_mask` → 后续 peripheral flush 可写 stale interface bits。
   - 我们树 `dpu_hw_ctl.c:113-127` **已有** `ctx->pending_periph_flush_mask = 0;`（line121） → **已在树**。
 - → “pending flush state 阻止 re-enable 后首次 commit” 是一个有文本的好假说（与 B 时序高匹配），但可用修复只有被拒的那个；如果后续要试，需要先验证机制/找不破坏 IGT 的方式。列为**高优先待查**。
+
+## 18. 第137轮：Y700 gen5 (SM8850) bonded-DSI split encoder 黑屏 bug — 我们已含“正确修法”
+
+- 2026-09-29 Joonhoe Kim `[PATCH v2] drm/msm/dpu: stop the slave video interfaces before disabling a split encoder`：
+  - 设备：**Lenovo Legion Tab Y700 gen5 (TB323FU, SM8850)**, bonded DSI video panel。
+  - 机理：`dpu_encoder_virt_atomic_disable()` 逐个 disable phys；master 的 `phys_cleanup()` reset 共享 CTL 时 slave 的 timing engine 还在跑 → source pipe 开始取 slave 下一帧并卡住（SM8850 SSPP_CMN_STATUS 0x10030）。若 MDSS 在 disable 后 **没有 power collapse**（例如 full modeset 一个 commit / DP 等其他 MDSS active user），下一次 enable **全黑、背光亮、CRC0**；CTL reset 也清不掉。
+  - 它声称仅 `clear pending flush` patch 不解决（仍 black 3/3）。
+- Dmitry 回复：“**Drop.** 更正确的方式照 enable path：在 dpu_encoder_virt_atomic_disable() 里**先 disable slave，再 master**。”
+- 查我们 7.3.10：`dpu_encoder.c:1414` 先 `cur_slave->ops.disable`，1417 再 `cur_master->ops.disable` → **已按 Dmitry 的正确顺序**（blame 整树 squash，无法知道具体 commit）。→ 该补丁不适用。
+- 但我们配置 `lm[0]=0,ctl[0]=0; lm[1]=1,ctl[1]=0` = split encoder 两 LM/两 interface **共用一个 CTL**，与这一 bug 的结构相同，所以这个失败模型记着（若以后发现 disable 顺序被改/其他路径绕开它，可回来查）。
+- 另：该例“MDSS 保持 runtime-active 时复现”提示我们查 **MDSS/DPU runtime PM 在此 s2idle 流程中是否真的 power collapse**（以及 GDSC 是否关闭）。→ 可列为后续静态/测试项。
