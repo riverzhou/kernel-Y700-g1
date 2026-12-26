@@ -4070,3 +4070,11 @@ SAMPLE_DONE 07:07:37
   真正的差异是 0x3F061 bit2 (0x04 vs0)。可能 success path 需要 sub_DF1C()==2（sub_9176 0x91aa `bnec r0,#2, loc_91C0`）。
 - 下一步：查 0x3F061 bit2 的语义/条件（是硬件状态位? 充电/USB?），以及它的设置/丢失路径。
 - gate3loop 仍在跑（sleep25）；本 boot success1后 OK gates=04。
+
+### 2026-12-27 01:20 第64轮：#144 PRE gate → 0x3F061 bit2 在等待前已是0x04（条件，不是结果）
+
+- #144 (nvtgate4) adds PRE gate at entry of NORMAL_RUN check. 01:20:01 boot, gate4loop active.
+- 01:19:24 & 01:20:11 的 `DBG gate PRE 0x3f061: 61 04 0e 00 3f 03` → PRE value 0x04 (same as post-OK 0x04);
+  timeout previous 0x00. → bit2 already 1 before wait on success → **条件差异（不是成功后才置位）**。
+- OK: bytes 0x3f061/62=04,0e (u16 0x0E04); timeout =00,02 (0x0200) → 可能是值/计数器，语义未知。
+- 当前 gate4loop 继续；success1 PRE月04。
