@@ -4458,3 +4458,8 @@ SAMPLE_DONE 07:07:37
 - #147 blocks 31块中**没有 SSPP**，dpusamp只采 ctld/lmd/intfd/ppd。而 plane-0 使用 state `sspp_8`（SM8250 name sspp_8=DMA0，enum id 9 → debugfs `sspp/9`）。debugfs列表1–4/9–12（无RGB SSPP，正常）。
 - incident-0352 单次dump确含 sspp/9；但当时“正常对照”没存盘；当前 #152 dpms Off active=0（sspp全0）。→ 必须重新建“正常 active”SSPP 基线 + 故障时再采。
 - 修正之前“DPU全部blocks正常”措辞：除 SSPP 外的31块正常，SSPP 未做20Hz验证。
+
+### 2026-12-27 06:40 第128轮：整体试验计划写成 `docs/sleep-test-plan.md`
+
+- T0 ORDER（#153 已build）；T1 正常active基线（#154 补 DSI_CFG2/PHY_CFG + sspp/9 等）；T2 纯DPMS对照；T3 s2idle逐次；T4 故障现场一次采全套（SSPP/vbif/clock/regulator/state）。
+- 遵守：先正常基线+对照，再复现；出现条纹立刻停手不重启；每步判定标准写明。
