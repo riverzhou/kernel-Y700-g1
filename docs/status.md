@@ -4452,3 +4452,9 @@ SAMPLE_DONE 07:07:37
 - 因此时序仍：panel prepare → dsi pre_enable(power_on/DSI_CFG) → DPU encoder KICKOFF → bridge enable(msm_dsi_host_enable→video)→panel enable。
 - 疑点23排除：dpu_encoder_virt_atomic_disable:1405 会置 dpu_enc->enabled=false → runtime_resume 见 !enabled skip restore。
 - 已更正 docs/sleep-resume-full-research.md。
+
+### 2026-12-27 06:30 第124轮：发现覆盖缺口 — DPU 20Hz 没采 SSPP（活跃是 debugfs sspp/9）
+
+- #147 blocks 31块中**没有 SSPP**，dpusamp只采 ctld/lmd/intfd/ppd。而 plane-0 使用 state `sspp_8`（SM8250 name sspp_8=DMA0，enum id 9 → debugfs `sspp/9`）。debugfs列表1–4/9–12（无RGB SSPP，正常）。
+- incident-0352 单次dump确含 sspp/9；但当时“正常对照”没存盘；当前 #152 dpms Off active=0（sspp全0）。→ 必须重新建“正常 active”SSPP 基线 + 故障时再采。
+- 修正之前“DPU全部blocks正常”措辞：除 SSPP 外的31块正常，SSPP 未做20Hz验证。
