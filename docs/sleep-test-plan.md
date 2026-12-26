@@ -79,3 +79,8 @@
   `/sys/bus/platform/devices/ae01000.display-controller/power/runtime_status`
   `/sys/kernel/debug/pm_genpd/pm_genpd_summary`（display相关/gdsc）
 - 判定：若 MDSS 在 disable→enable 间一直 active（没 collapse），Y700 gen5 split-encoder stall 模型（需 slave timing 没停）可能适用（虽我们 disable 顺序已 slave-first）。
+
+## T7（第140轮新候选）：duplicated state 的旧 SSPP pipe 残留（MDP5 同类 bug）
+- 在 DPU 的 `dpu_crtc_atomic_check` / `dpu_plane_virtual_assign_resources` 打印 state->duplicated、crtc_state->mode_changed/connectors_changed/color_mgmt_changed、pstate->pipe[i].sspp、old_plane_state pipe。
+- 尤其看 resume commit 是否因 flags=false 跳过 assign_resources 而残留旧 SSPP；然后 GNOME DPMS-on 是否重新分配。
+- 对照：纯 DPMS off→on 与 s2idle 后 DPMS-on 的 flags/指针。
