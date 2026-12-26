@@ -294,3 +294,18 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
   原 hci0 timeout 本来就无法复现 → **这两个补丁的有效性仍未验证**（只是候选缓解）。
 - 新用户报告：suspend/resume 测试中打开声音后内置扬声器有杂音、自动恢复；日志未见新音频 error，
   已记录 docs/status.md，待查。
+
+### 2026-12-26 09:15 r13 / kernel #100：0081 撤销 0078 skip-upload（触摸回归），0082 修 SPI 序列竞态
+
+- **0081** `0081-input-touchscreen-nt36523-always-re-upload-firmware-on-resume.patch`（WSL `8a24db266`）：
+  revert 0078。实测 0078 的“NORMAL_RUN 跳过 nvt_update_firmware()”会让 DPMS 和 s2idle resume 后
+  touch 完全无反应（IRQ 不增长，DIAG 里 fwcheck ret0/irq_enabled=1）。改回每次 resume 无条件上传
+  重新初始化（0076 的失败 reinit 重试保留）。**0078 作废**。
+- **0082** `0082-input-touchscreen-nt36523-serialize-post-resume-pen-SPI-with-touch-IRQ.patch`
+  （WSL `2c8c0455a`）：把 `nvt_ts_resume` 中原本在 `mutex_unlock(&ts->lock)` 之后的
+  `disable_pen_input_device(false)` 移入锁内（该函数做 set_page(HOST_CMD)+CTP_SPI_WRITE）；
+  避免与已使能的触控 IRQ `set_page(EVENT_BUF)+CTP_SPI_READ` 的 set_page→transfer 序列交错。
+- r13 = r12 + 0081 + 0082；kernel #100，`artifacts/boot/boot-y700-7.3.10-mutex1.img` sha256
+  `45d43c19f7d28e986e66e33283a80920310ff8abcba1ac50375bbddf63aec5b4`。
+- 验证：2 秒 DPMS off→on 后触摸正常，NVT error/WARNING 0。s2idle 路径的 always-upload 触摸恢复
+  已在 #96/#97 对照验证。
