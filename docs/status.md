@@ -4014,3 +4014,10 @@ SAMPLE_DONE 07:07:37
 - 300s later (20:53:45) SSH不可达；按 126→150约5min 推断 waitloop 已在~20:53:27 跑完并自动休眠。
 - 需唤醒后读 /tmp/waitloop.log 最终数字；到目前为止 126 次 resume **没有出现 A1 timeout 诊断**（原本~2.5%概率的 timeout 本轮未发生）。
 - 若最终150也无 timeout：说明去掉0069+20s diag 的我们没有捕捉到 A 型；单样本不够判断“0069 是否影响 A”（仅观察，未证）。
+
+### 2026-12-26 20:55 第57–58轮：设备仍休眠；0x38D31 不在 ILM DB（运行期 RAM）
+
+- 第57/58轮 SSH 均 NoValidConnections（设备休眠）；waitloop 最终 log 尚未读到。
+- 离线：gp-0x1410 写成0x38D31，但在 ILM DB 中 0x38D31 不是有效EA（DB只有ILM）；DLM只到0x2BEF7。
+  → 指针指向运行期其它RAM/BSS，文件无法静态读初值。无法继续此静态线索。
+- 等用户唤醒设备后读 /tmp/waitloop.log 并继续。
