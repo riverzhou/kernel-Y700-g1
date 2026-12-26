@@ -3269,3 +3269,17 @@ SAMPLE_DONE 07:07:37
 - 总结：这次“黑屏→电源亮屏→触摸死（IRQ 841 不动）+条纹（GNOME截图正常）+音频杂音
   CS35L45 mailbox失败”是长时间开机/DPMS 后出现的一组异常；**重启全部恢复**。
   重新出现的屏/触摸异常与 CS35L45 DSP 故障的根因仍未定位，但已有现场证据。
+
+### 2026-12-26 08:05 诊断内核 #95 / diag1（只加 dev_info，不改逻辑/参数）
+
+- 改动：NVT `nvt_irq_enable` / `nvt_ts_suspend` / `nvt_ts_resume` entry·fwcheck·after-irq、panel_enabled/disabling；
+  panel `init_sequence ok`/disable/unprepare；CS35L45 DSP preload/audio event、mailbox cmd、runtime suspend/resume。
+- build #95，`boot-y700-7.3.10-diag1.img` sha256 `8e13a4b91e210431e0cfbbc07c68b4ef6592e34f91c898289edfbf42c3a136b5`。
+  注：一个“resume done”打点被误插在 `nvt_ts_work_func` 入口（原因为原型同名），编译前已改成真正的 resume 定义开头；
+  但它位于 resume 的 `if (ts->dev_pm_suspend)`（pm_stay_awake 前）而**不是函数末**，所以只是提前打印的“done”，
+  不代表完成，判断以 entry/ fwcheck / after-irq 为准。
+- 08:05 刷入 #95 启动；GDM 登录后 NVT IRQ 正常增长（179），触摸正常。
+  boot DIAG 正常序列：nvt_ts_resume entry awake=0 irq_enabled=0 → fwcheck ret=0 → nvt_irq_enable(1) → after irq irq_enabled=1。
+  CS35L45 正常：preload event1/2 running=1 booted=1 preloaded=1；audio_ev event2/4，mbox cmd2/1；之后 runtime_suspend allow_hibernate=0。
+- 08:07 起跑 `/tmp/diag_probe.sh`：等 auto DPMS off → 保持 **1200s** → uinput wake → 打印 NVT DIAG
+  → pw-play `/usr/share/sounds/freedesktop/stereo/complete.oga` 触发 CS35L45 → 打印 CS DIAG → 尝试截图。
