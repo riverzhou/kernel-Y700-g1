@@ -3371,3 +3371,21 @@ SAMPLE_DONE 07:07:37
   用户长按电源强制重启后进入系统（#101），当前 boot 无 i2c/DPU 错误。i2c timeout 早期挂起原因未查（可能偶发）。
 - 用高频 DPMS 测试被 GNOME ScreenSaver 状态机卡在 dpms Off（HF10之后无效），已停脚本、恢复 daemon+屏幕。
   改为再跑50次 rtcwake20 s2idle 验证 #101（上一轮 #100 50次中 fdto=1）。
+
+### 2026-12-26 10:05–10:25 #101 50次 s2idle 验证：fdto 0，但 NVT A1 初始化超时再次复现并放大成 suspend/reinit 竞态
+
+- #101 / dpu2 上 50 次 rtcwake20 s2idle：success=50，`frame done wait timed out`=0、`enc35 timeout pending`=0、btto=0
+  → DPU crtc frame_pending 顺序修复看起来有效（此前 #100 50次中 fdto=1）。
+- 但 `nvt` 计数=39：
+  - 10:16:08 PM suspend exit → 10:16:09 panel prepare → nvt_ts_resume 开始上传
+  - 10:16:10 `nvt_check_fw_reset_state: error, retry=51, buf[1]=0xA1, 0x66,0x2B,0x23,0x20`
+    → `firmware not NORMAL_RUN (ret=-1)` → `nvt_schedule_panel_reinit attempt 1`
+  - **10:16:10 `PM: suspend entry (s2idle)`**（测试循环 sleep3 后的下一轮 suspend 已在同一秒进入）
+  - reinit_work 的 panel 操作与系统 suspend 并发：`sending dcs data ff 10 failed: -22`、`failed to initialize panel: -22`、
+    `Attempted to sync while suspend`、多次 `CTP_SPI_READ ... -108`、`CTP_SPI_WRITE ... -108`；
+    panel reinit attempt 1→10 直到 10:18:08 才 `touch firmware reached NORMAL_RUN after 10 panel reinit attempt(s)`。
+  - 之后测试继续；用户 10:21:55 又看到条纹屏（与这次 NVT/suspend并发可能相关）。
+- 结论：**always-upload 之后 NVT 的初始化超时（A1）再次复现**；500ms 超时触发 reinit，而测试循环每隔~3秒发起下一次
+  suspend，reinit/初始化与系统 suspend 并发导致 DSI -22/SPI -108 雪崩。这是首次拿到“初始化 vs suspend”并发现场。
+- 待做：加互斥/状态门控让系统 suspend 不能在 NVT 初始化/reinit 进行中开始（或让 init 超时更宽/不被 suspend 打断）；
+  否则即使单次 A1 本可在更长时间内完成，也会被下一次 suspend 打断成不可恢复链。
