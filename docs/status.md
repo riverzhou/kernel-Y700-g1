@@ -4704,3 +4704,7 @@ SAMPLE_DONE 07:07:37
 - #158 = #157 + restored blocks31 + T8(global_state/perf/plane bw)；success=0，blocks31存在。
 - /dev/mem: pread EFAULT，mmap 可用；sampler4 PID3736 全量（31 blocks+8 SSPP+DSI0/1 28regs+PHY0/1 full raw+ICC+core_clk; 每10样本clk/reg）。
 - 已发起 #158 的 s2idle 第1次（succ0→1）。
+
+### 2026-12-27 07:46:24 #158 第1次（succ=1）：正常；sampler4 成功 58样本/8.07MB
+
+- 全量数据：31 blocks+8 SSPP+DSI0/1 28regs+PHY0/1 raw+ICC。
