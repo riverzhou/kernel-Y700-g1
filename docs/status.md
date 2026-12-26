@@ -4509,3 +4509,10 @@ SAMPLE_DONE 07:07:37
 - 2026-09-29 Joonhoe Kim patch：bonded DSI split encoder disable 时 slave timing 未停→共享CTL被reset→SSPP stall; 若 MDSS 不 power collapse，下次 enable 全黑背光亮 CRC0。Dmitry Drop，建议先 disable slave 再 master。
 - 我们 dpu_encoder.c:1414 slave 先、1417 master → 已正确顺序。结构匹配但修法已在树。
 - 提醒：查 MDSS/DPU runtime PM 在 s2idle 是否真 power collapse。
+
+### 2026-12-27 07:15 第139轮：屏幕已熄时 s2idle 的 DPU/DSI runtime 回调大多 no-op → 差异收敛到 DRM helper reset
+
+- pm_runtime_force_suspend: if pm_runtime_status_suspended -> return0 (no callback, no force flag)；force_resume out分支 skip。
+- 04:16/05:53 都是saved state inactive（已DPMS off）→ DPU/DSI runtime suspend/resume不跑；mdss_pm_*也因suspended return0；只有 DSI PHY late/early AHB unprepare/prepare。
+- s2idle特有 ≈ drm_mode_config_helper_suspend/resume → drm_mode_config_reset + duplicated state commit。
+- 下一步念：reset后 state/normal DPMS-on state差异（flags/DPU/DSI state字段）。
