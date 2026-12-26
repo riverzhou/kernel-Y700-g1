@@ -4378,3 +4378,13 @@ SAMPLE_DONE 07:07:37
   - capture 48000 → hw_params format S32_LE, rate48000, 数据写入 ✓
   - **capture 44100 → hw_params 仍 rate 48000（因为 source audio.rate=48000 固定，会重采样）** → 严格“44.1 采集原样”还不满足，需另解（不影响播放 44.1/48 原样）。
 - 32bit 结论：ADSP ASM 拒绝 bits_per_sample=32（DSP returned error[9]），q6asm 对 S32_LE 只会发 bits_per_sample=24 + container32；q6afe TX DMA 也拒绝 bit_width32。⇒ 当前固件/驱动不能“全链路真32bit”；只能 24 valid-bit in 32-bit container。未发现 codec 本身是否支持32的独立证据。
+
+### 2026-12-27 05:20 音频：44.1 capt ure 在 ALSA 层失败（未解）；回退 source audio.rate=48000 保 capture48
+
+- 试 `audio.allowed-rates=[44100 48000]` 删除 source audio.rate：source 节点有此属性但 pw-record 不产生数据（0B）。
+- WirePlumber/PipeWire journal: `spa.alsa: set_hw_params: 无效的参数` → node suspended->error。
+- 停 PipeWire 直接 ALSA: `arecord --dump-hw-params hw:0,1 S32_LE` FORMAT S16_LE S32_LE, CHANNELS[1 4], RATE[8000 192000]；但 `arecord -D hw:0,1 -f S32_LE -r44100 -c2 -d1` 挂住/超时无文件；**48000 成功(384000B)**, S16_LE 44100 同样挂。⇒ 44.1 capture 不是 PipeWire 配置能解，是 ALSA/driver 路径问题（待查）。
+- 已 revert source `audio.rate=48000` 并重启；capture 48 恢复（hw S32_LE/48000, ~1.49MB）。
+- **最终音频基线**：allowed-rates [44100 48000]、default.clock.rate 48000；S32LE 24-valid；**playback 44.1/48 均原生验证✓；capture 48 原生✓；capture 44.1 未通**。
+- 32bit: ADSP ASM 拒绝 bits_per_sample=32(error9)；q6afe TX DMA 拒绝 bit_width32 → 只能 24-valid-in-32；未证实 codec 本身32。
+- 关于“统一到24bit(S24_3LE)”：PipeWire graph 内部始终 float32；S32_LE 的24有效位不是额外量化（同上24bit）；用24bit packed不会提高精度/可能增加打包转换、且 capture 没有 S24_3LE。没有必要；保持 S32_LE(24valid) 是正确。
