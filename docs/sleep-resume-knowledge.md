@@ -265,3 +265,8 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 2026-01，Yuanjie Yang：旧代码 `dpu_runtime_suspend()` 里 `dev_pm_opp_set_rate(dev,0)` 把 MMCX 降到 MIN_SVS 而 core clock 还高；runtime_resume 会电压/频率不匹配。“instability or system crash”。修法用 min/max OPP vote。
 - 查我们树 `dpu_runtime_suspend()`（dpu_kms.c:1434）**并无 dev_pm_opp_set_rate(dev,0)**，只有 `clk_bulk_disable_unprepare` + `icc_set_bw(0,0)`。全 dpu1 里 opp_set_rate 只在 dpu_core_perf.c:397 与 init（1308）。
 - → 该补丁针对的旧调用不存在 → 不适用。
+
+### 16.2b calc_clk 疑点自解（同轮）
+- `_dpu_plane_calc_clk`：`plane_clk = dst_width * mode->vtotal * fps`（若 src_height>dst_height 再 scale）。我们 plane 有 2 个 parallel multirect rect，每个 dst_width=800 → 每 pipe plane_clk=800*vtotal*fps。
+- `mode_clk = mode->vtotal * mode->hdisplay * fps = 1600*vtotal*fps` → max(plane_clk, mode_clk) 总是 mode_clk。
+- ⇒ 即使 resume 时 committed plane 为空/旧、plane_clk 取不到，也用 mode_clk（正确）。**本配置下 calc_clk 假说无影响，排除**。
