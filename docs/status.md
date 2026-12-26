@@ -4195,3 +4195,11 @@ SAMPLE_DONE 07:07:37
 - 可能：固件返回 NORMAL_RUN 但实际已/立刻进入 WDT(reset) 状态；或 resume 与 IRQ 之间有其它 reset 源。
 - #145 gate OK 打印从 0x3f07f 到 0x3f04a 有 ~0.6s 间隔也在正常03:23 success 出现 → 不是本次异常。
 - 本次 OK 0x2c0fa 行 buf3 从正常的01变**02**（对应地址0x2c0fc=gp-0x159C）→ 可能是某计数(未知)，待看代码；gate其余同正常。
+
+### 2026-12-27 03:40 WDT 判定逻辑补充
+
+- `nvt_wdt_fw_recovery(point_data)`: 检查 point_data[1..6] 全为 FD/FE，recovery_cnt++ 且须 **>10 (连续11帧)** 才返回true并清零；否则任一非FD/FE清零。
+- 所以本次不只是“一帧陈旧数据”：要么固件连续11帧全FD/FE，要么同一 FD buffer 未被清、被 workfunc 重读11次（可能性需验证）。
+- 日志只打一次 Recover/WDT 是因为触发后 recovery_cnt清零/随后reload。
+- 03:40:23.732 最后一条 gate OK(0x3F04A) 与 Recover 同刻 → 看起来等 gate reads 结束/一开 IRQ 就进 WDT；正常03:23也有同样0.6s gap但不WDT，说明gap正常。
+- journal 无 FW history hexdump (NVT_LOG 被 loglevel 抑制)。
