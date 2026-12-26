@@ -83,3 +83,20 @@ IDA 搜 immediates 0x2F000–0x31000 得 169 条；其中：
   → 0x2FE61 是**通用 fw 状态/事件码**；boot 初期它会是 A0..A3，之后会被设成别的值。host 的 `nvt_check_fw_reset_state` 仅在这个窗口读。
 - `sub_49A6`: `sbi r0,[0x2FE60]`（低位字节），5 callers。
 - 尚未找到设 A1/A2/A3 的 caller（可能后续由寄存器/变量/表驱动，或某些 caller 的 r0 非 immedi）。下一步：继续在 caller 的间接赋值/表里找；别把“general status byte”当作纯 reset 状态。
+
+### 2026-12-26 20:00 纠正 + 状态机调用链（ILM）
+
+**纠正上条**：Novatek SPI read 的 buf[0] 是地址；参考 `nvt_read_pid`（buf[1]=data@PROJECTID 0x78），
+host 的 `buf[1]` 对应 **0x2FE60**（不是 0x61）。因此写 0x2FE61 的 `sub_49B6` 不是 host reset state 的 setter
+（那是另一个 fields/event code）；真正的 setter 是写 `0x2FE00+0x60` 的 **`sub_49A6`**。
+
+`sub_49A6` 的 5 个 caller（前面的 movi r0）就是状态迁移：
+- `0x99de` (sub_99C4) → **0xA0 (INIT)**
+- `0x9a4a` (sub_9A36) → **0xA1 (REK)**
+- `0x8328` (sub_8312) → **0xA2 (REK_FINISH)**
+- `0x1738` (sub_171A) / `0x9d42` (sub_9D2E) → **0xA3 (NORMAL_RUN)**
+
+`sub_9A36` 设 A1 后顺序调用：`sub_523C` → `sub_9A02` → **`sub_9176`**（430B 大函数）→ **`sub_8312`**（入口即设 A2）。
+→ **卡在 A1 未到 A2 = 卡在 sub_9176 及其调用链里，根本没走到 sub_8312。**
+`sub_9176` 内有多处自旋等待（如 0x9278 wait 某变量==1、0x928a wait ==0xA、0x9298 wait 某变量），
+也有 `sub_DF1C` 之类调用；下轮要逐条分析这些等待/依赖（可能就是 REK baseline 的硬件握手/校准）。

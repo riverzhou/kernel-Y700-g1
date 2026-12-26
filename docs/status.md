@@ -3886,3 +3886,9 @@ SAMPLE_DONE 07:07:37
 
 - sub_49B6 写 2FE61；34 caller 常量多为 1..0x6F,0x82..0xD3 → 说明此字节是 fw 通用 status/event 码（boot 初期是A0-A3，之后会变）。
 - 仍未找到设 A1/A2/A3 caller；继续追。
+
+### 2026-12-26 20:00 第37轮：找到 A0..A3 状态 setter 链；卡A1 在 sub_9176
+
+- 纠正：buf[1]对应 0x2FE60（buf[0]地址）→ setter sub_49A6；callers A0=0x99de,A1=0x9a4a,A2=0x8328,A3=0x1738/0x9d42。
+- sub_9A36 设A1后 → sub_523C → sub_9A02 → sub_9176 → sub_8312(设A2)；所以卡A1 = 困在 sub_9176 链。
+- sub_9176 内有多个自旋 wait，next 分析。
