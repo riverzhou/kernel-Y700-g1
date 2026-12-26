@@ -304,3 +304,19 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
   - pm_genpd_summary: `ae01000.display-controller suspended 0 SW`, `ae90000.displayport-controller suspended 0 SW`（未见 mdss gdsc 行，可能 summary 投影不含它）。
 - 含义：正常空闲时 MDSS/DPU 都 runtime-suspended → MDSS_GDSC 有机会 collapse；gen5 bug 的“MDSS 保持 runtime-active”条件未必满足。但 **s2idle 过渡瞬间**（disable→DPMS-on）它是否/何时掉电、是否有别的 MDSS user 保持它上电，还未观测。
 - 下一步（试验计划里加 T6 读数）：在 s2idle 后、DPMS-on 前后读 `runtime_status` / `pm_genpd_summary`；若 MDSS 在 disable 后仍 active（没 collapse）→ 该 split-encoder 失败模型条件成立（即使我们能修法是 slave-first）。
+
+## 20. 第139轮：若屏幕已 DPMS-off（DPU/DSI 已 runtime-suspended），s2idle 的 PM 回调大多直接跳过
+
+读 `drivers/base/power/runtime.c` 的 `pm_runtime_force_suspend()`（:2020）：
+- `pm_runtime_disable(dev);`
+- **`if (pm_runtime_status_suspended(dev) || dev->power.needs_force_resume) return 0;`** ← 已 runtime-suspended 的设备**直接返回**，不调 runtime_suspend、不设 needs_force_resume。
+- `pm_runtime_force_resume()`（:2082）：`if (!needs_force_resume && (!smart_suspend || status_suspended)) goto out;` → 对已 suspended的 device 走 out，**不调 runtime_resume**。
+
+→ 若 s2idle 前屏幕已 idle DPMS-off（我们已经知道 04:16/05:53 都是这个情况：saved state inactive），那么：
+- DPU dev 的 system sleep/pm_runtime_force = **no-op**（不会跑 dpu_runtime_suspend/resume）；
+- DSI dev 的 system sleep = no-op（不跑 msm_dsi_runtime_*）；
+- `msm_mdss` 的 mdss_pm_suspend/resume 看到 pm_runtime_suspended → return 0（no-op）；
+- 只有 DSI PHY 的 `late_suspend/resume_early` 里 `dsi_phy_suspend_late` 仍会 `pm_runtime_force_suspend` + **unprepare AHB clock**（#0088），resume_early 再 prepare+force_resume（其 runtime 回调? 也可能 skip）。
+- **主要差异来自** PM core 的 `.prepare/.complete`（DPU device）：`msm_kms_pm_prepare`→`drm_mode_config_helper_suspend`（duplicate inactive state + disable_all）和 `msm_kms_pm_complete`→`drm_mode_config_helper_resume`→**`drm_atomic_helper_resume`: `drm_mode_config_reset(dev)` + commit duplicated state**。
+→ 把 s2idle-only 化的可疑点收敛到 **drm_mode_config_reset 之后状态 vs 普通 DPMS on**（以及 PHY AHB prepare/unprepare、其他非显示子系统）。
+- 下一步（研究）：`drm_mode_config_reset` 重置后的 state 与 normal DPMS-on 的 old/new state 差异；要 dump `mode_changed/connectors_changed/active_changed` 等 + DPU/DSI state字段（#154 后）。
