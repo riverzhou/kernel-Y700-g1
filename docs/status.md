@@ -4187,3 +4187,11 @@ SAMPLE_DONE 07:07:37
 - 03:40:23后至03:41:37无后续NVT日志（reload结果没日志/无法确认成功）；日志已存 work/incident-0340/{journal_k,journal_all,state,time}；设备 /tmp/incident-0340 也存。
 - Gate OK值：0x3F061=04..；0x3F07F=07；0x3F04A=...bfbf（与正常同）；仅 0x2c0fc(buf3 of 0x2c0fa)=01→02（可能是 gp-0x159C 计数器，未知）。未取到 timeout 的 0x3F07F 对照。
 - 线索：这次 A 的路径不是 timeout(A0/A1)，而是 **NVT check 成功→work_func WDT all-FD**；且插电后3轮才出现（时间相关，非证明）。
+
+### 2026-12-27 03:40 事件补充：resume 日志没有 download firmware failed
+
+- journal_k 中无 `download firmware failed`（若 nvt_update_firmware 返回非0会打 NVT_ERR）→ 本次 update firmware 成功、nvt_check_fw_reset_state NORMAL_RUN 成功、gate OK；
+- 之后 `nvt_irq_enable(true)` → bTouchIsAwake=1 → work_func 立刻读到 point_data[1]==0xFD → WDT reload。
+- 可能：固件返回 NORMAL_RUN 但实际已/立刻进入 WDT(reset) 状态；或 resume 与 IRQ 之间有其它 reset 源。
+- #145 gate OK 打印从 0x3f07f 到 0x3f04a 有 ~0.6s 间隔也在正常03:23 success 出现 → 不是本次异常。
+- 本次 OK 0x2c0fa 行 buf3 从正常的01变**02**（对应地址0x2c0fc=gp-0x159C）→ 可能是某计数(未知)，待看代码；gate其余同正常。
