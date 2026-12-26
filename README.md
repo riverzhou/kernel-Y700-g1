@@ -1,14 +1,12 @@
 # Lenovo Legion Y700 Gen1 (TB-9707F) — Linux 7.3.10-y700 / Ubuntu 26.04.1 ARM64 移植
 
-> **2026-12-26 最新状态：r20 / kernel #138（已刷机）** — r20 = r19 + 0089（恢复 vendor WDT 恢复路径）。
-> r19/#135 = r18/#134 + 0088（msm-next AHB clock 5d803e181196，省电）；r18 = r16 + 新 0087（完整删除 0076/0077 不合规 NVT panel reinit），r17/#133 只是 no-op 已被 r18 取代。
-> r16 = r14 + 0086（ALSA rate 约束 44.1–48k；**声音定案：正式只支持 44.1/48k，96k 需求取消**）。
-> **0089** input nt36523：恢复 vendor 4.19 的 WDT 恢复 —— all-0xFE 先 `SWRST_N8_ADDR=0xAA` + msleep(15)，再 `nvt_update_firmware()`；不再有任何 DRM 调用。
-> vendor vmlinux 逆向（stock-4.19.elf，IDA Hex-Rays）：`nvt_check_fw_reset_state` retry=51(else)/11(INIT)（500ms）；resume 只 check 0xA1(REK) 且忽略返回值；原厂 WDT 分支不做 panel reinit。我们 2s 等 NORMAL_RUN 是自加改善（WDT 0），但 ~2.5% 仍卡 0xA1 → A 根因未解。
-> #137/#138 已刷机：boot OK、1 轮 s2idle success1 fail0、err0。测试期间 GDM 临时 auto-login（backup2 可恢复，测试后还原手动）。
-> 最高原则：**禁止非通行/非合规 hack；不要把精力浪费在瞎折腾上，优先给社区/上游做可贡献的修复**（AGENTS.md §0、docs/lessons-learned.md、docs/fix-inventory.md §E）。
-> **当前唯一待办**：A 型（NVT timeout/WDT 根因，未解）；B 型（无日志横向色带，未解）。调研见 [docs/s2idle-ab-research.md](docs/s2idle-ab-research.md)；社区清单 [docs/sm8250-community-fixes.md](sm8250-community-fixes.md)、审核矩阵 [docs/sm8250-community-audit.md](sm8250-community-audit.md)。
-> boot i2c 挂死 / 蓝牙 hci0 只列已知问题；详细见 docs/status.md 末尾。
+> **2026-12-27 01:37 最新状态：kernel #140（已刷机）** — #140 = #138 去掉 0069（MHI keep-DMA）。0069 上游从未合入且被 Greg KH/Baochen 反对，已 revert（WSL edda7648b）；去 0069 后 SMMU fault 仍出现 → 不是其直接原因。patches/0069 文件已删除。
+> #135 = #134 + 0088（msm-next AHB clock 5d803e181196）；#134 = 完整删除 0076/0077 不合规 NVT panel reinit（0087）。#141–#144 只是已弃的诊断试验（NVT 20s wait / gate 读取），不产生正式 patch。
+> **当前唯一待办**：A 型（NVT timeout/WDT 根因，未解）；B 型（无日志横向色带，未解）。调研见 [docs/s2idle-ab-research.md](docs/s2idle-ab-research.md)；社区清单 [docs/sm8250-community-fixes.md](docs/sm8250-community-fixes.md)、审核矩阵 [docs/sm8250-community-audit.md](docs/sm8250-community-audit.md)。
+> A 诊断（#141/#142）：卡 A1 时等 20s 仍 `state=0xA1` 不动 → 不是等得短，是固件 REK gate 死等。gate 读数：成功 PRE/OK 的 0x3F061 bit2=1（mode2）；timeout 0x00（sub_DF1C 返回1）；其余 gate 值相同。语义未公开。
+> B 现场：19:50:47 与 15:05 条纹都在 resume 同秒见 10/20 条 QCA6390 WiFi SMMU context fault（SID 0x1c01）；但 display 与 WiFi 不同 IOMMU group，之后同类 fault 无条纹确认 → 因果未证。
+> 最高原则：**禁止非通行/非合规 hack；优先给社区/上游做可贡献的修复**（AGENTS.md §0、docs/lessons-learned.md）。
+> 测试期间 GDM 临时 auto-login（backup2 可恢复，测试后还原手动）；boot i2c 挂死 / 蓝牙 hci0 只列已知问题。
 
 > **2026-12-24 最终状态：r6 / kernel #61（标准 GDM/GNOME）** — **r6 是文档、配置
 > 与补丁审计发布，不含新内核**：WSL 源码仍为 `a9c46c568`，16 个我方 patch

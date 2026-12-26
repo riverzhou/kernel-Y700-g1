@@ -26,7 +26,7 @@
 ### 相机 / 传感器 / 连接 / 充电
 - **0055** iris SM8250 HFI Gen1 decode EOS/VA；**0056** DTS SLPI/CDSP/Venus。
 - **0057/0058/0059/0060/0061** 前后摄 S5K4H7/OV13B10、GT9768 VCM 对焦、VAF supply、hblank/vblank/selection rectangles、dts。
-- **0051** DTS WiFi/BT/audio/DP；**0067/0068** ath11k crash recovery HAL SRNG/kvmalloc TX completion；**0069** mhi suspend 保持 DMA/context。
+- **0051** DTS WiFi/BT/audio/DP；**0067/0068** ath11k crash recovery HAL SRNG/kvmalloc TX completion；**0069** mhi suspend 保持 DMA/context（上游拒绝，已撤；不在 #140 及后续）。
 - **0070–0074** fastrpc SDSP remote heap / VMIDs / DMA pool / revert SCM VMID；**0075** fastrpc signal-interrupted invoke context leak/hang。
 - **0052/0054/0062** gauge voltage / PD sink PDO / sysfs gauge voltage；**0053** pm8150b charger stock policy；**0063** suspend 时不跑 stock policy work（避免 i2c while suspended WARN）。
 - **0046/0047/0048** USB-C nb7vpq904m suspend、pmic typec set_cc、pdphy hard reset tx_sig/rx restart。
@@ -77,7 +77,7 @@
 
 - **drm/msm (DSI/DPU)**：0037/0038/0039（7nm C-PHY：slave PHY 时钟、C-PHY 模式时序、resync FIFO）、0079（DPU 删 idle timeout timer）、0083（DPU frame_pending 顺序）。
 - **ASoC/qdsp6/soundwire**：0029/0030/0032/0033/0034/0035、0040–0045、0050、0065/0066、0086（0086 需硬件证据/board quirk 论证）；q6asm 24bit、MI2S slot、wcd938x 寄存器等属通用 bug。
-- **WiFi/BT/MHI/fastrpc**：0067/0068（ath11k crash recovery）、0069（MHI suspend DMA）、0070–0075（fastrpc SDSP remote heap/VMID、signal-interrupted invoke；含板级 DTS 部分要拆）。
+- **WiFi/BT/MHI/fastrpc**：0067/0068（ath11k crash recovery）、0069（MHI suspend DMA，已撤）、0070–0075（fastrpc SDSP remote heap/VMID、signal-interrupted invoke；含板级 DTS 部分要拆）。
 - **USB-C/充电/电源**：0046/0047/0048、0052/0053/0062/0063。
 - **panel/touch**：0064（nt36523 panel 电源轨策略，通用 panel 修复候选）；0081/0082（NVT firmware 重传、pen SPI 竞争；但 nt36523 驱动不在主线，独立驱动上游难度大）；0084 是等待2s→3s类时序缓解，**不能当根因 upstream**。
 - 每条要 rebase 到 mainline、补 Fixes/Tested-by、查是否有重复/上游已修；不要带 0087 的“拆 hack”混入。
