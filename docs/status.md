@@ -4698,3 +4698,9 @@ SAMPLE_DONE 07:07:37
 
 ### 2026-12-27 07:33:41 T3 第29次（succ=29）：正常
 - 用户确认正常。条纹累计 3/29。暂停一轮等选择更高效测试方式。
+
+### 2026-12-27 07:44 #158 order6（全量诊断）已刷；sampler v4 运行；重新计数
+
+- #158 = #157 + restored blocks31 + T8(global_state/perf/plane bw)；success=0，blocks31存在。
+- /dev/mem: pread EFAULT，mmap 可用；sampler4 PID3736 全量（31 blocks+8 SSPP+DSI0/1 28regs+PHY0/1 full raw+ICC+core_clk; 每10样本clk/reg）。
+- 已发起 #158 的 s2idle 第1次（succ0→1）。

@@ -483,3 +483,15 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
   2) 全自动：用 `/sys/class/rtc/rtc0/wakealarm`（RTC wake，此前 r5 验证过 s2idle RTC 可用）让设备自己醒→隔几秒自动再睡，N 轮无需用户。缺点：B 是纯视觉、数据里无自动标记（纯 B 时 T7/T5/SSPP/ICC 全正常）；需用户在场目视或事后报告看到了几次条纹；且唤醒源不同（RTC vs 电源键）可能影响现象，需先验证。
   3) 提升每轮信息：用 `/dev/mem`（存在，busybox devmem 也在）读 DSI/PHY 寄存器，在 20Hz sampler 里加 after-enable 瞬态；这是目前唯一未覆盖的层。需要找出 dsi phy/ctrl 的 phys base 与 reg offset，验证 /dev/mem 是否允许读（STRICT_DEVMEM）。
 - 建议：用 2) 快速多轮（不需要按键）前先小试 RTC 1-2 轮确认无差异；同时用 3) 补最后盲区。需用户同意再做自动循环。
+
+## 34. #158 order6 全量诊断 build + /dev/mem sampler v4（2026-12-27 07:44）
+
+- #158 UTS 07:42:42：在 #157 基础 + **restored e8a064c76 DPU blocks debugfs(31)** + **T8**：
+  - T8_GS：`dpu_global_state` map（mixer/ctl/pingpong/sspp/dspp/dsc/cwb/cdm→crtc）
+  - T8_PERF：`cstate->new_perf.bw_ctl/max_per_pipe_ib/core_clk_rate`
+  - T7_PLANE 现在也打 `bw=%llu clk=%llu`（plane_fetch_bw/plane_clk）
+- **/dev/mem**：`CONFIG_STRICT_DEVMEM=n`；busybox devmem 可读；**Python os.pread(/dev/mem) 会 EFAULT**；必须用 mmap（mmap 0x8000 @ 0xae90000，覆盖 DSI0/1+PHY0/1）。
+- DSI base 0xae94000 / 0xae96000 (size0x400)；PHY0: cmn0xae94400, lane0xae94600, pll0xae94900；PHY1: 0xae96400/0xae96600/0xae96900 (sizes cmn0x200/lane0x280/pll0x260 from DT).
+- DSI regs: 19 cfg offsets + status status0(4),fifo(8),ackerr(64),dln0phyerr(b0),timeout(bc),lanestat(a4),clkstat(11c),errmask(108),intrctrl(10c)；PHY raw blocks via mmap → hex in sampler.
+- **dpusamp4.py** (PID3736, started0): 每样本 = 31 blocks(全) + 8 SSPP src_blk(全) + DSI0/1 selected regs + PHY0/1 full cmn/lane/pll raw + ICC mdp avg_bw + core_clk_rate；n%10 加 clk_summary/regulator_summary；结尾 state/interrupts/runtime。
+- 07:44 刷 #158 后 `success=0`，blocks 31 文件存在。#158 是 **#157 的诊断超集**，正式基线仍 #151。
