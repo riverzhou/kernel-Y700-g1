@@ -3702,3 +3702,16 @@ SAMPLE_DONE 07:07:37
   → 在 resume 完成前，work 已跑；`panel->enabled/prepared` 仍为 true，但 `msm_host->power_on` 为 false（DRM 与 DSI host 状态不同步）。
   → 仅看 panel enabled/prepared guard **无效**（假设错误）。已停 loop、flash 回 #122（17:34 up0）。
 - 结论：A 型不是单靠“等/跳过 suspend”或“看 panel 状态”能修；需要结构与 DRM/DSI 状态机一致的重初始化路径（或完全不直接调 drm_panel_*）。
+
+### 2026-12-26 17:37–17:48 A型 第22轮：#129/#130 用真实 DSI host power_on 做 guard，同样失败
+
+- #129：导出 `msm_dsi_host_is_power_on(host)`（读 private msm_host->power_on）；dsi_manager 加 `msm_dsi_display_is_power_on()` 初版只查 DSI0；
+  touch work 开头 `if (!msm_dsi_display_is_power_on()) { NVT_ERR("DSI host not powered; skip reinit for now"); pending=false; return; }`。
+  简单 forced fail 正常（pifail0）；race loop 仍 pifail2→4 skip0。
+- 意识到 bonded DSI 的 `msm_dsi_manager_cmd_xfer` 对 DSI_0(write) early-return，真正传输走 DSI1；故 #130 改 guard 遍历 **DSI0..DSI1 所有 host** power_on。
+  同样简单测试正常；race loop 仍 pifail2→4、skip0。
+- 查日志：`cmd cannot fit into BLLP`=0、`packet size is too big`=0 → -22 仍最像 dsi_host_transfer 的 `!power_on`。
+  唯一解释：guard 检查时 pwr true、到实际 DCS 传输前被 suspend 流程翻 false（**TOCTOU**），或状态读取本身不对（待加 debug 无法再测）。
+- 已停 #130 race loop、flash 回 **#122**（17:48 up0）。
+- 四个 A 型方案（#124 flush→死锁；#126 PM notifier→太晚；#128 panel enabled guard→不触发；#129/#130 DSI power_on guard→TOCTOU）全失败。
+- 下一步候选：**彻底移除直接 drm_panel_* 的 recovery**（只记录 NVT fail，不再从 work 调 DRM）；至于触摸恢复可交给下一次正常 resume。需构建+故障注入试验确认不会造成更糟。
