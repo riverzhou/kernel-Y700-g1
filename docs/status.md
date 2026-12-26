@@ -4203,3 +4203,9 @@ SAMPLE_DONE 07:07:37
 - 日志只打一次 Recover/WDT 是因为触发后 recovery_cnt清零/随后reload。
 - 03:40:23.732 最后一条 gate OK(0x3F04A) 与 Recover 同刻 → 看起来等 gate reads 结束/一开 IRQ 就进 WDT；正常03:23也有同样0.6s gap但不WDT，说明gap正常。
 - journal 无 FW history hexdump (NVT_LOG 被 loglevel 抑制)。
+
+### 2026-12-27 03:45 第92轮：work_func 读后无 clear/ACK 写
+
+- `nvt_ts_work_func` 从 read(1115-1295) 到 `XFER_ERROR` 只有开头 `nvt_set_page(EVENT_BUF_ADDR)`；之后无 `CTP_SPI_WRITE`/无清 event buffer 写/无 ACK。
+- → WDT 判定 latent 要求固件在 host 读后自行更新 buffer 或清 IRQ；若同一全-FD数据未刷新/IRQ重入，可能被重读11次达阈值（假阳性可能保留）。
+- 真实 WDT 或重读假阳性，两者尚未区分；可以加计数/打印 point_data 前几字节/中断次数来判别。
