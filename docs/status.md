@@ -3574,3 +3574,13 @@ SAMPLE_DONE 07:07:37
 - 屏幕条纹期间可用的现场探针：/sys/kernel/debug/dri/0/debug/sspp/<id>/{src_blk,features,clk_ctrl,xin_id,...}, vbif, core_irq, dri/0/state。
   另：/dev/mem 读 DPU MMIO 返回 EFAULT，不可用；需用 debugfs。 tar 读 debugfs 无效，必须 cat。
 - 上游核对：split-DSI slave disable 顺序（cur_slave 在 master 前）本树已有；2026-01 UBWC修复已有；qcom_iommu TLB补丁不适用arm-smmu。
+
+### 2026-12-26 15:33–15:40 屏幕目标 loop4：模拟电源键唤醒 20次
+
+- 发现历史条纹都是用户按电源键唤醒（logind 有 `Power key pressed short`），而 RTC 自动唤醒的35轮没复现 →
+  假设 wake-source/电源键路径相关。当前 power-button-action='nothing'、logind HandlePowerKey=ignore（安全）。
+- loop4：20轮 `rtcwake5→suspend→sleep6→uinput KEY_POWER(116)→sleep6→快照`；uinput 设备 bus3。
+  每轮 logind `Power key pressed short` 计数确实+1（pk 29→30）。
+  success 61→81，smmu 仍20无新增，dpuerr0；每轮同样保存 state4/regs4。
+  未在日志/寄存器看到异常；条纹是否出现需用户目视确认。
+- 仍未复现可确认条纹。当前自动循环约 75 次 s2idle 成功无日志异常（仅手动那次6次时出现一次条纹+SMMU fault）。
