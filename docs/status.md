@@ -4516,3 +4516,9 @@ SAMPLE_DONE 07:07:37
 - 04:16/05:53 都是saved state inactive（已DPMS off）→ DPU/DSI runtime suspend/resume不跑；mdss_pm_*也因suspended return0；只有 DSI PHY late/early AHB unprepare/prepare。
 - s2idle特有 ≈ drm_mode_config_helper_suspend/resume → drm_mode_config_reset + duplicated state commit。
 - 下一步念：reset后 state/normal DPMS-on state差异（flags/DPU/DSI state字段）。
+
+### 2026-12-27 07:25 第140轮：发现 MDP5 resume 旧 pipe 修复（12-24）→ DPU 无 duplicated 处理，列为新高优先疑点
+
+- MDP5 bug：suspend disable_all 释放 pipes；resume duplicated state 仍指向旧 pipe → 重复分配/释放错误。
+- DPU dpu1 grep 无 state->duplicated 处理；assign_resources 仅 mode_changed||connectors_changed||color_mgmt_changed。
+- 若 resume duplicated-state check 这些 flag=false 则旧 SSPP pointer 残留；需 dump。加 T7 计划。

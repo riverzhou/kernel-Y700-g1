@@ -320,3 +320,16 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - **主要差异来自** PM core 的 `.prepare/.complete`（DPU device）：`msm_kms_pm_prepare`→`drm_mode_config_helper_suspend`（duplicate inactive state + disable_all）和 `msm_kms_pm_complete`→`drm_mode_config_helper_resume`→**`drm_atomic_helper_resume`: `drm_mode_config_reset(dev)` + commit duplicated state**。
 → 把 s2idle-only 化的可疑点收敛到 **drm_mode_config_reset 之后状态 vs 普通 DPMS on**（以及 PHY AHB prepare/unprepare、其他非显示子系统）。
 - 下一步（研究）：`drm_mode_config_reset` 重置后的 state 与 normal DPMS-on 的 old/new state 差异；要 dump `mode_changed/connectors_changed/active_changed` 等 + DPU/DSI state字段（#154 后）。
+
+## 21. 第140轮：**MDP5 的 resume 旧 pipe bug（2026-12-24 v2）→ DPU 同类可能**（新高优先）
+
+- `[PATCH v2] drm/msm/mdp5: Assign new pipes to planes restored on resume`（Erik Peterson, 2026-12-24，仅 MDP5）：
+  - 机制：`drm_atomic_helper_suspend()` 提交的 state 把所有 plane disable → **释放其 hardware pipes**（MDP5 global state）。`drm_atomic_helper_resume()` 再提交**挂起前保存的 plane state**，它们**仍指向已释放的 pipes**；plane check “keeps a pipe the plane state already has” → resume 后 plane 从 global state 认为 free 的 pipe 扫描；另一个 plane 可拿到同一 pipe → 下次 suspend 释放非自己的 pipe → WARN/`msm_kms_pm_prepare returns -22`。Nexus5 每次继第二次 suspend 失败。
+  - 修法：`state->duplicated` 时从 **current old_plane_state** 取 pipe（suspend 后当前 state 没 pipe）→ 重新分配。
+- **DPU 有没有同类**：
+  - grep `duplicated` in dpu1 只有无关两处 → **DPU 完全没处理 state->duplicated**。
+  - `dpu_plane_atomic_check` 只调 `dpu_plane_atomic_check_nosspp` 并设 `crtc_state->planes_changed`；**真正 SSPP 分配** 在 `dpu_crtc_atomic_check`→`dpu_crtc_assign_resources`（仅当 `mode_changed || connectors_changed || color_mgmt_changed`）→ `dpu_plane_virtual_assign_resources` 先 `pstate->pipe[i].sspp=NULL` 再 `dpu_rm_reserve_sspp`。
+  - 如果 resume `drm_atomic_helper_resume` 的 duplicated-state `atomic_check` 里 **`mode_changed` 为 false**，就不会重新分配 → pstate 旧 `pipe.sspp`/multirect/ stage 之类 pointer 可能带着旧（已被 disable_all 释放的）SSPP → 之后 DPMS-on check? (GNOME 那次 commit 应会 mode_changed=true 重新分配?) 
+  - **待查**：resume commit 的 crtc_state->mode_changed/connectors_changed/color_mgmt_changed 实际值；以及 DPMS-on 时是否重新 assign。需 dump `state->duplicated` 后 check 的 flags / pstate->pipe.sspp 指针。
+  - 注意：我们 04:16/05:53 都是 resume 到 inactive state（屏幕已熄）→ resume commit 可能不 assign（inactive 时 early return）；随后 GNOME DPMS-on 是一个新 commit，可能 mode_changed=true。需要确认。
+- 已加 **T7** 到试验计划：dump resume/inactive commit 及之后 DPMS-on 的 `mode_changed/connectors_changed/color_mgmt_changed`、`dpu_plane_state->pipe[i].sspp`、global state 的 sspp_to_crtc。
