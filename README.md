@@ -1,18 +1,12 @@
 # Lenovo Legion Y700 Gen1 (TB-9707F) — Linux 7.3.10-y700 / Ubuntu 26.04.1 ARM64 移植
 
-> **2026-12-26 最新状态：r15 / kernel #118（std GDM 手动登录）** — r15 = r14 + **0085**。
-> r14 = r13 + 0083（DPU frame_pending 先增再 kickoff）+ 0084（NVT NORMAL_RUN 500ms→2s）。
-> r13 = r12 + 0081（撤销 0078 跳过固件上传的触摸死回归）+ 0082（resume pen SPI 移入 ts->lock）。
-> **0085** ASoC cs35l45：DSP protection 固件的 `L_SAMPLE_RATE_HW` 只在固件加载时更新。
-> 48k→88.2/96k 或 s2idle 后，hw_params 只改 GLOBAL_SAMPLE_RATE/PLL，固件仍按旧采样率，
-> PRE_PMD 的 PAUSE mailbox 超时 → DAPM 下电失败 → 功放滞留 On、无流持续杂音。
-> 修复：rate change 或 sys_resume 后，下一 POST_PMU 发 STOP_PRE_REINIT → wm_adsp_power_down/
-> power_up → run（重新加载 firmware/coeff）；L_SAMPLE_RATE_HW 正确变为96000、无 watchdog。
-> 镜像 `artifacts/boot/boot-y700-7.3.10-audiofinal1.img` sha256
-> `9455d9afd8cd8a274c26f4a25b1a6837e286006200949f0e98284f1d4e4adab2`。
-> 验证：#118 自动登录下 boot→96k音量键、s2idle→96k音量键 均 errs0/WD0/HW96000；随后恢复 GDM 手动登录。
-> 已知未解：间歇长息屏条纹（无DPU错误证据）、蓝牙 hci0 timeout（0080 未证实）等，见 status。
-> 旧 sleep hook 已删；调试日志全部去掉。详细时间线见 [docs/status.md](docs/status.md) 末尾。以下 r6 及更早为历史。
+> **2026-12-26 最新状态：r14 / kernel #102（std GDM 手动登录）** — r15 (#118/#119, 0085) 音频修复试验已撤回。
+> r15 的 CS35L45 DSP reload 修复实测会导致无声：#118 会让 DSP 卡 RDY_FOR_REINIT(2)；#119 把 reload 移到
+> hw_params 后则触发 DSP watchdog。设备已回滚 **#102**。当前 r14 = r13 + 0083 (DPU) + 0084 (NVT NORMAL_RUN 2s)；
+> 音频已知问题（>48k/s2idle 后音量提示音 → DAPM PRE_PMD -42 → 杂音）仍在调查。
+> 镜像 `artifacts/boot/boot-y700-7.3.10-timeout1.img` sha256
+> `23eae9c86c4287e5ec09a39c0972b2c2e800dbd6c1113641a1749dfbfebb1174`。
+> 详细时间线见 [docs/status.md](docs/status.md) 末尾。以下 r6 及更早为历史。
 
 > **2026-12-24 最终状态：r6 / kernel #61（标准 GDM/GNOME）** — **r6 是文档、配置
 > 与补丁审计发布，不含新内核**：WSL 源码仍为 `a9c46c568`，16 个我方 patch
