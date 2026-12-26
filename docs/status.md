@@ -3793,3 +3793,8 @@ SAMPLE_DONE 07:07:37
 - A 型（NVT timeout/WDT 根因）：未解。只剩安全止损（0087 去掉不合规 DRM reinit work）。未找到上游确认的 NVT `NORMAL_RUN` 超时/WDT修法；主线 novatek-nvt-ts 不支持 NT36523；合规方向=触摸子系统内 SPI/reset/固件重下 + drm_panel_follower。
 - B 型（无日志色带）：未解。C-PHY master-only 已在 7.3.10树(4e895c4f60)排除；DSI AHB clock 是功耗非像素；CTL/LM color_mgmt v5 需 color_mgmt 变化/伴随SMMU/timeout，低契合；7.3.11 changelog 无 msm 显示修复；无精确公开issue。
 - 需要：A 根因（固件/SPI状态机）或 B 现场抓取(dri state/寄存器)。目标 blocked。
+
+### 2026-12-26 19:30 用户要求：整理社区 SM8250 有价值修复 + 我们 patch/config 上游反馈
+
+- 新 [docs/sm8250-community-fixes.md](sm8250-community-fixes.md)：元宝+web 调研的 SM8250 社区修复（CTL/LM color_mgmt v4/v5、DSI AHB clock 5d803e181196、C-PHY master-only（已在树）、LANE_CFG1(已在我们树修)、q6asm CVE、ath11k SSR/IRQ、hci_qca、CPU7 OPP、camss、USB-C 等；状态+URL，多未一手复核）。
+- [docs/fix-inventory.md](fix-inventory.md) 增加 §E 上游反馈分层：通用子系统修复 / Y700 板级 DTS / 用户态配置(rootfs, config fragments) / 不上游（0076/0077/0078/0085/0080/0084/0087 等），最终目标以可审 patch series 反馈上游。
