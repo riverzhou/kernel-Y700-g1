@@ -344,3 +344,16 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
   - 另外 `dpu_crtc_assign_resources` 在 `!crtc_state->enable` 时在 `dpu_rm_release` 后直接 return，**不会把 cstate->num_mixers 清零**（保留 kmemdup 来的值）。这一点的正常/异常语义需 T7 看。
 - → 高优先假说保持，T7 直接 dump `crtc_state->mode_changed/connectors_changed/color_mgmt_changed`、`num_mixers`、`mixers[].hw_lm/lm_ctl`、`plane_state.pipe[i].sspp` 来验证（normal active / pure DPMS / post-s2idle DPMS）。
 - **#155 order3**（06:46:26）：#154 + `PHY_CFG2`（CMN_CLK_CFG0/1、CMN_LANE_CFG0/1、CMN_RBUF_CTRL），仍未刷。
+
+## 23. 第142轮：disable_all 的 flag 推导（仍是 T7 需实测）
+
+- `drm_atomic_helper_disable_all()`（drm_atomic_helper.c:3560）：对每个 CRTC：`crtc_state->active=false`；`drm_atomic_set_mode_prop_for_crtc(crtc_state, NULL)`；把 connector/plane 从 CRTC 摘掉（`drm_atomic_set_crtc_for_connector/plane(NULL)`）→ `drm_atomic_commit(state)`。
+- `drm_atomic_helper_check_modeset()`（:652）：
+  - `!drm_mode_equal(old_crtc_state->mode, new_crtc_state->mode)` → `mode_changed=true`
+  - `old_crtc_state->enable != new_crtc_state->enable` → `mode_changed=true; connectors_changed=true`
+  - `active` 变化 → `active_changed=true`
+  → disable_all 的 commit 几乎必然 mode_changed=true → **DPU `dpu_crtc_assign_resources()` 会执行 → `dpu_rm_release()`**（释放该 CRTC 的 SSPP/LM/CTL 等）；若 `!crtc_state->enable` 则 release 后 early-return（**不清 `num_mixers`**，保留 kmemdup 来的旧值）。
+- resume `drm_mode_config_reset` 把 crtc state 换成 fresh（mode 空、num_mixers=0）。然后 `commit_duplicated_state(saved inactive state)`；
+  - check 时 old=reset state vs new=saved（inactive）→ mode 不等 → **mode_changed=true** → assign_resources 又会跑；若 `enable` 为 false → release 后早退（num_mixers 保留 saved 值? 因为 cstate 是 saved duplicate，num_mixers=old值）。如果 enable=true（DPMS off 可能保持 enable true）→ 会 `dpu_rm_reserve` 重新分配 mixers。
+  - 随后 GNOME DPMS-on 的 commit：old = resumed inactive state；new 设置 active/mode；flags 是否 `mode_changed`（还是仅 active_changed）**取决这些字段**：若 active_changed 且 mode 与 old 相等 → DPU check 的 `mode_changed||connectors_changed||color_mgmt_changed` 可能为 false → 不 assign_resources。
+- ⇒ 需要 T7 dump（`mode_changed/connectors_changed/color_mgmt_changed/active_changed`、enable/active、num_mixers、mixers/hw 指针）在 resume commit + DPMS-on commit 两处；逻辑推不出来，别猜。
