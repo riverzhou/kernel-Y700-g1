@@ -3982,3 +3982,10 @@ SAMPLE_DONE 07:07:37
 - #140 loop 每次 suspend entry→exit ≈7s（20:11:24?-31, 37-44, 50-57, 12:02-09…）都相同；fault resume(20:07:11,20:08:29,20:11:31) 无时长差异。
 - boot -1 (#139) 19:50:47 条纹 resume 窗口只有10条 SMMU fault 异常行，无其它 err/warn/timeout。
 - 到20:15:40 success约40，smmu30（无新批次）；snaploop继续。
+
+### 2026-12-26 20:16 第51轮：0x3F061 公开资料检索无结果
+
+- web 搜 `0x3F061`/nt36523 无命中；UniXNU nabu Novatek touch reference（Xiaomi Pad5 NT36523）只列 host 0x3Fxxx 地址
+  （chip id 0x3F004、swrst 0x3F0FE、boot_rdy 0x3F10D、crc 0x3F100..133 等），**没有 0x3F061 位义**。
+- 该参考的有用模式：下载阶段编号诊断/回读（tx_auto_copy 0x56、ilm_length）等，和 A 的根因无直接。
+- 这部分线索到此；A 型待后续（等 #139 20s diag 或更多证据）。snaploop 继续。
