@@ -333,3 +333,14 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
   - **待查**：resume commit 的 crtc_state->mode_changed/connectors_changed/color_mgmt_changed 实际值；以及 DPMS-on 时是否重新 assign。需 dump `state->duplicated` 后 check 的 flags / pstate->pipe.sspp 指针。
   - 注意：我们 04:16/05:53 都是 resume 到 inactive state（屏幕已熄）→ resume commit 可能不 assign（inactive 时 early return）；随后 GNOME DPMS-on 是一个新 commit，可能 mode_changed=true。需要确认。
 - 已加 **T7** 到试验计划：dump resume/inactive commit 及之后 DPMS-on 的 `mode_changed/connectors_changed/color_mgmt_changed`、`dpu_plane_state->pipe[i].sspp`、global state 的 sspp_to_crtc。
+
+## 22. 第141轮：DPU duplicate_state 确认复制硬件指针；assign_resources 有 flag 条件
+
+- `dpu_plane_duplicate_state`（dpu_plane.c:1644）：`kmemdup(old_state, sizeof(*old_state))` → **`dpu_plane_state.pipe[].sspp`（硬件 SSPP 指针）/multirect/stage/plane_clk…全部被复制**；`pstate->pending=false`。
+- `dpu_crtc_duplicate_state`（dpu_crtc.c:1164）：`kmemdup(old_cstate)` → **`num_mixers`、`mixers[i].hw_lm / lm_ctl / hw_dspp` 指针**也复制。
+- `dpu_crtc_assign_resources`（:1436）：`dpu_rm_release(global_state,crtc)` →（if !enable return 0）→ `dpu_rm_reserve` → 写回 cstate->mixers/hw_*、num_mixers。
+  - 由 `dpu_crtc_atomic_check` 只在 **`crtc_state->mode_changed || connectors_changed || color_mgmt_changed`** 时调用。
+  - 若 resume/DPMS-on 的 check 这些 flag 不置位 → **不 release/re-reserve**，duplicated cstate/pstate 的旧指针（在 `disable_all` 时 global state 已被 release 过）可能 stale → 与 MDP5 bug 同类。
+  - 另外 `dpu_crtc_assign_resources` 在 `!crtc_state->enable` 时在 `dpu_rm_release` 后直接 return，**不会把 cstate->num_mixers 清零**（保留 kmemdup 来的值）。这一点的正常/异常语义需 T7 看。
+- → 高优先假说保持，T7 直接 dump `crtc_state->mode_changed/connectors_changed/color_mgmt_changed`、`num_mixers`、`mixers[].hw_lm/lm_ctl`、`plane_state.pipe[i].sspp` 来验证（normal active / pure DPMS / post-s2idle DPMS）。
+- **#155 order3**（06:46:26）：#154 + `PHY_CFG2`（CMN_CLK_CFG0/1、CMN_LANE_CFG0/1、CMN_RBUF_CTRL），仍未刷。

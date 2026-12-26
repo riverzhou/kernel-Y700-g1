@@ -4522,3 +4522,10 @@ SAMPLE_DONE 07:07:37
 - MDP5 bug：suspend disable_all 释放 pipes；resume duplicated state 仍指向旧 pipe → 重复分配/释放错误。
 - DPU dpu1 grep 无 state->duplicated 处理；assign_resources 仅 mode_changed||connectors_changed||color_mgmt_changed。
 - 若 resume duplicated-state check 这些 flag=false 则旧 SSPP pointer 残留；需 dump。加 T7 计划。
+
+### 2026-12-27 07:35 第141轮：duplicate_state kmemdup 硬件指针确认 + #155 build
+
+- dpu_plane/crtc duplicate_state = kmemdup 整个 state（pipe[].sspp/mixers 指针都复制）。
+- dpu_crtc_assign_resources 仅 mode_changed||connectors_changed||color_mgmt_changed 时调用；!enable 时 release 后 early-return 不清 num_mixers。
+- MDP5 同类 stale handle 条件具备，T7 要 dump flags/指针。
+- #155 order3 build (UTS 06:46:26) = #154 + PHY_CFG2 (CMN_CLK_CFG0/1,LANE_CFG0/1,RBUF_CTRL)；未刷。
