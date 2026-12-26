@@ -3786,3 +3786,10 @@ SAMPLE_DONE 07:07:37
 ### 2026-12-26 19:20 7.3.11 stable changelog 无 drm/msm 修复
 
 - `cdn.kernel.org/.../ChangeLog-7.3.11` grep drm/msm/dpu/dsi = 0；无新可回迁 stable 显示修复。B 仍只余 CTL/LM color_mgmt 低候选；A 无新进展。
+
+### 2026-12-26 19:30 第29轮交接：A/B 仍未有可验证根因修复（blocked）
+
+- 当前正式 #133/r17（声音定案44.1/48k，96k取消）；设备GDM手动。
+- A 型（NVT timeout/WDT 根因）：未解。只剩安全止损（0087 去掉不合规 DRM reinit work）。未找到上游确认的 NVT `NORMAL_RUN` 超时/WDT修法；主线 novatek-nvt-ts 不支持 NT36523；合规方向=触摸子系统内 SPI/reset/固件重下 + drm_panel_follower。
+- B 型（无日志色带）：未解。C-PHY master-only 已在 7.3.10树(4e895c4f60)排除；DSI AHB clock 是功耗非像素；CTL/LM color_mgmt v5 需 color_mgmt 变化/伴随SMMU/timeout，低契合；7.3.11 changelog 无 msm 显示修复；无精确公开issue。
+- 需要：A 根因（固件/SPI状态机）或 B 现场抓取(dri state/寄存器)。目标 blocked。
