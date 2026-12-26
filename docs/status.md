@@ -4227,3 +4227,10 @@ SAMPLE_DONE 07:07:37
 - display：dpms On、bl_power0；state active=1 mode1600x2560 color_mgmt_changed0。→ 与之前 B 现场相同（DPMS未关的显示黑）。
 - 日志保存 work/incident-0352/（journal_k/all/state/time）；/tmp/incident-0352 也有。
 - **结论：B 可完全无 A/WDT/SMMU/DPU 报错发生 → A 与 B 独立；之前17:07/03:11同次也有NVT异常只是巧合/共同诱因。**
+
+### 2026-12-27 03:55 第95轮：条纹现场抓到 DPU sspp/vbif 寄存器 dump；/dev/mem 不可用
+
+- 03:55:10 设备仍是条纹/黑屏状态（success=5, dpms On, bl_power0）→ 读 `/sys/kernel/debug/dri/0/debug/sspp/*`、`vbif`、core_irq/danger/core_perf 成 `/tmp/incident-0352/dri_dbg/dump.txt`（19,635B），已下载 `work/incident-0352/dri_dbg_dump.txt`。
+- `sspp/9/src_blk`：除 FB 源地址（030b7000，vs 旧正常 010b7000，多缓冲）外，与先前正常 snaploop snapshot 值一致；sspp/vbif 未见明显异常。
+- 尝试 /dev/mem 读 DPU CTL/LM/INTF：`/dev/mem` 存在但 `mmap` → PermissionError（strict devmem）→ 需 kernel debugfs 才能读顶层块。
+- 待问用户：条纹是 screen-on 瞬间（锁屏未出）还是亮屏正常后/解锁时才出现？决定下探针位置。
