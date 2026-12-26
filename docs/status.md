@@ -4486,3 +4486,9 @@ SAMPLE_DONE 07:07:37
 - 05:53 在25.386 PM exit 前无DSI_CFG；25.831 DSI_CFG 在其后 → userspace DPMS-on（GNOME auto-unblank/helper，actor未知），非 DRM resume。
 - .complete 恢复的是 inactive state（suspend前已熄屏）→没自动点亮。04:16也是helper SetActive(false) DPMS-on。
 - 统一：s2idle后 userspace DPMS-on 是触发点；非纯DPMS-on（无s2idle）；s2idle留下状态。
+
+### 2026-12-27 06:35 第134轮：发现上游 RFC 09/10 与我们 Shio delayed-video commit 同思路，上游被质疑未合入
+
+- RFC "drm/msm/dsi: separate host link enable from video stream enable" (Yigitcan, 2026-09-11) propose pre_enable command mode + atomic_enable video；理由 DMA -110。
+- Dmitry Baryshkov 回复“没见过这种问题，需细节/downstream reference；sounds plausible but check”。
+- 我们树 Shio cd0333a595 (11-07) 是本地同思路改动，非上游合入 → 列为可疑顺序改动，等 #154 ORDER。
