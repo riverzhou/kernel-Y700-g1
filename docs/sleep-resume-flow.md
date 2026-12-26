@@ -44,3 +44,13 @@ Bridge/panel 层：
 - 纯 DPMS off→on 以前实测也会触发 panel prepare（见 docs/status.md:3250），且无条纹。
 - 因此差异更可能在 system-suspend 的额外路径：DPU/MDSS runtime PM、PHY power off/on、保留电源轨的 unprepare/prepare 等（都还要对照核心调用点）。
 - 未排除：`nt36523_prepare` 每次 resume 都完整 reset+init；vendor 在 s2idle 是否也这么做？需要对照 vendor 行为（反编译/DT）。
+
+## 5. 验证手段尝试（2026-12-27 06:00）
+
+- 设备 `CONFIG_FTRACE is not set`（`/proc/config.gz`）→ **无 ftrace/tracefs**，不能用来抓调用序；不要为它重开配置硬折腾。
+- 进一步读 `drm_bridge_attach`（drivers/gpu/drm/drm_bridge.c:619）：有 previous 时 `list_add(&bridge->chain_node, &previous->chain_node)` → chain 顺序 [dsi bridge → panel bridge]。
+  - `drm_atomic_bridge_chain_pre_enable` 用 `list_for_each_entry_reverse` → **应 panel prepare 先**；enable 用 forward → dsi 先。
+  - 因此源码预期：`panel_bridge_atomic_pre_enable`(drm_panel_prepare) → `dsi_mgr_bridge_pre_enable`(power,no video) → `dsi_mgr_bridge_enable`(DSI_CFG) → `panel_bridge_atomic_enable`(drm_panel_enable)。
+  - 日志却 `DSI_CFG` 在 `reusing...` 前 0.34ms → 仍矛盾。
+- 下一步：加 **ORDER printk** 在 `dsi_mgr_bridge_pre_enable` 入口/exit、`nt36523_prepare` 入口/exit、`dsi_mgr_bridge_enable` 入口、`dsi_ctrl_enable` 入口、`nt36523_enable` 入口；一次 resume 就能确定实际顺序（也可能发现两个/额外 commit）。
+- 同时想对比“纯 DPMS off→on”的次序，确认 resume 是否走不同路径。
