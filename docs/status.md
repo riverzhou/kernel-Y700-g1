@@ -4529,3 +4529,9 @@ SAMPLE_DONE 07:07:37
 - dpu_crtc_assign_resources 仅 mode_changed||connectors_changed||color_mgmt_changed 时调用；!enable 时 release 后 early-return 不清 num_mixers。
 - MDP5 同类 stale handle 条件具备，T7 要 dump flags/指针。
 - #155 order3 build (UTS 06:46:26) = #154 + PHY_CFG2 (CMN_CLK_CFG0/1,LANE_CFG0/1,RBUF_CTRL)；未刷。
+
+### 2026-12-27 07:45 第142轮：disable_all flags 推导 → 资源确会 release；resume/DPMS-on 的 flags 需 T7 实测
+
+- disable_all: active=false, mode=NULL → mode_changed=true → dpu_crtc_assign_resources→dpu_rm_release; !enable early return 不清num_mixers。
+- resume reset→duplicated inactive: mode比较(空vs旧mode)通常mode_changed=true→又assign;
+- DPMS-on commit 是否 mode_changed 还是仅 active_changed 决定是否重新分配 → T7 dump 必要。
