@@ -3933,3 +3933,11 @@ SAMPLE_DONE 07:07:37
 - 未找到 QCA6390/ath11k s2idle resume 同款 SMMU fault 的上游 fix（元宝亦未找到）；arm-smmu fault handler 只清该CB，无证据 WiFi→display 因果，但也未证明 benign。
 - 相关 merged 先例：32be3ca4(ath11k HAL SRNG 不 deinit/reinit) + f51e4b3b(clear shared SRNG pointer on restart)（是否在树未核实）。
 - 当前：#140 无0069，loop y700-noloop 继续（/tmp/noloop.sh，stopfile /tmp/loopstop，150轮）；auto-login 开。
+
+### 2026-12-26 20:09 #140（无0069）循环中 SMMU faults 模式 / 与条纹的因果仍不确定
+
+- #140 boot: SMMU faults at **20:07:11 (success2)** and **20:08:29 (success8)**，各10条，SID0x1c01；其它 resume（1,3–7,9…）无。
+  → 去 0069 没消除。fault 是偶发（间隔约6轮在此次 loop 中）。
+- 这两次用户尚未报告条纹 → **SMMU fault 不是“必然条纹”**；需要问用户 20:07:11/20:08:29 是否目视条纹，或继续抓现场。
+- 反复关注：每次 fault 都与 resume 的 PCIe/MHI power-up 同步；SID 0x1c01=WiFi；无 DPU/NVT 错。
+- 当前 #140 `y700-noloop` 150轮循环仍在跑（awake sleep5；stopfile /tmp/loopstop）。
