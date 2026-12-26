@@ -3283,3 +3283,19 @@ SAMPLE_DONE 07:07:37
   CS35L45 正常：preload event1/2 running=1 booted=1 preloaded=1；audio_ev event2/4，mbox cmd2/1；之后 runtime_suspend allow_hibernate=0。
 - 08:07 起跑 `/tmp/diag_probe.sh`：等 auto DPMS off → 保持 **1200s** → uinput wake → 打印 NVT DIAG
   → pw-play `/usr/share/sounds/freedesktop/stereo/complete.oga` 触发 CS35L45 → 打印 CS DIAG → 尝试截图。
+
+### 2026-12-26 08:30 **确认触摸故障复现**：20min DPMS-off 后 touch 死，DIAG 显示驱动以为一切正常
+
+- 08:05 刷 #95 diag1；GDM 登录后触摸正常（IRQ 179）。
+- 08:09:14 daemon idle DPMS off（diag: panel_disabling → nvt_ts_suspend entry awake=1 irq_enabled=1 ic_state=3
+  → nvt_irq_enable(0) → suspend done awake=0 irq_enabled=0 ic_state=1 → panel disable/unprepare）。
+- 20min 后 08:30:04 用 uinput 唤醒（之前一次探针因 /tmp 清空 uinput 缺失，实际未醒；08:30 醒来成功）：
+  DIAG：panel prepare init ok → panel_enabled → nvt_ts_resume entry awake=0 irq_enabled=0 ic_state=1
+  → `fwcheck ret=0` → `nvt_irq_enable(1)` → after irq irq_enabled=1。
+- 但用户触摸屏幕仍无反应；`/proc/interrupts` NVT-ts-spi = 179（未增长）。无 NVT_ERR/DPU error。
+  → **驱动认为 IRQ 已启用、固件 NORMAL_RUN，但 touch 不产生中断**。
+- 重要嫌疑：**0078 跳过 firmware upload**。旧 resume 无条件 `nvt_update_firmware()`；0078 后 fwstate=NORMAL_RUN 就跳过。
+  suspend 会写 HOST_CMD 0x11（deep sleep）；resume 只读状态并 enable_irq，可能没有把扫描/固件从 deep sleep 唤醒。
+  过去 5 次600s DPMS 测试我们没验证过触摸，不能排除短 DPMS 也会；下一步重启恢复后做**短 DPMS off→on** 触摸测试来确认。
+- CS35L45 本次（08:29:25）重放声音完全正常：runtime_resume allow_hibernate=0 running=1 booted=1 preloaded=1，
+  preload/audio/mbox cmd2/1 全序列无错；所以音频杂音不是每次长 idle 必现。
