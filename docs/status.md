@@ -4554,3 +4554,9 @@ SAMPLE_DONE 07:07:37
 - 确认清单：calc_bw/slave-first/compressed INTF width 在; AHB/PLL_SYSTEM_MUXES 在我们branch非vanilla.
 - 新弱线索：cross-CRTC SSPP handoff.
 - 记全 in knowledge §26.
+
+### 2026-12-27 07:03 #157 T0/T1/T2：ORDER解消；正常/T2数据
+
+- Boot ORDER: dsi_pre_enable → PHY_CFG/2 → DSI_CFG → panel_prepare → panel_init_ret=0 → T5 ENABLE → dsi_enable → DSI_CFG2(ctrl0x173) → ... ⇒ H3矛盾解除（正常顺序就是dsi pre先）。
+- T1 baseline saved work/t1-157.tgz；T2 pure DPMS off→on saved t2-157.tgz；T7 off nmix2 retained, on mc1 cc1 ac1 nmix2; T5 cleanup clear works (0); on IN 218c0 vs boot208c0 (+0x1000).
+- Next T3 single s2idle (user presses power).

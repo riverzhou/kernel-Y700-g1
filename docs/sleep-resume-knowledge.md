@@ -401,3 +401,20 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 新弱线索：`serialize cross-CRTC SSPP reassignment`、`don't reuse an SSPP...`（多 CRTC/virtual plane；我们单 CRTC 不符）。
 - 建议 diagnostic dump 还包括 `dpu_global_state` maps：sspp_to_crtc_id / mixer_to_crtc_id / ctl_to_crtc_id / pingpong...；`plane_state.pipe[i].sspp->idx`；`mixers[i].lm_ctl->idx`；`phys->hw_ctl->idx`；`new_perf.bw_ctl/cur_perf.bw_ctl`；`plane_fetch_bw`。
 - SSPP 寄存器（SM8250 DPU6，dpu_hw_sspp.c，别用 v13 的 CMN_STATUS）：FETCH_CONFIG 0x48, SRC0..3_ADDR 0x14..0x20, SRC_SIZE 0, OUT_SIZE 0xc, MULTIRECT_OPMODE 0x170, CLK_CTRL 0x330, UBWC_ERROR_STATUS 0x138。**不要用 SM8850 的 SSPP_CMN_STATUS 0x10030/0x10003**。
+
+## 27. 2026-12-27 07:03 T0/T1/T2 实测（#157）
+
+- **T0 ORDER 解消 H3**：boot 顺序实测（07:01:46）：
+  `T7_CRTC_PRE(dump0 ...) → T7_CRTC_POST nmix2 → T7_PLANE → ORDER dsi_pre_enable_enter → PHY_CFG/2 ×2 → dsi_ctrl_enable_enter → DSI_CFG ×2 → ORDER panel_prepare_enter → reusing... → panel_prepare_init_ret=0 → T5 ENABLE_IN/END → ORDER dsi_enable_enter → host_enable_enter → DSI_CFG2 ×2 (ctrl=0x173, bit1 VID_MODE_EN=1) → panel enable`
+  → **实际就是 dsi pre_enable 先、panel prepare 后**（与我们之前按 chain 逆序的推断相反）。05:53 的 DSI_CFG 早于 reusing… 是**正常顺序**，H3 排除。
+- **T1 正常 active 基线**（`work/t1-157.tgz`）：fb=101, plane0 sspp_8 parallel, src0 800x2560, src1 800x2560+800; state color_mgmt_changed=0; sspp9 src_blk `[24000] 0a000320`, `[24010] ...020b7000...`。runtime_status display-subsystem/controller=active, DP= suspended; dpms On bl_power0。
+- **T7 boot**：PRE dup=0 mc=1 cc=1 ac=1 cmc=0 en=1 act=1 nmix=0 lm=-1 ctl=-1 → POST nmix=2 lm0=1 ctl0=1 → PLANE id47 vis1 p0=p1=ffff000087049080。
+- **T5 boot**：ENABLE_IN_MASTER flush=208c0 intf0 → ENABLE_END_MASTER flush=800208c0 intf6。
+- **T2 pure DPMS off→on**（通过 GNOME ScreenSaver.SetActive true/false；07:03:04–06）：
+  - off: T7_CRTC_PRE dup=0 mc=1 cc=1 ac=1 cmc=0 **en=0 act=0 nmix=2 lm0=1 ctl0=1** → POST nmix2 lm0=1 ctl0=1（**disable 后 state 保留 mixers**）。
+  - T5 cleanup 两次：IN flush=208c0 intf0 → ... → PRE_TRIGGER 808208c0/intf6/m3d1 → AFTER_CLEAR 0；第二次 IN 0 → PRE_TRIGGER 80800000 → AFTER_CLEAR 0。
+  - on: T7_CRTC_PRE dup=0 mc=1 cc=1 ac=1 **en=1 act=1 nmix=2** → POST nmix2 lm0=1 ctl0=1；PLANE id47 p0/p1=9080, PLANE id83 (cursor) p0=8e80 p1=0（cursor 出现）。
+  - T5 on: ENABLE_IN flush=218c0 intf0 → END flush=800218c0 intf6（注意比 boot 的 208c0 多 0x1000）。
+  - T1 vs T2 state diff: 仅 fb id/地址（101→99）、cursor plane(512x512 KMS thread AR24) 等正常差异；sspp9 地址变→ normal。
+  - 用户确认纯 DPMS off→on 从不条纹（此前）；本次自动化也未见异常。
+- 下一步：T3 s2idle 复现（单次触发，用户按电源键）→ 看 T7 flags/pointer、T5 masks、ORDER 是否与 boot/T2 不同。
