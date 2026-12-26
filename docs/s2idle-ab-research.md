@@ -178,3 +178,7 @@
   - 最接近：FEX-Emu/FEX #5561（Retroid Pocket5 SM8250 freedreno，wake from sleep/brightness 花屏，无 panel errors，resume systemd 做 double blank/unblank 可恢复）；但只在 Steam/FEX 下、不是横向色带，根因可能不同。
   - 同机 Jiekai He v4：半屏模糊/半屏旧帧，非横向色带，且 4e895c4f60 已在树里。
 - 结论：截至 12-26，无确认的 B 修复；CTL/LM v5 是唯一适用 SM8250 的在审候选（低契合），AHB clock 已排除为 B 原因。
+
+### 9.1 7.3.11 stable changelog 核对（2026-12-23 发布）
+
+- 拉取 kernel.org ChangeLog-7.3.11 并 grep `drm/msm/dpu/dsi`：**0 条**，本轮 stable 没有 msm 显示修复可回迁。

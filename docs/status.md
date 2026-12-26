@@ -3782,3 +3782,7 @@ SAMPLE_DONE 07:07:37
 - CTL/LM v5 确在 SM8250+GNOME（Xiaomi Pad6）复现，但需要 lid/外接屏/color mgmt、有 SMMU/timeout；不符合 s2idle 无日志条纹。
 - DSI AHB iface clock 5d803e181196（msm-next，不在 7.3.10）是 XO prepare_count vote 泄漏，不是像素通路；SM8250 pocknix PR#181 实测显示正常。
 - 无精确公开 issue；FEX #5561 类似但只在 Steam/FEX、非横向色带。
+
+### 2026-12-26 19:20 7.3.11 stable changelog 无 drm/msm 修复
+
+- `cdn.kernel.org/.../ChangeLog-7.3.11` grep drm/msm/dpu/dsi = 0；无新可回迁 stable 显示修复。B 仍只余 CTL/LM color_mgmt 低候选；A 无新进展。
