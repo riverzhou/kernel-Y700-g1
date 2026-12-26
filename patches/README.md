@@ -390,3 +390,8 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
   0077 把它换成 panel reinit、#134 清理时漏恢复。0089 恢复该 vendor 路径（无 DRM 调用）。
 - 内容：#137 b3b67b5c8 restore nvt_update_firmware；#138 814ee6ee7 add 0xFE SW reset sequence。
 - #138 已刷 boot；s2idle 1轮 success1 fail0 err0。
+
+### 2026-12-26 20:05 撤 0069（上游从未合入、被维护者反对）
+
+- 元宝子代理核验：Muhammad Usama Anjum 2025 MHI keep-DMA series v1/v2 从未合入，Greg KH 明确反对，Baochen 反对保留 BHI；chaning device context 有 rp/wp stale 风险。
+- WSL revert 78cf71ced = edda7648b → **#140 / no0069**。去0069后 SMMU fault 仍出现（20:07:11）→ 不是直接原因。patches/0069 文件删除。
