@@ -4626,3 +4626,8 @@ SAMPLE_DONE 07:07:37
 
 - 用户确认短DPMS恢复且**45秒纯DPMS off→on 正常** → 长时间灭屏不是触发条件，s2idle 必要（至少目前）。
 - 07:19 部署 dpusamp3：增采 interconnect_summary(qxm_mdp avg_bw)+core_perf/core_clk_rate；修掉 pkill 自匹配 bug；已调度 round8（systemd-run --on-active=4）设备已睡。
+
+### 2026-12-27 07:19:53 T3 第8次（succ=8）：正常；ICC avg_bw 非0
+
+- PM entry 19:37.999 exit 19:53.110；T7 on 53.530（dup0 mc1 cc1 ac1 nmix2）→ T5 ENABLE_IN 53.863 flush=208c0（本轮无cursor，与boot同；有cursor时218c0@0x1000）。用户正常唤醒。
+- dpusamp3 115样本：ICC qxm_mdp0/1 avg_bw=1270886 peak=800000 **非0**；core_clk_rate=460000000；SSPP n0=0→n3 0a000320 active同normal。
