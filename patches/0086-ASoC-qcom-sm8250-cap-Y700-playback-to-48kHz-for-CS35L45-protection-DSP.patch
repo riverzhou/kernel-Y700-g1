@@ -1,0 +1,28 @@
+From ff45e06e3d8dc5dee150ff8260fc1d56fbe8e385 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Sat, 26 Dec 2026 14:55:04 +0800
+Subject: [PATCH] ASoC: qcom: sm8250: cap Y700 playback to 48kHz for CS35L45
+ protection DSP
+
+---
+ sound/soc/qcom/sm8250.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/sound/soc/qcom/sm8250.c b/sound/soc/qcom/sm8250.c
+index ba93032d9..2e74ba8a8 100644
+--- a/sound/soc/qcom/sm8250.c
++++ b/sound/soc/qcom/sm8250.c
+@@ -76,6 +76,10 @@ static int sm8250_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
+ 
+ static int sm8250_snd_startup(struct snd_pcm_substream *substream)
+ {
++	if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
++		snd_pcm_hw_constraint_minmax(substream->runtime,
++					     SNDRV_PCM_HW_PARAM_RATE, 44100, 48000);
++
+ 	unsigned int fmt = SND_SOC_DAIFMT_BP_FP;
+ 	unsigned int codec_dai_fmt = SND_SOC_DAIFMT_BC_FC;
+ 	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
+-- 
+2.43.0
+
