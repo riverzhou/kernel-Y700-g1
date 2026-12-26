@@ -4418,3 +4418,11 @@ SAMPLE_DONE 07:07:37
 - **正常 boot DSI_CFG 基线**（两条相同）：
   ctrl=00000171 vid0=00009230 vid1=00000000 ah=03480028 av=0aac00ac total=0ac5035d hsync=00140000 vs_h=00000000 vs_v=00040000 lane=01000000 swap=00000000 trig=00000004 clkout=00001a2b clk=0000023f cphy=00000001 tpre=00000000 lp=ffffffff hs=0000ffff eot=00000001
 - 等 s2idle screen-on 条纹：比较这次 DSI_CFG 是否与基线不同（status 已证明正常，这次看 config/timing）。
+
+### 2026-12-27 05:53:25 #152 第12次：条纹+黑屏背光亮 — DSI_CFG 与 boot 基线完全相同
+
+- succ=12；05:53:25.39 PM exit，05:53:25.83 两路 DSI_CFG 与 boot 基线逐字一致（ctrl=00000171 vid0=00009230 ... cphy=1）。
+- 05:53:27.51 `nvt_ts_work_func 1057: Recover for fw reset, FD` → WDT 路径再次发生；#152 无 WDT 计数诊断，gate TIMEOUT=0。
+- SMMU Unhandled context fault=21，**全部在 05:53:01**（早于本次事件窗口 05:53:16–30，无本次 fault）；dpu error=0、WARNING=0、dpms On、bl_power=0。
+- ⇒ DSI 主机配置/时序（18 regs）也排除；DPU blocks/DSI status/DSI config/PHY status 均正常。
+- 下一步候选：DSI PHY 配置寄存器（timing/lane/PLL 配置，之前只读过2个 status）。
