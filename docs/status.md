@@ -4007,3 +4007,10 @@ SAMPLE_DONE 07:07:37
 
 - 20:27:15 success29，diag DBG wait NORMAL_RUN=0，nvtfail=0，无 WDT。
 - waitloop 继续（150轮）；SMMU/stripe 暂无新信息。
+
+### 2026-12-26 20:36–20:53 第55–56轮：#141 waitloop 跑到126仍无 NVT timeout 诊断；约20:53结束后设备休眠
+
+- 20:48:15 success126；此前 succ61/71/82/92/102均 diag=0、reached=0、nvtfail=0。
+- 300s later (20:53:45) SSH不可达；按 126→150约5min 推断 waitloop 已在~20:53:27 跑完并自动休眠。
+- 需唤醒后读 /tmp/waitloop.log 最终数字；到目前为止 126 次 resume **没有出现 A1 timeout 诊断**（原本~2.5%概率的 timeout 本轮未发生）。
+- 若最终150也无 timeout：说明去掉0069+20s diag 的我们没有捕捉到 A 型；单样本不够判断“0069 是否影响 A”（仅观察，未证）。
