@@ -4535,3 +4535,9 @@ SAMPLE_DONE 07:07:37
 - disable_all: active=false, mode=NULL → mode_changed=true → dpu_crtc_assign_resources→dpu_rm_release; !enable early return 不清num_mixers。
 - resume reset→duplicated inactive: mode比较(空vs旧mode)通常mode_changed=true→又assign;
 - DPMS-on commit 是否 mode_changed 还是仅 active_changed 决定是否重新分配 → T7 dump 必要。
+
+### 2026-12-27 07:00 第143轮：T7 诊断 build #156 + 假设↔T编号映射
+
+- #156 order4 (UTS 06:55:30) = #155 + T7_CRTC_PRE/POST + T7_PLANE print（state->duplicated, mc/cc/ac/cmc, en/act, num_mixers, mixer0 hw_lm/lm_ctl, pstate->pipe[0/1].sspp）。
+- knowledge §24 加 H1–H8 ↔ T0–T7 映射。
+- 用户指出“前台总停”：查为 active goal，但我每回合只做一步就 final 结束；改为同回合连续做多步，直至 genuinely 要用户/等子代理。

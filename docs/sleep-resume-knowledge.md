@@ -357,3 +357,19 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
   - check 时 old=reset state vs new=saved（inactive）→ mode 不等 → **mode_changed=true** → assign_resources 又会跑；若 `enable` 为 false → release 后早退（num_mixers 保留 saved 值? 因为 cstate 是 saved duplicate，num_mixers=old值）。如果 enable=true（DPMS off 可能保持 enable true）→ 会 `dpu_rm_reserve` 重新分配 mixers。
   - 随后 GNOME DPMS-on 的 commit：old = resumed inactive state；new 设置 active/mode；flags 是否 `mode_changed`（还是仅 active_changed）**取决这些字段**：若 active_changed 且 mode 与 old 相等 → DPU check 的 `mode_changed||connectors_changed||color_mgmt_changed` 可能为 false → 不 assign_resources。
 - ⇒ 需要 T7 dump（`mode_changed/connectors_changed/color_mgmt_changed/active_changed`、enable/active、num_mixers、mixers/hw 指针）在 resume commit + DPMS-on commit 两处；逻辑推不出来，别猜。
+
+## 24. 当前高优先假设 ↔ 试验 T 编号（2026-12-27 07:00）
+
+| 假设 | 简述 | 对应测点 |
+|---|---|---|
+| H1 DPU stale hw handle | MDP5 同类：resume duplicated state 的 pipe.sspp / mixers.hw_lm/ctl 指针旧，global 已 release | **T7**（#156 T7_* printk：dup/flags/num_mixers/pointers） |
+| H2 pending flush 残留 | software pending_flush_mask 有旧 bit → 首帧 commit 阻塞（补丁因 IGT 回归被拒） | **T5**（要加 print soft mask/CTL_FLUSH） |
+| H3 调用顺序异常/video先于panel | 日志里 DSI_CFG 早于 `reusing...`（0.34ms） | **T0**（#156 ORDER） |
+| H4 DSI/PHY 配置偏差（post-video / PHY config） | DSI_CFG2 或 PHY CMN_CLK_CFG0/1 (0x11/0x33 master,0x11/0x37 slave)、LANE_CFG、RBUF_CTRL | #156 DSI_CFG2+PHY_CFG/2 |
+| H5 SSPP active 管线异常 | 20Hz未覆盖SSPP；无正常active基线 | T1/T4 + debugfs sspp/9 20Hz |
+| H6 MDSS/GDSC 没 collapse（Y700 gen5 模型） | 若 MDSS runtime-active across disable → next enable fail | T6 runtime_status/pm_genpd |
+| H7 state flags 导致不 reallocate | `mode_changed` vs `active_changed` 决定 assign_resources；num_mixers 残留 | T7 |
+| H8 clock/regulator 状态 | clock parents/rates、rails | T1/T4 clock_summary/regulator_summary |
+
+- **#156 order4**（UTS 06:55:30）：= #155 + T7 print（`dpu_crtc_atomic_check` 的 T7_CRTC_PRE/POST + 每个visible plane 的 T7_PLANE id/vis/p0/p1；只在 dup||mc||cc||ac||cmc 时打）。未刷。
+- 等第二波元宝子代理结果后，把新线索再加进来。
