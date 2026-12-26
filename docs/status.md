@@ -3970,3 +3970,9 @@ SAMPLE_DONE 07:07:37
   → framebuffer 多缓冲地址变化，正常；其余 22KB（state、其它sspp、vbif、DSI-1）一致。
 - 6份 snapshot (s1..s6)，success30，smmu=30（无新 fault batch after20:11:31）。
 - 基线成立：以后若出现条纹，看“条纹轮 snapshot”与前一正常轮的 diff（排除fb地址）。
+
+### 2026-12-26 20:14 第49轮：snaploop 11份标准化hash全同；debugfs 覆盖范围
+
+- 去掉 SNAP 头+sspp/9/src_blk fb 地址2行后的 md5：11/11 相同 → 正常基线稳定。
+- snapshot 48文件覆盖：sspp 1–4/9–12 (clk_ctrl/csc_blk/scaler_blk/src_blk/xin_id/features)、vbif (features/limits/xin_halt_timeout)、DSI-1 connector(edid_override/force/output_bpc/vrr_range)。
+- **没有 CTL/LM/INTF 等 DPU 顶层寄存器**（当前 debugfs 未暴露；#123 的 blocks debug 补丁不在当前树）。若以后要进一步对比，需要加回 blocks debug 或 -EPROBE。
