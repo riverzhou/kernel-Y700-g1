@@ -4584,3 +4584,10 @@ SAMPLE_DONE 07:07:37
 ### 2026-12-27 07:06:16 T3 第3次（succ=3）：正常
 
 - 07:05:46 entry → 07:06:16 exit；resume dup1 mc0 cc0 ac0 nmix2；DPMS-on dup0 mc1 cc1 ac1 nmix2→POST nmix2; T5 218c0→800218c0; DSI_CFG2 ctrl0x173; errs=0。用户确认无条纹。发起第4次。
+
+### 2026-12-27 07:06:54 T3 第4次（succ=4）：A 型复发 A1 timeout + WDT FD；T7/T5 正常
+
+- 07:06:44.427 entry → 07:06:54.543 exit；helper screen on 07:06:54.959。
+- 07:06:57.464 `nvt_check_fw_reset_state: error, retry=201, buf[1]=0xA1, 0x66,0x2B,0x23,0x20` → firmware not NORMAL_RUN；07:06:57.516 `Recover for fw reset, FD`；07:06:58.028 `WDT all-0xFD/0xFE frame; reloading firmware`。
+- 该轮 T7/T5/DSI_CFG2 仍同正常（dpms-on 54.952；T5 218c0→800218c0；PLANE 9080/8e80）。
+- 等待用户视觉：是否有条纹/黑屏（对 A/B 关系重要）。
