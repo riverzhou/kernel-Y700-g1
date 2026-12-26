@@ -3489,3 +3489,29 @@ SAMPLE_DONE 07:07:37
 - 临时操作：GDM 已临时改为 auto-login（`/etc/gdm3/custom.conf.y700-autologin-backup` 备份原始），以便无人值守构建/刷机/测试；
   收尾时必须恢复 `custom.conf` 并重启验证。当前设备 #114（带 diag + REINIT 试验），auto-login 期望开启。
 - 下一步：查 CS35L45 firmware/驱动中让 L_SAMPLE_RATE_HW 更新的正确流程；可能必须加载 firmware coefficients 后 REINIT。
+
+### 2026-12-26 13:50–14:08 音频根因修复完成：cs35l45 protection DSP 采样率失配 ⇒ STOP_PRE_REINIT+reload
+
+- 定位过程：#109 DAI hw_params 日志发现失败流为 96000Hz；之后证实 88.2k/96k 均失败而 <=48k 成功。
+  检查固件 control：`L_SAMPLE_RATE_HW=0x0000bb80=48000`，而 `GLOBAL_SAMPLE_RATE`寄存器=4(96k)。
+  → **固件 protection 的采样率参数没随 hw_params 更新**（该只读 control 只在固件加载/重初始化时刷新）。
+- 协议：#112 在RESUME后发 STOP_PRE_REINIT(4) 失败(status0)；#113 改成 PAUSED态先发 cmd4 →
+  ok status2 (RDY_FOR_REINIT)；单独发 REINIT(3) 停在2（最长1.85s仍失败，不是超时）。
+  #115 等待3s状态仍2，不会自愈。
+  #116 正确流程：**STOP_PRE_REINIT成功 → wm_adsp_power_down → wm_adsp_power_up(重新加载fw+coeff) →
+  wm_adsp_run** → L_SAMPLE_RATE_HW 变 0x00017700=96000，无 watchdog，PRE_PMD PAUSE 成功。
+- #117：`cs35l45_sys_resume` 也置 `rate_changed`，s2idle 后即使采样率不变（96k→96k）也先 STOP_PRE_REINIT
+  再 reload → wake 后音量键 errs0/WD0/HW96000。先前 #116 在 wake+同rate 会 watchdog（说明 s2idle 后也必须 reload）。
+- 最终干净版 **#118 / audiofinal1**（在 #102 基线上只加最终代码，无 DIAG、无 trigger/hw_params 日志、
+  mailbox仍原5×1ms）：
+  - `hw_params` 记录 last_rate（初值48000），变化置 `rate_changed`；
+  - `audio_ev(POST_PMU)`：rate_changed 时 STOP_PRE_REINIT → wm_adsp_power_down/power_up/run，否则 RESUME；
+  - `cs35l45_sys_resume` 置 rate_changed（强制下一条流重载）。
+  - WSL commit `37ab16a0b`，patch `0085`，镜像 sha256 `9455d9afd8cd8a274c26f4a25b1a6837e286006200949f0e98284f1d4e4adab2`。
+- 验证（GDM自动登录临时启用，无人值守）：
+  - #118 boot→96k音量键（rate change path）：BEFORE0 AFTER0 WD0 HW96000
+  - #118 s2idle(rctwake5)→96k音量键（sys_resume path）：WK_VOL errs0 WD0 HW96000
+  - #117 diag版 `96k→48k→96k` tone 三次均 errs0/WD0，HW跟采样率变化；3轮wake/换率混合验证 errs0/WD0。
+- 已恢复 `/etc/gdm3/custom.conf`=原手动登录（AutomaticLoginEnable=false，备份文件仍在）、event-sounds=true，
+  重启后 gdm active、无 river seat0 session。临时 auto-login 不再生效。
+- **r15 / kernel #118 为当前正式版**（README更新）。

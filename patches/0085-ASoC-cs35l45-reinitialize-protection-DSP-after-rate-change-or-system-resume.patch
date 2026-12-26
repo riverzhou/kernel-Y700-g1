@@ -1,0 +1,92 @@
+From 37ab16a0ba385d8dbe2d66e23ff354ccac099792 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Sat, 26 Dec 2026 14:02:47 +0800
+Subject: [PATCH] ASoC: cs35l45: reinitialize protection DSP after rate change
+ or system resume
+
+The speaker protection firmware keeps its own sample-rate control
+(L_SAMPLE_RATE_HW), which is only refreshed by a firmware reload.  The
+driver updated GLOBAL_SAMPLE_RATE and the PLL on hw_params but not the
+firmware, so after 48k->96k (or after s2idle) the DSP still ran with
+the old rate and the PRE_PMD PAUSE mailbox command timed out, leaving
+the speaker path powered and producing noise.
+
+On a sample-rate change or after system resume, stop the DSP with
+STOP_PRE_REINIT (it enters RDY_FOR_REINIT), reload the firmware and
+coefficients, then run it again (wm_adsp_power_down/power_up/run).
+---
+ sound/soc/codecs/cs35l45.c | 30 +++++++++++++++++++++++++++---
+ sound/soc/codecs/cs35l45.h |  2 ++
+ 2 files changed, 29 insertions(+), 3 deletions(-)
+
+diff --git a/sound/soc/codecs/cs35l45.c b/sound/soc/codecs/cs35l45.c
+index f0e560f41..61da28b03 100644
+--- a/sound/soc/codecs/cs35l45.c
++++ b/sound/soc/codecs/cs35l45.c
+@@ -172,9 +172,24 @@ static int cs35l45_dsp_audio_ev(struct snd_soc_dapm_widget *w,
+ 	struct cs35l45_private *cs35l45 = snd_soc_component_get_drvdata(component);
+ 
+ 	switch (event) {
+-	case SND_SOC_DAPM_POST_PMU:
+-		return cs35l45_set_cspl_mbox_cmd(cs35l45, cs35l45->regmap,
+-						 CSPL_MBOX_CMD_RESUME);
++	case SND_SOC_DAPM_POST_PMU: {
++		int ret;
++
++		if (cs35l45->rate_changed) {
++			ret = cs35l45_set_cspl_mbox_cmd(cs35l45, cs35l45->regmap, CSPL_MBOX_CMD_STOP_PRE_REINIT);
++			if (!ret) {
++				wm_adsp_power_down(&cs35l45->dsp);
++				ret = wm_adsp_power_up(&cs35l45->dsp, true);
++				if (!ret)
++					ret = wm_adsp_run(&cs35l45->dsp);
++			}
++			if (!ret)
++				cs35l45->rate_changed = false;
++			return ret;
++		}
++
++		return cs35l45_set_cspl_mbox_cmd(cs35l45, cs35l45->regmap, CSPL_MBOX_CMD_RESUME);
++	}
+ 	case SND_SOC_DAPM_PRE_PMD:
+ 		return cs35l45_set_cspl_mbox_cmd(cs35l45, cs35l45->regmap,
+ 						 CSPL_MBOX_CMD_PAUSE);
+@@ -720,6 +735,14 @@ static int cs35l45_asp_hw_params(struct snd_pcm_substream *substream,
+ 	struct cs35l45_private *cs35l45 = snd_soc_component_get_drvdata(dai->component);
+ 	unsigned int asp_width, asp_wl, global_fs, slot_multiple, asp_fmt;
+ 	int bclk;
++	unsigned int rate = params_rate(params);
++
++	if (!cs35l45->last_rate)
++		cs35l45->last_rate = 48000;
++	if (cs35l45->last_rate != rate) {
++		cs35l45->rate_changed = true;
++		cs35l45->last_rate = rate;
++	}
+ 
+ 	switch (params_rate(params)) {
+ 	case 44100:
+@@ -1080,6 +1103,7 @@ static int cs35l45_sys_resume(struct device *dev)
+ {
+ 	struct cs35l45_private *cs35l45 = dev_get_drvdata(dev);
+ 
++	cs35l45->rate_changed = true; /* DSP state is invalid after s2idle: force reload on next stream */
+ 	dev_dbg(cs35l45->dev, "System resume, reenabling IRQ\n");
+ 	enable_irq(cs35l45->irq);
+ 
+diff --git a/sound/soc/codecs/cs35l45.h b/sound/soc/codecs/cs35l45.h
+index 8944e43ec..3edfa1b08 100644
+--- a/sound/soc/codecs/cs35l45.h
++++ b/sound/soc/codecs/cs35l45.h
+@@ -504,6 +504,8 @@ struct cs35l45_private {
+ 	enum control_bus_type bus_type;
+ 	struct regmap_irq_chip_data *irq_data;
+ 	bool allow_hibernate;
++	unsigned int last_rate;
++	bool rate_changed;
+ };
+ 
+ extern const struct dev_pm_ops cs35l45_pm_ops;
+-- 
+2.43.0
+
