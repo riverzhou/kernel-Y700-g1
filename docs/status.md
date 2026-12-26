@@ -3635,3 +3635,9 @@ SAMPLE_DONE 07:07:37
 - 查 arm_smmu_device_reset()：有 ARM_SMMU_GR0_TLBIALLH/TLBIALLNSNH + arm_smmu_tlb_sync_global，再开 sCR0。
   且 runtime_resume 会调用它 → “resume 后 TLB stale 导致WiFi fault+display错帧”的统一假说没有源码依据，暂不追。
 - 设备当前已回 #122/r16、GDM 手动登录、auto-login off；本轮未新刷机。未解决项：A 型 nvt_panel_reinit_work 直视DRM API；B 型15:05无日志条纹。
+
+### 2026-12-26 16:25 屏幕目标 第8轮：旧条纹 boot 确认无NVT日志；历史上skip-upload因触摸死已撤回
+
+- 重定位旧条纹 boot 为 journal -5（15:00–15:51）：NVT/panel error 0，有104条 panel unprepare 日志 → B 确实没走 NVT路径。
+- 查 #90/#92（0078）曾加“resume pre-peek NORMAL_RUN 就跳过 nvt_update_firmware”，但 #99/#100 因跳过上传导致触摸死而 revert（0078 作废）。
+  当前 #122 nvt_ts_resume 无条件上传 + wait2s(0084) 是已知折中；NVT timeout 仍可能发生 → 0076/0077 的 panel reinit 恢复路径仍需修（但不得直接乱调 DRM panel API，也不能在 suspend回调 flush_work）。
