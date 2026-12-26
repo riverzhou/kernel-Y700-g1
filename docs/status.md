@@ -3671,3 +3671,10 @@ SAMPLE_DONE 07:07:37
   #123 loop6 的 NVT timeout 是偶发/时序性（同代码不同次就不出现），不单是 dump 必然导致。
 - 已恢复 GDM config，刷回 **#122/r16**，重启 gdm active、river seat0=0（手动登录）。
 - 当前正式 #122；#123/#124/#125 均实验未 export。仍未解 A型/B型。
+
+### 2026-12-26 16:40 屏幕目标 第13轮：DPU runtime PM 恢复范围检查
+
+- dpu_runtime_suspend: clk_bulk_disable_unprepare + icc_set_bw 0。
+- dpu_runtime_resume: clk_bulk_prepare_enable → dpu_vbif_init_memtypes → dpu_encoder_virt_runtime_resume；**不重跑 dpu_kms_hw_init**。
+- dpu_kms_hw_init 主要是资源初始化/catalog/对象，显式静态 VBIF memtypes 在 runtime_resume 有重做；encoder 侧由 encoder runtime_resume 恢复。
+  未发现明确“只在init写一次且resume丢失”的寄存器（没直接候选，无证据）。
