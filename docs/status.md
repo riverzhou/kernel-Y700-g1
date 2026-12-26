@@ -3949,3 +3949,9 @@ SAMPLE_DONE 07:07:37
 - `/sys/kernel/debug/iommu` 不存在（无 arm-smmu debugfs）。
 - 到 iter16 success16，smmu count仍20 → 只有两组，偶发。
 - 用户尚未确认 20:07/20:08 两次是否目视条纹。
+
+### 2026-12-26 20:12 第46轮：WiFi 与 display 不在同一 IOMMU group → 无直接 domain 影响
+
+- /sys/kernel/iommu_groups: **13 = ae00000.display-subsystem**；**30 = 0000:00:00.0 + 0000:01:00.0 (WiFi pcie)**；14 = a600000.usb。
+- 不同 iommu group/domain/context bank；arm-smmu fault handler 只清该 CB → WiFi fault 不应直接影响 display 映射。
+- 目前 SMMU fault 与 B 型条纹更像是同一 resume 同时发生（或相关）而非因果；需用户确认20:07:11/20:08:29是否看到条纹。
