@@ -1,0 +1,57 @@
+From b3b67b5c8b656c49e00f142294e324dbe96ef162 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Sat, 26 Dec 2026 19:26:17 +0800
+Subject: [PATCH 1/2] input: nt36523: restore vendor firmware reload on WDT
+ recovery
+
+---
+ drivers/input/touchscreen/nt36523/nt36xxx.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/input/touchscreen/nt36523/nt36xxx.c b/drivers/input/touchscreen/nt36523/nt36xxx.c
+index 440434bba..765d21183 100644
+--- a/drivers/input/touchscreen/nt36523/nt36xxx.c
++++ b/drivers/input/touchscreen/nt36523/nt36xxx.c
+@@ -1059,7 +1059,8 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
+ 			NVT_ERR("Dump FW history:\n");
+ 			nvt_dump_fw_history();
+ 		}
+-		NVT_ERR("WDT all-0xFD/0xFE frame; leaving touch recovery to the next resume");
++		NVT_ERR("WDT all-0xFD/0xFE frame; reloading firmware");
++		nvt_update_firmware(ts->fw_name);
+ 		goto XFER_ERROR;
+ 	}
+ #endif /* #if NVT_TOUCH_WDT_RECOVERY */
+-- 
+2.43.0
+
+
+From 814ee6ee72ca7354f85f6d77288d8ca170eebdb8 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Sat, 26 Dec 2026 19:28:45 +0800
+Subject: [PATCH 2/2] input: nt36523: restore vendor 0xFE WDT reset sequence
+ before firmware reload
+
+---
+ drivers/input/touchscreen/nt36523/nt36xxx.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/drivers/input/touchscreen/nt36523/nt36xxx.c b/drivers/input/touchscreen/nt36523/nt36xxx.c
+index 765d21183..90ca9c7dd 100644
+--- a/drivers/input/touchscreen/nt36523/nt36xxx.c
++++ b/drivers/input/touchscreen/nt36523/nt36xxx.c
+@@ -1059,6 +1059,11 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
+ 			NVT_ERR("Dump FW history:\n");
+ 			nvt_dump_fw_history();
+ 		}
++		if (point_data[1] == 0xFE) {
++			NVT_ERR("WDT 0xFE: SW reset before firmware reload");
++			nvt_write_addr(SWRST_N8_ADDR, 0xAA);
++			msleep(15);
++		}
+ 		NVT_ERR("WDT all-0xFD/0xFE frame; reloading firmware");
+ 		nvt_update_firmware(ts->fw_name);
+ 		goto XFER_ERROR;
+-- 
+2.43.0
+

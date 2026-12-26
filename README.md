@@ -1,24 +1,14 @@
 # Lenovo Legion Y700 Gen1 (TB-9707F) — Linux 7.3.10-y700 / Ubuntu 26.04.1 ARM64 移植
 
-> **2026-12-26 最新状态：r19 / kernel #135（已刷机；含社区 AHB clock 修复 0088）** — r18/#134 已刷机验证 boot；r19 = r18 + 0088。
-> **0088** drm/msm/dsi: fix AHB clock staying enabled across suspend（msm-next 5d803e181196，Arpit Saini，Reviewed-by Dmitry）——社区修复吸收；
-> 让 iface/AHB clk 的 prepare_count 在 s2idle 归零（省电；非 B 色带）。#135 boot、s2idle success1 fail0、cmderr0。
-> r16 = r14 + 0086（ASoC sm8250 播放 ALSA rate 约束 44100–48000；**声音定案：正式只支持 44.1/48k，96k 需求取消**）。
-> **新 0087** input nt36523：**完整删除** 0076/0077 的不合规 panel reinit 恢复代码 —— 没有
-> `nvt_schedule_panel_reinit`、`nvt_panel_reinit_work`、`reinit_work/reinit_attempts/reinit_pending`、`INIT_WORK`；
-> WDT / resume 失败只保留 NVT_ERR 日志，不再从 touch 调 DRM panel。**不是根因修复（A 仍未被修）**。
-> r17/#133 之前只是把 work 改成 no-op 的止损，留下死代码；r18 把它彻底清干净。
-> patches/ 里 0076/0077/0078/0085 已删除（撤回/不合规），旧 0087 由“完整删除”版替换。
-> 历史教训：从 workqueue 裸调 drm_panel_disable/unprepare/prepare/enable 绕过 DRM/DSI 状态机 →
-> DSI -22/-110、clk_branch_toggle WARN、PLL bias imbalance、failed to initialize panel。A 型“修法”
-> #124 flush_work / #126 PM notifier / #128 panel guard / #129/#130 DSI power_on guard 全失败且撤回。
-> #134 nvtclean1 镜像 `artifacts/boot/boot-y700-7.3.10-nvtclean1.img` sha256
-> `b5cb8d1bbda89fbd95652105b6a5656aefd08e9fc96501c1c2ecaf2d384bf0cc`（r18 #134 已刷机验证 boot；r19 #135 已刷，s2idle 1轮通过）。
-> 最高原则：**禁止非通行/非合规 hack；不要把精力浪费在瞎折腾上，优先给社区/上游做可贡献的修复**
-> （详见 AGENTS.md §0、docs/lessons-learned.md、docs/fix-inventory.md §E）。
-> **当前唯一待办**：A 型（NVT timeout/WDT 根因，未解）；B 型（无日志横向色带，未解）。调研/思路见 [docs/s2idle-ab-research.md](docs/s2idle-ab-research.md)。
-> 社区 SM8250 修复见 [docs/sm8250-community-fixes.md](sm8250-community-fixes.md)；审核矩阵（吸收建议/已验证是否在树）见 [docs/sm8250-community-audit.md](sm8250-community-audit.md)。boot i2c 挂死 / 蓝牙 hci0 timeout 列为已知问题，仅社区调研。
-> 详细见 docs/status.md 末尾。
+> **2026-12-26 最新状态：r20 / kernel #138（已刷机）** — r20 = r19 + 0089（恢复 vendor WDT 恢复路径）。
+> r19/#135 = r18/#134 + 0088（msm-next AHB clock 5d803e181196，省电）；r18 = r16 + 新 0087（完整删除 0076/0077 不合规 NVT panel reinit），r17/#133 只是 no-op 已被 r18 取代。
+> r16 = r14 + 0086（ALSA rate 约束 44.1–48k；**声音定案：正式只支持 44.1/48k，96k 需求取消**）。
+> **0089** input nt36523：恢复 vendor 4.19 的 WDT 恢复 —— all-0xFE 先 `SWRST_N8_ADDR=0xAA` + msleep(15)，再 `nvt_update_firmware()`；不再有任何 DRM 调用。
+> vendor vmlinux 逆向（stock-4.19.elf，IDA Hex-Rays）：`nvt_check_fw_reset_state` retry=51(else)/11(INIT)（500ms）；resume 只 check 0xA1(REK) 且忽略返回值；原厂 WDT 分支不做 panel reinit。我们 2s 等 NORMAL_RUN 是自加改善（WDT 0），但 ~2.5% 仍卡 0xA1 → A 根因未解。
+> #137/#138 已刷机：boot OK、1 轮 s2idle success1 fail0、err0。测试期间 GDM 临时 auto-login（backup2 可恢复，测试后还原手动）。
+> 最高原则：**禁止非通行/非合规 hack；不要把精力浪费在瞎折腾上，优先给社区/上游做可贡献的修复**（AGENTS.md §0、docs/lessons-learned.md、docs/fix-inventory.md §E）。
+> **当前唯一待办**：A 型（NVT timeout/WDT 根因，未解）；B 型（无日志横向色带，未解）。调研见 [docs/s2idle-ab-research.md](docs/s2idle-ab-research.md)；社区清单 [docs/sm8250-community-fixes.md](sm8250-community-fixes.md)、审核矩阵 [docs/sm8250-community-audit.md](sm8250-community-audit.md)。
+> boot i2c 挂死 / 蓝牙 hci0 只列已知问题；详细见 docs/status.md 末尾。
 
 > **2026-12-24 最终状态：r6 / kernel #61（标准 GDM/GNOME）** — **r6 是文档、配置
 > 与补丁审计发布，不含新内核**：WSL 源码仍为 `a9c46c568`，16 个我方 patch
