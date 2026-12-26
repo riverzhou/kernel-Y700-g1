@@ -4107,3 +4107,10 @@ SAMPLE_DONE 07:07:37
 - 可能原因同前：loop 在 success 后 sleep25 再 rtcwake -s5 → suspend；若同一 success 的 nvt_ts_resume 被多次调用（#143 见过 success1有12条 gate OK=2次调用），20s wait 在 sleep25结束时仍在进行 → suspend entry 被推迟 → 5s alarm 过期 → 长睡。
 - 教训：以后 loop 设 rtcwake 必须显著长于最坏 wait（如 -s120），或不做无人值守长循环。gen。<— 需用户再按电源唤醒；唤醒后立刻停 gate4loop，并停用这类短 alarm loop。
 - 当前 #144 诊断版 + gate4loop 可能在睡。
+
+### 2026-12-27 01:35 第68–69轮：#144 gate4loop success28 无 timeout；PRE 0x3F061 全 bit2=1
+
+- （更正：01:34 的“无连接”是没抓 awake 窗口，不是长睡；01:35 连接正常，已 stop gate4loop inactive。）
+- #144 boot: success28，to=0；PRE 0x3F061 出现 04×24、14×1、1c×3、24×1 → 都是4倍数、bit2=1；timeout 0x00。
+- 说明 0x3F061 有些位在动，但 bit2 在成功前始终1；语义仍未公开。
+- 已按计划刷回 #140（无诊断），设备无 loop。
