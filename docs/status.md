@@ -3909,3 +3909,9 @@ SAMPLE_DONE 07:07:37
 - 9176→90FA→9156→9050→113D0→11432→D2C2→1171C→set 0xA；9050 自己先写 0x2FEF0=0x32。
 - 9050 前置 gate：gp-0x159E==1、sub_DF1C()==0、gp-0x13BC==1、gp-0x1410==1；9156 后等 gp-0x13BC==0。
 - gate 失败→无人设0xA→9176 等0xA死锁。下一步分析这些gate意义。
+
+### 2026-12-26 20:40 第41轮：gate 语义
+
+- sub_DF1C: 0x3F061 bit7→0, bit2→2, else→1。
+- gp-1410 pointer→0x38D31 (sub_7CD8 init); gp-159E byte flag from 7CD8/F506/F900。
+- sub_9050 gate: gp159E==1, sub_DF1C()==0, 0x38D31==1；失败则无人设0xA→9176死等。

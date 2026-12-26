@@ -140,3 +140,16 @@ BFS(IDA CodeRefs) 最短路：
 
 若这些 gate 任一个失败 → sub_90FA 返回但没设先生 0xA → sub_9176 @0x9288 就永远等 gp-0x13C4==0xA。
 下一步：分析 gp-0x159E, gp-0x1410, sub_DF1C 的意义（以及9156 的 gp13BC==0 等待是否更可能挂）。
+
+### 2026-12-26 20:40 gate 语义初解
+
+- **sub_DF1C()**（0xdf1c）：
+  - sub_DF12() → 读 **0x3F061** bit7；若 bit7=1 → return 0
+  - 否则 sub_DF08() → 读 0x3F061 bit2；若 bit2=1 → return 2
+  - 否则 → return 1
+  → 它是基于寄存器 0x3F061 的 3 态条件（0/1/2）。0x3F061 的硬件意义待查。
+- **gp-0x1410** 是 pointer，sub_7CD8 在 0x7d6a 初始化为 **0x38D31**；相邻 gp-0x13BC=0x38D30。
+  `[gp-0x1410]` 即读 0x38D31 byte（在 sub_9050 gate 要求 ==1）。
+- **gp-0x159E** 是 byte flag；写者：sub_7CD8 0x7e4c、sub_F506 0xf536/0xf53e、sub_F900 0xf904。
+  sub_9050 要求 ==1；sub_9176 也有该 flag 关联。
+- 所以 sub_9050 gate 实际是：gp-159E==1、sub_DF1C()==0（0x3F061 的 bit7=1）、0x38D31==1 等；任一失败即提前 return → 无人设 gp-13C4=0xA → sub_9176 死等。
