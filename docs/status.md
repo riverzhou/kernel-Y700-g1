@@ -4046,3 +4046,15 @@ SAMPLE_DONE 07:07:37
 - #142 = #141(20s wait diag) + 在 timeout 分支通过 nvt_set_page/CTP_SPI_READ 读上述6个地址并打印 `DBG gate 0x%x: xx..`。build `nvtgate2` 57bea5a55；01:09:20 刷入。
 - 启动 y700-gateloop（150轮，resume 后 **sleep25** 让 NVT 20s wait 完成，避免再发生 rtcwake 过期；stopfile /tmp/gatestop），iter1 01:09:35。
 - 目的：timeout 时看哪个 gate（gp-159E / sub_DF1C=0x3F061 bits / 0x38D31 / gp-13C4 等）不符合。
+
+### 2026-12-27 01:09 第62轮：**首轮即抓 A1 timeout + gate 值**（#142）
+
+- 01:09:58，success1 后 `DBG wait` 20条(state A1 0x62 0x2B...), `DBG gate` 6条，firmware not NORMAL_RUN，01:10:01 `WDT all-0xFD/0xFE frame; reloading firmware`。
+- Gate 值（buf[1]=addr 值；0x2c288→31 8d 03=0x38D31✓ pointer验证）:
+  - 0x2c2d4 (gp-0x13C4) = **0x0D**（sub_9176 期待0xA）
+  - 0x2c0fa (gp-0x159E) = **0x00**（sub_9050 期待1）
+  - 0x2c288 ptr =0x38D31 ✓; 0x2c2dc ptr=0x38D30 ✓
+  - 0x2c567 (gp-0x1131) =0x01 → sub_2296()=true
+  - 0x3F061 = **0x00**（bit7=0,bit2=0）→ sub_DF1C() 返回1（期待0）
+- 结论：gate-chain 失败。0x3F061=0 → sub_DF1C()=1 → sub_9050 前置 gate 不满足（还有 gp-159E=0）→ sub_9050 不设 gp-13C4=0xA → sub_9176 等0xA 实际0xD，永远等不到。**是固件状态机 gate 死等，不是访谈时长/hardware挂起**。
+- 之后 WDT→vendor firmware reload 被触发。gateloop 继续（sleep25）；#142 diagnostic。
