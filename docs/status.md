@@ -4086,3 +4086,9 @@ SAMPLE_DONE 07:07:37
 - 0x3F062 恒 0x0e (all OK)、0x00? timeout had02; 待再看。
 - 充电日志（01:19:24 boot）：vbat4394mV、temp35C、fv4480mV、adapter_allow0x02 (vbus9V)，无直接对应。
 - gate4loop 继续（sleep25）。
+
+### 2026-12-27 01:21–01:22 第66轮：0x3F061 bit2 ↔ 充电无关
+
+- 失败 boot -2 (01:08:48) 的 charger stock-policy: adapter_allow=0x02 vbus=9000000uV, fcc=5.8A, temp33C, vbat4364mV — 与 OK boot(t34.5-35C, vbat4.376-4.394V) 一样有 vbus9V。
+- PRE 0x3F061 序列：04,04,1c,04 (bit2恒1)。值在变但 bit2=1。
+- 不是“充电器在线”。语义仍未知；下一步可看是否是某个硬件采样/计数器，或 firmware rc/reset group 的清零。
