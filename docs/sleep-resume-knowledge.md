@@ -466,3 +466,12 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - kmsgrab：能抓帧（`-vf hwdownload,format=x2rgb10 → png`），但 fb 是 UBWC modifier 0x500000000000001，kmsgrab 不解 UBWC，图呈噪声不能作证据（需与正常同法对照才知道）。
 - **长 DPMS-off 对照**（重要未测变量）：第7次屏在 suspend 前 idle 已熄，DPMS-off 的累计时长比 T2（仅2s）长很多。07:17 先短 DPMS 恢复（用户之前确认可恢复），然后 **纯 DPMS off 45s → on（无 s2idle，success 仍7）**。待用户视觉确认是否也条纹。
 - 若长纯 DPMS 也条纹 ⇒ 不是 s2idle-specific，是“长时间灭屏后首次 on”的路径。若正常 ⇒ 继续 s2idle 方向。
+
+## 32. T4' 第27次 s2idle：条纹 + WDT；**ICC/SSPP 全部同正常**
+
+- 07:31:15.036 PM exit → T7 DPMS-on 15.456（dup0 mc1 cc1 ac1 en1 act1 nmix2）→ T5 15.760（flush208c0）→ 用户确认条纹、黑屏亮背光。
+- 07:31:16.827 `Recover for fw reset, FD`；16.831 WDT all-FD reload → **A 同轮**（比 screen-on 晚 ~1.4s）。T7/T5 正常。
+- success27 sampler 116 样本：**ICC avg_bw=1270886（非0）**、core_clk 460000000；SSPP n2(t0+0.054s) 0a000320 active，240f0 于 +0.351s 变10030；均同 normal。
+- state：fb=100，plane0 sspp8 parallel 800x2560；diff T1 仅 fb/cursor。vbif T4 无 diff。core_irq计数正常增长。
+- **无 DSI debugfs**（只有 /sys/kernel/debug/clk/dsi* clk 文件）。
+- ⇒ 到目前：DPU blocks(早期)、DPU state、SSPP 20Hz、T7/T5、DSI_CFG2、PHY_CFG、ICC avg_bw、core_clk、vbif、clocks/regulators 在条纹时都正常。**测量手段只剩 PHY/DSI 的“after-enable 瞬态”未覆盖**（需要新的 diagnostic，或devmem）。
