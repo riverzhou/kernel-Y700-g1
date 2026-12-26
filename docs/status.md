@@ -4307,3 +4307,10 @@ SAMPLE_DONE 07:07:37
 - 无 DBG gate TIMEOUT、无 DBG WDT frames/WDT、SMMU=0、dpu error=0、WARNING=0 → **纯 B**。
 - 已下载 sampler success1/2/3（~1.7MB each; work/dpusamp/successN-148.txt）。success3 117 samples：变化只有 ctld0 flush/infd计数/lmd上电等正常模式，无异常。
 - ⇒ **DPU blocks（20Hz）正常 + DSI raw status 正常**；B 仍无解释，可能 PHY/panel 深层或未上报时序。
+
+### 2026-12-27 04:30 第107轮：#149 PHY_DBG 已刷机
+
+- 在 dsi_7nm_phy_enable 成功 return 前打 `PHY_DBG cmn_phy_status=%08x pll_common_status_one=%08x`（读 phy->base+CMN_PHY_STATUS、phy->pll_base+PLL_COMMON_STATUS_ONE）。
+- UTS #149 04:28:58；04:30:18 boot OK；重启后 y700-dpusamp 又部署 active。
+- 正常值：cmn_phy_status=00000001 (REFGEN READY), pll_common_status_one=00000022。
+- 等下一次 s2idle screen-on 条纹，看 PHY_DBG 是否偏离；DPU/DSI 已排除。
