@@ -4161,3 +4161,10 @@ SAMPLE_DONE 07:07:37
 - 03:12:45 state：crtc-0 enable1 active1 mode1600x2560, planes_changed1, color_mgmt_changed0（同 19:51 条纹 state）；DSI enabled dpms On bl_power0 brightness628。→ **黑屏背光时 DPMS 是 On**，不是 blanking；是显示硬件无内容（与 B 条纹同 resume）。
 - 03:15:20 SSH 可达 succ=12（未再 sleep）；下载 /tmp/incident-0312/journal_all.txt(528KB)、journal.txt、state 到 work/incident-0312。
 - ⇒ 用户“解锁失败”无 PAM auth 证据；更像显示/触摸失败（NVT A0 timeout）导致无法操作。需再问用户细节。
+
+### 2026-12-27 03:20 第79轮：#145 = #144 + 读 0x3F07F/0x3F04A（A0 INIT 诊断）
+
+- #144 WSL 基线加：gate 读取数组6→8，追加 0x3F07F、0x3F04A（helper PRE/OK 与 timeout inline 两处都改）。
+- WSL commit fa6455680，build #145 (03:19:29) `nvtgate5`，03:20:47 刷入 boot OK（success counter=0），无 loop。
+- 下次 timeout（希望 A0）会打印 0x3F07F bit4 与0x3F04A，加上旧 gate/state，区分卡在 sub_8F14 还是等 bit4 循环。
+- 等用户手动重测（12轮左右）。
