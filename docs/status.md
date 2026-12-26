@@ -3715,3 +3715,14 @@ SAMPLE_DONE 07:07:37
 - 已停 #130 race loop、flash 回 **#122**（17:48 up0）。
 - 四个 A 型方案（#124 flush→死锁；#126 PM notifier→太晚；#128 panel enabled guard→不触发；#129/#130 DSI power_on guard→TOCTOU）全失败。
 - 下一步候选：**彻底移除直接 drm_panel_* 的 recovery**（只记录 NVT fail，不再从 work 调 DRM）；至于触摸恢复可交给下一次正常 resume。需构建+故障注入试验确认不会造成更糟。
+
+### 2026-12-26 17:52–17:56 A型 第23轮：#131 移除直接 DRM panel reinit → race 下 pifail=0，A 型破坏路径消除（代价：NVT 自动恢复被去掉）
+
+- #131 = #122 + fail_normals + `nvt_schedule_panel_reinit()` 改为只打印 `%s; panel reinit disabled (no DRM calls)`，**不再 schedule nvt_panel_reinit_work**（nvt_panel_reinit_work 保留但永不调度）。
+  修正过一次错误：index 匹配到前向声明导致删掉一大段代码 build失败；reset 后匹配完整定义（含 `\n{`）修正。
+- 测试 #131：
+  - simple forced fail：`nvtfail=2 pifail=0 disabled=1 success=1`；随后正常 resume success1→2，nvtfail 保持2（无新增）→ nvt_check_fw_reset_state 成功（NVT normal），
+  - race 3 次：RUN_1 success4 pifail0 disabled2；RUN_2 success6 pifail0 disabled3；RUN_3 success8 pifail0 disabled4，dpuerr0。→ 之前必现 -22 的时序现在 **pifail=0**。
+- **A 型直接根因路径（NVT timeout→work 直接 drm_panel_*→DSI -22/110、PLL imbalance、init fail）已消除**；
+  但代价是：NVT timeout 时不再自动做 panel reinit 恢复，只保留日志；可能触摸要等下一次正常 resume（forced fail 试验里下一次 resume 的 check 成功）。
+- 当前设备 #131（非正式实验，up8 success8）；正式仍 #122。是否把它正式化需确认这个 tradeoff。
