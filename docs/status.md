@@ -3989,3 +3989,9 @@ SAMPLE_DONE 07:07:37
   （chip id 0x3F004、swrst 0x3F0FE、boot_rdy 0x3F10D、crc 0x3F100..133 等），**没有 0x3F061 位义**。
 - 该参考的有用模式：下载阶段编号诊断/回读（tx_auto_copy 0x56、ilm_length）等，和 A 的根因无直接。
 - 这部分线索到此；A 型待后续（等 #139 20s diag 或更多证据）。snaploop 继续。
+
+### 2026-12-26 20:16 第52轮：第4组 SMMU fault 20:16:08；间隔不定
+
+- 批次: 20:07:11, 20:08:29, 20:11:31, 20:16:08（间隔78s/182s/277s，不固定）；20:16:08 iova=0xf9fc…, FSYNR S1CBNDX=0x5c?（cbfrsynra0x1c01）。
+- snaploop 22份，success46，smmu40（每组10）。snapshot标准化hash仍一致（无异常）。
+- 用户仍无 stripe 报告。
