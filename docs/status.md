@@ -4002,3 +4002,8 @@ SAMPLE_DONE 07:07:37
 - #141 = #140(无0069) + diag 20s wait/每1s log NORMAL_RUN state（重加 #139 的 diag）。build `nvtwait20c`，20:20:53 刷入。
 - 启动 `y700-waitloop`（150轮，awake sleep5，stopfile /tmp/waitstop）；iter1 20:21:07，iter2 20:21:20。
 - 目标：抓 A1 timeout 时 `DBG wait NORMAL_RUN retry=N state=0xA1...`，看 20s 内是否到 A3。
+
+### 2026-12-26 20:27 第54轮：#141 waitloop 29轮，尚未命中 A1 timeout
+
+- 20:27:15 success29，diag DBG wait NORMAL_RUN=0，nvtfail=0，无 WDT。
+- waitloop 继续（150轮）；SMMU/stripe 暂无新信息。
