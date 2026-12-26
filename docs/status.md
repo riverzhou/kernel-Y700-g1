@@ -4092,3 +4092,11 @@ SAMPLE_DONE 07:07:37
 - 失败 boot -2 (01:08:48) 的 charger stock-policy: adapter_allow=0x02 vbus=9000000uV, fcc=5.8A, temp33C, vbat4364mV — 与 OK boot(t34.5-35C, vbat4.376-4.394V) 一样有 vbus9V。
 - PRE 0x3F061 序列：04,04,1c,04 (bit2恒1)。值在变但 bit2=1。
 - 不是“充电器在线”。语义仍未知；下一步可看是否是某个硬件采样/计数器，或 firmware rc/reset group 的清零。
+
+### 2026-12-27 01:28 第67轮：元宝 NVT 调研（0x3F061 无公开语义；REK 是固件自推进）
+
+- 元宝在 99degree/Rasenkai/LineageOS nt36xxx 源码全文搜 `3F061/3F062/3F06` → **无命中**，无公开命名/位义。公开命名只有同区其它地址：BOOT_RDY 0x3F10D、SWRST_N8 0x3F0FE、SPI_RD_FAST 0x3F310、CHIP_VER_TRIM 0x3F004、CRC/download 0x3F100...。
+- 公开源码确认 reset 枚举：A0 RESET_STATE_INIT、A1 RESET_STATE_REK（ReK baseline）、A2 RESET_STATE_REK_FINISH（baseline ready）、A3 NORMAL_RUN。
+- vendor 正常流程：nvt_fw_crc_enable 清 RESET_COMPLETE 并写 HOST_CMD 0xAE（下载用）、nvt_boot_ready 写 BOOT_RDY=1；**未见 REK 完成后 host 还需 ACK/命令**（0xAE 不是 REK ACK）→ REK→A3 由固件自己推进；0.5s vendor poll 下卡20s 更像固件内部状态机。
+- 可对照源码：github Rasenkai/caf-tsoft-Novatek-nt36xxx、99degree/linux nt36xxx、LineageOS android_kernel_xiaomi_sm6250 nt36xxx_spi、android googlesource google-modules/touch/novatek_touch、lore nt36xxx v10 RFC。
+- 未找到 NT36523 s2idle 卡 A1 公开 issue/根因。
