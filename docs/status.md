@@ -3400,3 +3400,20 @@ SAMPLE_DONE 07:07:37
   用户“似乎有条纹”但日志无对应 error（未确认）。
 - 结论：A1 初始化超时最可能不是卡死，而是 **500ms 等待太短**（REK/baseline 较慢时误判）→
   reinit 与下一 suspend 并发把局部超时放大。放宽到2s后 50 次全过。**仍需更多轮/用户观察确认。**
+
+### 2026-12-26 11:25–11:55 音频杂音定位：#102 后仍复现；**不是 PAUSE 轮询超时太短**（#103/#104 否定）
+
+- 复现：rtcwake5 suspend → 唤醒后（等足够久）发 uinput KEY_VOLUMEUP → 音量从0.55→0.67 → 日志
+  `cs35l45 4-0030/31: Failed to set mailbox cmd 1 (status 0)` + `Asoc PRE_PMD ... -42`；用户确认随后**持续杂音**。
+  - `CSPL_MBOX_STS_RUNNING=0, PAUSED=1` → 日志的 status0 是 RUNNING；稍后读 `DSP_MBOX_2(0x11004)=1` PAUSED。
+  - bad-state DAPM：`SPK1 AMP/AMP Enable/AMP_INTP/ASP_EN/ASP_RX1/RX2` 全 On → DAPM PRE_PMD 失败使功放路径滞留 On、无流持续杂音。
+  - regmap `cache_only=N cache_dirty=N`（写确实到硬件）；cs_dsp debugfs 仍 `booted=Y running=Y hibernating=N`。
+- 超时假设测试：`cs35l45_set_cspl_mbox_cmd` 5×1ms → 200×1ms(#103 audio1 → 11:42:16 仍失败) → 2000×1ms(#104 audio2 → 11:49:54/57 user volume 调仍失败，status0)。
+  → **不是等5ms太短；DSP 过2秒仍 RUNNING，拒绝/无法完成 PAUSE**。这两个诊断 build 只用于测量，不是修复。
+- 寄存器对比（#104 重启后 GDM 未播放 good vs 刚失败 bad）：关键 regs 完全一致：
+  PWRMGT_CTL(0x2900)=2, DSP_MBOX_2=1, DSP_VIRT1_MBOX_1=0, DSP1_CORE_SOFT_RESET=0, DSP1_CCM_CORE_CONTROL=0x81。
+  不同的大多是 DSP 运行内存 0x28xxxxx 及最后播放的 REFCLK_INPUT(0x2c04 0x430→0x510)/GLOBAL_SAMPLE_RATE(0x2c0c 3→4)。
+  → 没有 DSP 被硬复位/丢固件/掉电的静态证据。
+- 其它对照：pw-play 播 100ms/0.5s/1s/3s tone 在 wake 后不触发这个错误；uinput 音量键触发的 GNOME 音量提示音路径才触发。
+  （canberra-gtk-play 直接跑被 X/Wayland 授权挡住，没成功对照。）
+- 结论待做：根因还在查（不是时间、不是 cache、不是简单状态丢失）。下一条路：查唤醒后 **DSP 时钟/供电/复位或 cs_dsp/DAPM 状态机不匹配**。
