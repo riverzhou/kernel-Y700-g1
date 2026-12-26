@@ -3814,3 +3814,12 @@ SAMPLE_DONE 07:07:37
 - AGENTS.md §0 新增最高原则：**不要把精力浪费在非合规的“瞎折腾”上；优先为社区/上游做可用贡献**；
   自己的不合规 patch 要从正式源码树和 patches/ 整体删除（不是 no-op 掩盖），只留教训。
 - README 更新为 r18/#134（源码已构建待刷；boot 仍 #133）。
+
+### 2026-12-26 19:10 目标①首轮审核矩阵：docs/sm8250-community-audit.md（第30轮）
+
+- 设备 SSH 仍不可达 → #134 尚未刷机。
+- 审核结论：C-PHY master-only、LANE_CFG1 已覆盖；CTL/LM v5 低契合不吸收；**可吸收候选（待先审源码+实测）**：
+  DSI AHB clock msm-next `5d803e181196`（标准省电修复，非 B）、q6asm CVE-2026-43204、ath11k SSR CVE-2026-74407、ath11k unbalanced IRQ、hci_qca wakeup SSR。
+- hash 祖先核对：q6asm/ath11k/AHB commit 不在本地 repo；C-PHY 4e895c4f60 是 ancestor。
+- 一手已读：CTL/LM v5 3/4、AHB clock Oct14 讨论/原 patch size(+127/-9)；其它仍 volunteer 元宝。
+- 本轮仅文档，无代码修改/无测试；README 链接已加。goal 保持 active。

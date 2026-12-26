@@ -15,7 +15,7 @@
 > 最高原则：**禁止非通行/非合规 hack；不要把精力浪费在瞎折腾上，优先给社区/上游做可贡献的修复**
 > （详见 AGENTS.md §0、docs/lessons-learned.md、docs/fix-inventory.md §E）。
 > **当前唯一待办**：A 型（NVT timeout/WDT 根因，未解）；B 型（无日志横向色带，未解）。调研/思路见 [docs/s2idle-ab-research.md](docs/s2idle-ab-research.md)。
-> 社区 SM8250 修复见 [docs/sm8250-community-fixes.md](sm8250-community-fixes.md)。boot i2c 挂死 / 蓝牙 hci0 timeout 列为已知问题，仅社区调研。
+> 社区 SM8250 修复见 [docs/sm8250-community-fixes.md](sm8250-community-fixes.md)；审核矩阵（吸收建议/已验证是否在树）见 [docs/sm8250-community-audit.md](sm8250-community-audit.md)。boot i2c 挂死 / 蓝牙 hci0 timeout 列为已知问题，仅社区调研。
 > 详细见 docs/status.md 末尾。
 
 > **2026-12-24 最终状态：r6 / kernel #61（标准 GDM/GNOME）** — **r6 是文档、配置
