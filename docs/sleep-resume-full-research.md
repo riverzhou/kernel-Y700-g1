@@ -144,3 +144,11 @@
 - 刚才想拿当前 #152 的 sspp/9 比：当前 `dpms=Off`, `crtc-0 active=0` → sspp/9 全0属正常，不能作为差异。
 - ⇒ 需要用**正常 active** 的 SSPP 寄存器做基线，并在故障时再采（高采样或事件触发），确认 SSPP（源管线：格式/多重矩形/缩放/地址/UBWC）是否曾异常。
 - 这项缺口意味着前面“DPU 全部 blocks 正常”的说法要修正为“DPU blocks(除SSPP外的31块)正常；**SSPP 未经20Hz验证**”。
+
+## 8. 第125轮：incident-0352 SSPP dump 的静态解码
+
+- `work/incident-0352/state`（文件名是 state 不是 state.txt）与 `blockdiag-147/baseline-state.txt` 的 diff：
+  仅 fb id 101→99、fb start 0010d308 vs 001125a2、cursor 位置/src 尺寸变化（512x512+1598+1440 vs +1590+1432；2x512 vs 10x512）。
+  → **active plane-0 的 state 相同**：format=XR30, modifier=0x500000000000001, 1600x2560, stage=1, sspp_8 (DMA0), multirect parallel, src0=800x2560+0+0, src1=800x2560+800+0。
+- incident dump 的 active SSPP（debugfs sspp/9）src_blk： [24000] `0a000320`(0xa00=2560,0x320=800) 与 state 的 800x2560 一致；似乎无异常（如地址 030b7000 等来自 fb；与 baseline 的差别只是 fb 地址）。
+- 注意：以上是“语义上合理 + state 正常”；**没有同时间正常 active 的 sspp/9 对照 dump**，仍需在计划中补基线/故障同采（20Hz 或事件触发）。
