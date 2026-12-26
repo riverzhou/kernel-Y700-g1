@@ -309,3 +309,12 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
   `45d43c19f7d28e986e66e33283a80920310ff8abcba1ac50375bbddf63aec5b4`。
 - 验证：2 秒 DPMS off→on 后触摸正常，NVT error/WARNING 0。s2idle 路径的 always-upload 触摸恢复
   已在 #96/#97 对照验证。
+
+### 2026-12-26 09:50 #101 / dpu2：0083 修 DPU CRTC frame-done timeout（frame_pending 顺序）
+
+- `0083-drm-msm-dpu-count-the-pending-frame-before-kicking-it-off.patch`（WSL `497b60a96`）：
+  上游 2026-10-13 Michael Burch。`dpu_crtc_commit_kickoff` 先 `atomic_inc(frame_pending)` 再 kickoff；
+  clone-mode kickoff 失败则 `atomic_dec` 回退；删除原来的 kickoff 后 increment。
+  修 `frame done wait timed out;frame_pending1`（在 #100 的50次 s2idle 里出现1次）。
+- #101 / `boot-y700-7.3.10-dpu2.img` sha256 `a87f0e8a79894a74e855793917cef746add9010b31708328d1d42db57dcac290`。
+- 验证：#101 50 次 rtcwake20 s2idle：success50，fdto=0，enc35=0，btto=0；但 nvt=39（A1 timeout+reinit 与下一次 suspend 并发，见 docs/status.md）。
