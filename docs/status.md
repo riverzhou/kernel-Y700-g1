@@ -4078,3 +4078,11 @@ SAMPLE_DONE 07:07:37
   timeout previous 0x00. → bit2 already 1 before wait on success → **条件差异（不是成功后才置位）**。
 - OK: bytes 0x3f061/62=04,0e (u16 0x0E04); timeout =00,02 (0x0200) → 可能是值/计数器，语义未知。
 - 当前 gate4loop 继续；success1 PRE月04。
+
+### 2026-12-27 01:20–01:21 第65轮：#144 PRE 0x3F061 不固定：0x04→0x1c，bit2 均=1；timeout 0x00
+
+- 01:19:24 / 01:20:11 PRE 0x3F061=0x04；01:20:43 PRE=**0x1c**（0b11100）→ bit2=1,其他位在变。
+  → 不是固定 flag，是状态位/计数；**bit2 在成功PRE一直为1**；timeout 时为0x00。
+- 0x3F062 恒 0x0e (all OK)、0x00? timeout had02; 待再看。
+- 充电日志（01:19:24 boot）：vbat4394mV、temp35C、fv4480mV、adapter_allow0x02 (vbus9V)，无直接对应。
+- gate4loop 继续（sleep25）。
