@@ -4591,3 +4591,10 @@ SAMPLE_DONE 07:07:37
 - 07:06:57.464 `nvt_check_fw_reset_state: error, retry=201, buf[1]=0xA1, 0x66,0x2B,0x23,0x20` → firmware not NORMAL_RUN；07:06:57.516 `Recover for fw reset, FD`；07:06:58.028 `WDT all-0xFD/0xFE frame; reloading firmware`。
 - 该轮 T7/T5/DSI_CFG2 仍同正常（dpms-on 54.952；T5 218c0→800218c0；PLANE 9080/8e80）。
 - 等待用户视觉：是否有条纹/黑屏（对 A/B 关系重要）。
+
+### 2026-12-27 07:06:54 T4 第4次条纹现场：T7/T5/DSI/PHY 同正常；A1 timeout+WDT
+
+- 用户：“这次又条纹了，闪了一下黑屏亮背光”。立即取证 work/incident-0706（state/sspp9/clk/reg/runtime/journal）。
+- T7/T5/DSI/PHY 同 T2 正常；state 仅 fb/cursor；sspp9 地址+240d0..f0 动态值（同前几轮正常变化）；clk/reg diff无关；runtime active；errs0。
+- A：07:06:57.464 A1 retry201；57.516 WDT FD；58.028 all-FD reload。A+B同现。
+- H1/H7/H2 未获支持。

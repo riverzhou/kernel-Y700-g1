@@ -427,3 +427,15 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - T5：07:04:01 ENABLE_IN flush=218c0 intf0 → END 800218c0 intf6 → **与 T2 正常 on 完全相同**（与 boot 的 208c0 差 0x1000 是正常差别）。
 - PHY/DSI/ORDER 全部同 T2。
 - ⇒ 本次（若用户无条纹）没抓到 H1/H7/H2 的直接差异。**仍需问用户是否看到条纹**。
+
+## 29. T4 现场（第4次 s2idle，07:06:54 resume，用户确认条纹→闪黑背光亮）
+
+- 时间：07:06:44.427 entry → 07:06:54.543 exit；screen on 07:06:54.96；07:06:57.464 `nvt_check_fw_reset_state retry=201 buf[1]=0xA1 (66 2B 23 20)` → firmware not NORMAL_RUN；07:06:57.516 `Recover for fw reset, FD`；58.028 WDT all-FD reload。**A 与 B 同轮再次同现**（WDT 在 screen-on 后 ~2.5s）。
+- 但该轮 **T7/T5/DSI_CFG2/PHY 全部同正常**（07:06:54.95 on：dup0 mc1 cc1 ac1 en1 act1 nmix2→POST nmix2；PLANE 9080/8e80；T5 218c0→800218c0 intf6；DSI_CFG2 ctrl0x173）。
+- T4 现场 dump（`work/incident-0706/`）：
+  - state：fb=100，plane0 仍 XR30/modifier UBWC/800x2560×2/sspp8 parallel；diff T1 仅 fb/cursor（同 T2/T3）
+  - sspp9：地址随 fb 变；`[240d0] 00046bc0 ... [240e0] 00046373 ... [240f0] ...05a005a0`，与前几轮 normal 一样变动；非配置项（offset 无 DPU6 定义命名，疑似动态 counter）
+  - clk_summary diff：只 CPU freq/UFS 等无关；regulator diff：mmc-phy/ufs phy 等非显示；runtime display active 同
+  - WARNING/DPU error/SMMU=0；dpms On bl=0
+- ⇒ **H1（T7 flags/num_mixers/pipe handles）、H7、H2（pending masks）在本轮没有支持证据**；T7/T5/DSI/PHY 捕获不到这次 B。
+- 仍需思考：B 发生时这些寄存器/软件状态都正常 → 可能不是 DPU/DSI 配置、可能是时序/模拟/panel，或我们的探针时机未覆盖。
