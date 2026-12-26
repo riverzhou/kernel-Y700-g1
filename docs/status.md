@@ -4149,3 +4149,15 @@ SAMPLE_DONE 07:07:37
 - 03:12:45 状态：DSI enabled, dpms=On, bl_power=0, brightness=628; gnome-shell 1677 alive, gdm active; session user LockedHint=no；6 input event nodes。→ 屏幕是背光亮但内容黑（用户描述）。
 - 已保存设备 `/tmp/incident-0312/{time,state,journal.txt,journal_all.txt}`（未拷出）；记录时设备再次不可达（可能又 suspend）。
 - 意义：B 型条纹可在 **无 SMMU fault** 时出现，且与 NVT timeout(A0) 同次 resume；与17:07条纹带NVT WDT 一起 → B 与 A/NVT或 resume公共环节相关可能性↑（非证明）。
+
+### 2026-12-27 03:15 第77轮 03:11 现场补充（日志已保存 work/incident-0312，不入git）
+
+- 03:11:50.306 `Power key pressed short` 唤醒（systemd-logind）；03:11:50.32 PM suspend exit.
+- python3[1376] = `/usr/local/sbin/y700-screen-toggle.py`（背光空闲/Power key切换；resume 时按 success_count 变化调 org.gnome.ScreenSaver.SetActive(false)）
+  → 03:11:50.84 “resume detected(success=12); forcing screen on”；03:11:51.11 “gnome screen saver inactive / screen on”。
+  - 03:14:51 “gnome screen saver active (DPMS off)” = 180s idle 后的正常 DPMS off。
+- **没有 gdm/gnome-shell/PAM 的 unlock/login 失败日志**；03:11:45–03:12:20 窗口内只有 helper 的 screen on 记录。gdm active；session LockedHint=no。
+- 03:11:53.268 NVT timeout retry=201 buf[1]=0xA0, 0x01,0x2B,0x23,0x20 → firmware not NORMAL_RUN；无 dmesg 其它显示错误.
+- 03:12:45 state：crtc-0 enable1 active1 mode1600x2560, planes_changed1, color_mgmt_changed0（同 19:51 条纹 state）；DSI enabled dpms On bl_power0 brightness628。→ **黑屏背光时 DPMS 是 On**，不是 blanking；是显示硬件无内容（与 B 条纹同 resume）。
+- 03:15:20 SSH 可达 succ=12（未再 sleep）；下载 /tmp/incident-0312/journal_all.txt(528KB)、journal.txt、state 到 work/incident-0312。
+- ⇒ 用户“解锁失败”无 PAM auth 证据；更像显示/触摸失败（NVT A0 timeout）导致无法操作。需再问用户细节。
