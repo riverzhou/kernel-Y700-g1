@@ -3823,3 +3823,14 @@ SAMPLE_DONE 07:07:37
 - hash 祖先核对：q6asm/ath11k/AHB commit 不在本地 repo；C-PHY 4e895c4f60 是 ancestor。
 - 一手已读：CTL/LM v5 3/4、AHB clock Oct14 讨论/原 patch size(+127/-9)；其它仍 volunteer 元宝。
 - 本轮仅文档，无代码修改/无测试；README 链接已加。goal 保持 active。
+
+### 2026-12-26 19:12–19:17 设备已醒：刷 #134；吸收第一个社区 patch（AHB clock）→ #135 / 0088
+
+- 用户唤醒设备；goal 恢复 active，上限 30→230。
+- 刷 #134 nvtclean1 → boot 成功（UTS #134）。确认 0076/0077 hack 代码彻底删除版可启动。
+- 目标①第一步：吸收 **msm-next 5d803e181196 (AHB clock s2idle fix)**：
+  - 下载最终 commit 完整 diff 到 work/ahb-clock.patch（+127/−9，dsi_phy.c/.h）；`git apply --check` OK → `git am --3way` 保留作者。
+  - 我们的树 HEAD commit 56c59d8a7；build #135 `ahbfix1` 成功；flash #135 boot OK（19:16 up0）。
+  - 一轮 s2idle：success=1 fail=0；journalctl grep mdss_ahb|dsi_phy|WARNING|Call trace = 0。
+  - 导出 patches/0088-drm-msm-dsi-fix-AHB-clock-staying-enabled-across-suspend.patch。
+- README 更新 r19/#135；这条是社区吸收（标准、省电，不是 B 原因）。
