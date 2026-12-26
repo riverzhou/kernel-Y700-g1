@@ -4639,3 +4639,7 @@ SAMPLE_DONE 07:07:37
 ### 2026-12-27 07:21:31 T3 第10次（succ=10）：正常
 
 - entry21:22.014 exit21:31.119；T7 on31.550 dup0 mc1 cc1 ac1 nmix2；T5 208c0；SSPP n3 active；无WDT。用户正常唤醒。→ 第11次。
+
+### 2026-12-27 07:22:17 T3 第11次（succ=11）：正常 → 第12次
+
+- 用户正常唤醒；sampler 115样本已存 work/dpusamp3-success11.txt。→ 第12次已调度。
