@@ -3855,3 +3855,9 @@ SAMPLE_DONE 07:07:37
 - #135 的 `nvt_ts_resume` 在 ret!=0 后仍 `nvt_irq_enable(true)`/bTouchIsAwake=1 → 可能 baseline 中开 IRQ→0xFD→WDT。
 - 下一步：test-only kernel 把 NORMAL_RUN wait 2s→20s 并周期 log state，看是否只是慢（然后才讨论是否是合理超时）或永久 stuck；
   同时确认是否多次 resume 触发重复 upload。未改代码。
+
+### 2026-12-26 19:33 用户要求：测试期间临时开启 GDM 自动登录
+
+- `/etc/gdm3/custom.conf`：WaylandEnable=true, AutomaticLoginEnable=true, AutomaticLogin=<user>（username 不入库）；原配置已备份 `custom.conf.y700-autologin-backup2`。
+- 重启 gdm3 后自动登录成功：gnome-shell --mode=ubuntu 运行，session 属于 seat0 用户会话。
+- **测试完需恢复该备份并重启 gdm3**（README 正式状态仍写“std GDM 手动登录”）；此临时状态勿发布。
