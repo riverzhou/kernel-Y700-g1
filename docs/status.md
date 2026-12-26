@@ -3641,3 +3641,11 @@ SAMPLE_DONE 07:07:37
 - 重定位旧条纹 boot 为 journal -5（15:00–15:51）：NVT/panel error 0，有104条 panel unprepare 日志 → B 确实没走 NVT路径。
 - 查 #90/#92（0078）曾加“resume pre-peek NORMAL_RUN 就跳过 nvt_update_firmware”，但 #99/#100 因跳过上传导致触摸死而 revert（0078 作废）。
   当前 #122 nvt_ts_resume 无条件上传 + wait2s(0084) 是已知折中；NVT timeout 仍可能发生 → 0076/0077 的 panel reinit 恢复路径仍需修（但不得直接乱调 DRM panel API，也不能在 suspend回调 flush_work）。
+
+### 2026-12-26 16:30 屏幕目标 第9轮：新 B 候选——DSPP gamma/PCC LUT 未恢复（posterize 色带）?
+
+- 照片大块色带也像 DPU color management（DSPP PCC/GC gamma LUT）错/丢后的 posterization，而非 UBWC 噪声。
+- 源码：dpu_crtc_atomic_begin → `_dpu_crtc_setup_cp_blocks(crtc)`：
+  `if (!state->color_mgmt_changed && !drm_atomic_crtc_needs_modeset(state)) return;` 然后 setup PCC/GC 并 flush。
+  → 若 s2idle resume 的 commit 带 needs_modeset 则会重写，简单“LUT没重写”不成立；但 resume 的 commit 是否真的 needs_modeset、
+  DSPP flush 次序是否安全还需确认。可测：在条纹时读 DSPP/PCC/GC 寄存器对比正常态（loop6 的 dsppd dump 每轮乱变，可能因读时未供电，不能直接用）。
