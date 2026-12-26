@@ -226,3 +226,13 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - `drm_mode_config_reset()` 文档注释明确：“drm_private_obj structures are expected to be stable across suspend/resume cycles, and drm_mode_config_reset() does not affect these.” → DPU 的 `dpu_global_state`（pingpong/mixer/ctl/sspp 等到 crtc 的分配表）**不被 reset**。
 - 但 `drm_atomic_commit(state)`（drm_atomic.c:1854）开头会 **`drm_atomic_check_only(state)`** → 跑 `atomic_check`（dpu_kms atomic_check 会重建）；DPU 代码用 `dpu_kms_get_global_state(s)` → `drm_atomic_get_private_obj_state()` 按需分配/duplicate private state（`dpu_kms_global_duplicate_state` = kmemdup obj->state）。
 - ⇒ resume duplicated-state commit 会重新走 check，global state 不缺/会更新；该疑点排除。
+
+## 14. 第134轮：上游对 “delayed video enable” 改动的讨论（Shio cd0333a595 的来源对照）
+
+- 找到 2026-09-11 RFC 09/10 "drm/msm/dsi: separate host link enable from video stream enable"（YİĞİTCAN KAVAKLI）：
+  - 理由几乎相同：video mode DSI 的 host enable 在 atomic_pre_enable 就启动 video engine；panel prepare 发送 DCS sleep-out/初始化时并发 video → DMA timeouts(-110)。建议 pre_enable 留 command mode、atomic_enable 开 video。
+  - 它新增 `msm_dsi_host_enable_video()`，pre_enable 的 host enable 改成 `dsi_op_mode_config(false,true)`，atomic_enable 调 `enable_video()`。
+- Dmitry Baryshkov 回复（09-14）：“I've not seen this kind of issue with the DSI mode panels. Do you have a more exact issue description or a downstream reference? ... This sounds plausible, but I'd like to check it out.”
+  → 上游对该改法持怀疑，RFC 未合入。
+- 我们树的 ShioUmiusi commit cd0333a595（2026-11-07，“drm/msm/dsi: start video mode after the panel has been initialised”）实现相同思路（移动 `msm_dsi_host_enable` 到 dsi_mgr_bridge_enable；pre_enable 只 power_on）。
+- → 这是**本地（非上游）顺序改动**，可能是 B 的可疑点：需在 #154 ORDER 里确认它实际造成的顺序（DPU encoder KICKOFF 早于 DSI video）；不过正常 boot/纯 DPMS 也用它，看是否是 s2idle 状态才放大。
