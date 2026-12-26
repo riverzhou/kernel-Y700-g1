@@ -4609,3 +4609,5 @@ SAMPLE_DONE 07:07:37
 
 - success6 133样本；t0=07:12:17.428，PM exit 17.079 → exit+0.432s SSPP active，240f0→10030 +0.372s。同 success5 形态，正常。无 WDT等。
 - 发起第7次。
+
+- 第7次：直接用 SSH 的 systemctl suspend 挂住未生效；改用 `systemd-run --on-active=1 --unit=y700-sleep7 --collect systemctl suspend` 后设备已睡（NO_CATCH）。
