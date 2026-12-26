@@ -3875,3 +3875,9 @@ SAMPLE_DONE 07:07:37
   - #136 20s 诊断已 build 但未刷，reset 丢弃（先逆向再决定）。
 - #138 nvtrestore2 已刷：boot OK（19:31）；1 轮 s2idle success1 fail0 err0。
 - 另：用户要求测试便利 → GDM 临时 auto-login on（Wayland; backup2；见上条）。
+
+### 2026-12-26 19:40 第35轮：IDA headless 反汇编 vendor vmlinux + ILM；A 状态写入路径续查
+
+- vendor vmlinux 用 IDA MCP Hex-Rays 得 C 伪码确认（见上条 #137/#138 逆向结果）。
+- ILM: 直接 0x2FE60 写只有失败状态 9F/8F/00/8E/9E；0xA1..A3只传给 nullsub_4(ret)，不写；sub_5382 的 base=0x2FE00 -> 写2FEA0，不是 reset state。见 docs/nt36523-firmware-notes.md 末尾。
+- 下一步找 base 0x2FE00+0x60 的间接写（正常状态）。本轮无代码/设备改动。

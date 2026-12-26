@@ -61,3 +61,17 @@ IDA 搜 immediates 0x2F000–0x31000 得 169 条；其中：
   （参数含 2、1 等）并在 0x2FE78 写0。这像是 RESET/FW-info/事件缓冲的一组字段写入。
 - 仍需：把 0x2FE00 区各 offset 对到驱动 mem_map 的名字；找写 0xA0–0xA3 的代码/延迟状态机。
   （IDA 无 NDS32 Hex-Rays，以上是读 IDA 反汇编；radare2 也一致。）
+
+### 2026-12-26 19:40 ILM xref 续查（IDA headless；无 Hex-Rays，NDS32 反汇编）
+
+- `RESET_COMPLETE`(host读 0x2FE60..65，检查buf[1]=**0x2FE61**) 的直接 immediate store 只有 5 处：
+  - sub_56E 0x57a: 写 0x9F 到 2FE60（+r6 low/high 到 2FE61/62）；
+  - sub_698 0x6c0: 写 0x8F；sub_758 0x812: 写 0x00；sub_88FE 0x8920/0x8934: 写 0x8E / 0x9E（sub_8938 往2FE61写-1）。
+  这些都不是正常状态 0xA1/A2/A3。
+- 0x2FE61/62/63 直接 immediate 也只出现在上述失败/异常写者。
+- 0xA1/A2/A3 常量出现在 `sub_9AD6`（0x9af4/9b00/9b0c）、`sub_B494`（0xb4a6/b4b2/b4d4）等，但都是 `mov r0,#9; mov r1,#0xA1..; jal nullsub_4`
+  → `nullsub_4` 位于 0x98CC 仅 `ret lp`（编译掉/占位），**不写状态**。
+- 之前猜测 `sub_5382` 写 reset state：查 `[gp-0x105C]` 由 sub_45A2→`jal sub_867E`返回；sub_867E→sub_E630 `movi r0,#0x2FE00; ret`。
+  所以 sub_5382 写的是 `0x2FE00+0xA0..=0x2FEA0..` 一组字段（16-bit 状态来自 `gp+0x8E0`），**不是 host 读的 0x2FE61**。纠正早先猜测。
+- 学到的：`gp+0x8E0` 两个写者 sub_7012(0x70b8, 写 gp-0x14B4 的值)/sub_7CD8(0x7e80, 写0x7D) → 它也非 host reset state。
+- 下一步：正常 0xA1/A2/A3 很可能通过 base 0x2FE00+0x60 的指针/间接 store（或 DMA）；需找 sub_E630 的调用者/在该区域内基于base+0x60的写。
