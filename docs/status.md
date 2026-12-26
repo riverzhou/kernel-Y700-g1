@@ -4708,3 +4708,8 @@ SAMPLE_DONE 07:07:37
 ### 2026-12-27 07:46:24 #158 第1次（succ=1）：正常；sampler4 成功 58样本/8.07MB
 
 - 全量数据：31 blocks+8 SSPP+DSI0/1 28regs+PHY0/1 raw+ICC。
+
+### 2026-12-27 07:48:16 #158 第2次（succ=2）：正常；DSI_SHIFT=4 修正版 sampler 重启
+
+- PM exit16.772，T7 on17.197，T5 218c0（有 cursor），无 WDT；用户确认正常。
+- 期间发现 DSI devmem 相对 header offset 整体 +4（共19+9项核对）；修正 sampler 并重启 started2。
