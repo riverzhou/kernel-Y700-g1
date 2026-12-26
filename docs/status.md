@@ -4473,3 +4473,9 @@ SAMPLE_DONE 07:07:37
 
 - 整合现象(A/B)、硬证据/时间线、suspend/resume 全调用链、touch follower、vendor 约束、覆盖矩阵、疑点、试验计划、诊断build状态与关键证据路径。
 - 明确：研究尚未彻底到“所有细节都把握”（SSPP高频/video后DSI/PHY配置/clk/regulator/vendor对比等缺口），结论保持未解。
+
+### 2026-12-27 06:20 研究：s2idle 后 screen-on 有两种触发路径
+
+- 04:16 (boot -5): helper resume detected09.656→SetActive(false)→sample12 09.687 DPU上电→screen on09.693；20Hz sample0-11全0→无DRM resume auto-on（saved state inactive）→helper 普通DPMS on 仍条纹。
+- 05:53: DSI_CFG25.831 < helper resume detected25.880 → DRM resume commit（saved state active）点亮。→ 两条路径都条纹。
+- 结论：不是userspace DPMS on本身，是s2idle后的状态；记录下次测试前屏幕是否已idle熄灭、区分路径。
