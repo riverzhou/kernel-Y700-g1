@@ -4498,3 +4498,8 @@ SAMPLE_DONE 07:07:37
 - «compute the CRTC bandwidth from the state being checked» (480ba24aa340, applied msm-next 2026-10): 我们 calc_bw 已用 drm_atomic_crtc_state_for_each_plane_state → 已有。
 - 但 _dpu_core_perf_calc_clk 仍用 drm_atomic_crtc_for_each_plane(plane,crtc)/plane->state → resume/DPMS-on committed plane 可能旧/无 → 只 mode_clk，可能低估 core_clk（新疑点）。
 - «fix mismatch between power and frequency»: 我们 dpu_runtime_suspend 无 dev_pm_opp_set_rate(0) → 不适用。
+
+### 2026-12-27 06:55 第136轮续：DPU pending-flush 补丁核对（新强线索）
+
+- «clear pending flush state before physical cleanup» (2026-08) 未入 7.3.10（phys_cleanup reset前无clear）；Dmitry Reviewed 后发现破坏 sc7180 4个IGT → 未合。机制：stale pending flush 阻止 re-enable 后第一次 commit → 时序与B很像。
+- «clear pending peripheral flush state» 已合 2026-09-14；我们 7.3.10 dpu_hw_ctl.c:121 已含 pending_periph_flush_mask=0 → 已有。
