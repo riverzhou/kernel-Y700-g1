@@ -182,3 +182,18 @@
 ### 9.1 7.3.11 stable changelog 核对（2026-12-23 发布）
 
 - 拉取 kernel.org ChangeLog-7.3.11 并 grep `drm/msm/dpu/dsi`：**0 条**，本轮 stable 没有 msm 显示修复可回迁。
+
+## 10. 2026-12-26 19:30 第33轮：A 型根因线索（REK baseline）与下一步诊断
+
+- 历史 timeout 的 `nvt_check_fw_reset_state` 日志：**`buf[1]=0xA1` = RESET_STATE_REK（baseline 标定中）**；
+  不是 0xA0（reset）也不是坏值。枚举：0xA0 INIT → 0xA1 REK → 0xA2 REK_FINISH → 0xA3 NORMAL_RUN。
+- 早先观察：等 REK(0xA1) 就 `nvt_irq_enable(true)` 会让固件在 baseline 中报告 all-0xFD → WDT；
+  改为等 NORMAL_RUN(0xA3) 后 WDT 0。但 **500ms→2s 等待仍偶发卡 A1 超时**（~2.5%）。
+- `nvt_ts_resume()`（#135）流程：等 `RESET_STATE_NORMAL_RUN` **之前 IRQ 关闭**；`nvt_update_firmware()` 之后检查；
+  若 ret!=0 仅 NVT_ERR，**仍然 `nvt_irq_enable(true)` + `bTouchIsAwake=1` 继续**。
+  → 在 baseline 未完成时开 IRQ，固件会 WDT（老观察）。#135 去掉 reinit 后 timeout 了也没有恢复动作。
+- **下一步诊断**（不是修法）：做一个 test-only kernel，把 NORMAL_RUN 等待从 2s 拉长到如 20s，并每 2s 记 state，
+  看卡 A1 是否只是“baseline 需要更久”、还是永久 stuck（保持 IRQ 关、不要再 reset firmware）。
+  若最终到 A3，则后续的合规修复方向是尊重 firmware 的 baseline 等待/不在超时后开 IRQ；
+  若一直 A1，则需查为何 baseline 不完成（例如 touch/noise、重复 resume、固件 bug）。
+  重复 nvt_ts_resume 是否会在 resume 中多次 re-upload/重置 baseline，也要用日志确认。

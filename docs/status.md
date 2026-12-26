@@ -3848,3 +3848,10 @@ SAMPLE_DONE 07:07:37
 - wcd-common skip IRQ patch：作者撤回，不吸收；sm8250 MI2S/TDM 系列（+285）为其他板新功能，不适用。
 - 当前社区吸收只有 AHB clock(0088/#135)；其它高优先 CVE 等已等价修复或低契合。审核文档 §8。
 - 下一步回到休眠 A/B 根因。
+
+### 2026-12-26 19:30 第33轮：A 型线索=卡在 0xA1 (REK baseline)；timeout 后 nvt_ts_resume 仍启 IRQ
+
+- 记录（docs/s2idle-ab-research.md §10）：buf[1]=0xA1=RESET_STATE_REK（baseline 中）；等待 NORMAL_RUN 之前 IRQ 是关的。
+- #135 的 `nvt_ts_resume` 在 ret!=0 后仍 `nvt_irq_enable(true)`/bTouchIsAwake=1 → 可能 baseline 中开 IRQ→0xFD→WDT。
+- 下一步：test-only kernel 把 NORMAL_RUN wait 2s→20s 并周期 log state，看是否只是慢（然后才讨论是否是合理超时）或永久 stuck；
+  同时确认是否多次 resume 触发重复 upload。未改代码。
