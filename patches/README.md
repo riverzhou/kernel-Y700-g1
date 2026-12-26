@@ -326,3 +326,19 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
 - #101 50次 s2idle 中 nvt=39、A1 timeout→reinit 与下一次 suspend 并发（DSI -22/SPI -108）；
   #102 同50次 after timeout: success50，nvt=0，fdto=0，enc35=0，btto=0。
 - #102 / `boot-y700-7.3.10-timeout1.img` sha256 `23eae9c86c4287e5ec09a39c0972b2c2e800dbd6c1113641a1749dfbfebb1174`。
+
+### 2026-12-26 14:04 r15 / kernel #118：0085 修复 CS35L45 高采样率/s2idle 后 DSP protection 采样率失配（音频杂音）
+
+- `0085-ASoC-cs35l45-reinitialize-protection-DSP-after-rate-change-or-system-resume.patch`
+  （WSL `37ab16a0b`）：
+  - 根因：CS35L45 protection firmware 的 `L_SAMPLE_RATE_HW` 只在固件加载时刷新；
+    44.1/48k 正常，但 >48k（88.2/96k）或 s2idle 后 `hw_params` 只改 `GLOBAL_SAMPLE_RATE`/PLL，
+    固件仍按48000，PRE_PMD 的 PAUSE mailbox 超时 -> DAPM下电失败 -> 功放滞留 On -> 持续杂音。
+  - 修复：`hw_params` 记录 rate，rate 改变置 `rate_changed`；`cs35l45_sys_resume` 也置位；
+    `dsp_audio_ev(POST_PMU)` 在 `rate_changed` 时 STOP_PRE_REINIT（RDY status2）→
+    `wm_adsp_power_down`/`wm_adsp_power_up`/`wm_adsp_run` 重新加载 fw+coeff → 当前采样率正确。
+  - 未修改 mailbox 超时（仍5×1ms）、未忽略错误、未调 watchdog。
+- #118 / `boot-y700-7.3.10-audiofinal1.img` sha256
+  `9455d9afd8cd8a274c26f4a25b1a6837e286006200949f0e98284f1d4e4adab2`。
+- 验证：#118 自动登录下 boot→96k音量键、s2idle→96k音量键 均 errs0/WD0、L_SAMPLE_RATE_HW=96000；
+  之前 #117 diag版还验证了 96k→48k→96k 双向都不出错。已恢复 GDM 手动登录。
