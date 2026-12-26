@@ -83,3 +83,17 @@
 
 结论：这些“hash 不在本地 repo/未观 ancestor” 的候选其实已由 7.3.10 基线中的等价改动作过；
 **hash object 缺失 ≠ 未修**。本轮没有为此新增任何 patch。唯一真正需要并已吸收的是上一节 #135/0088 AHB clock。
+
+## 8. 2026-12-26 19:22 第32轮：低优先候选结论 / 本轮审核收尾
+
+- **wcd-common: skip IRQ status read without a regmap**：作者 Yan Junzhe 已明确 **撤回**（无法复现/测试；
+  patch 还跳过了 RX 状态重查 loop），Xin Liu 愿意接手 v2 → **不吸收，跟踪**。
+- **ASoC: qcom: sm8250: shut down MI2S/TDM AFE port clocks**：属于 Val Packett 6 补丁系列
+  （+285/−20，包含新增 Senary MI2S RX、TDM RX support、q6routing 等），为其他 SM8250 设备的功能/拓扑；
+  Y700 不依赖，单取 clock shutdown 又依赖前后补丁 → **不吸收**。
+- 其它更弱候选（CPU7 OPP/camss/USB-C/其它 DTS）影响低或需另行核对，暂不占当前工作。
+
+**当前审核小结**：真正缺失且确认可吸收的只有 **AHB clock（已回移植 0088 → #135）**；
+q6asm CVE / ath11k SSR / ath11k IRQ / hci_qca wakeup 已在树等价修复；
+CTL/LM color_mgmt 低契合不吸收；wcd-common 已撤回；其余不适用/低。
+接下来回到唯一待办 ②：A/B 休眠问题根因。

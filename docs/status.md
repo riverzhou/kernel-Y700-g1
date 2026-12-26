@@ -3842,3 +3842,9 @@ SAMPLE_DONE 07:07:37
 - ath11k unbalanced IRQ：suspend_late 无 disable；reconfigure_on_crash 无条件 disable → 已修。
 - hci_qca SSR memdump wakeup：hci_qca.c 已用 clear_and_wake_up_bit → 已修。
 - 教训：hash 不在对象里≠没修，要看源码状态。四者无需回移植；#135/0088 AHB clock 是唯一本轮新增吸收。
+
+### 2026-12-26 19:22 第32轮：审核阶段收尾（wcd-common 撤回、sm8250 6系列不适用）
+
+- wcd-common skip IRQ patch：作者撤回，不吸收；sm8250 MI2S/TDM 系列（+285）为其他板新功能，不适用。
+- 当前社区吸收只有 AHB clock(0088/#135)；其它高优先 CVE 等已等价修复或低契合。审核文档 §8。
+- 下一步回到休眠 A/B 根因。
