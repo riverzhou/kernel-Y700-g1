@@ -3941,3 +3941,11 @@ SAMPLE_DONE 07:07:37
 - 这两次用户尚未报告条纹 → **SMMU fault 不是“必然条纹”**；需要问用户 20:07:11/20:08:29 是否目视条纹，或继续抓现场。
 - 反复关注：每次 fault 都与 resume 的 PCIe/MHI power-up 同步；SID 0x1c01=WiFi；无 DPU/NVT 错。
 - 当前 #140 `y700-noloop` 150轮循环仍在跑（awake sleep5；stopfile /tmp/loopstop）。
+
+### 2026-12-26 20:10 第45轮：#140 第二组 SMMU fault 细节
+
+- 20:08:29 (success8) 一组10条: iova=0xfaac0420…, FSYNR S1CBNDX=92（第一组20:07:11是125、iova0xff6c…）→ CB/缓冲区每次不同。
+- 对照正常 resume（20:08:16）：ath11k chip_id/fw_version、wlp1s0 reg/authenticate/associate 日志形态相同；无明显 WiFi log 差异。
+- `/sys/kernel/debug/iommu` 不存在（无 arm-smmu debugfs）。
+- 到 iter16 success16，smmu count仍20 → 只有两组，偶发。
+- 用户尚未确认 20:07/20:08 两次是否目视条纹。
