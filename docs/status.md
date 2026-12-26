@@ -4410,3 +4410,11 @@ SAMPLE_DONE 07:07:37
 - 用户确认 44.1/48 交替播放音质正常、无切换爆音 → 音频目标全部达成，结案；麦克风48k正常。
 - 固化：docs/audio-design-goals.md §7 + README 顶部；基线 tag `y700-7.3.10-audio-baseline`；kernel #151 `cleanaudio1` (WSL 504871665 / tree edda7648b)，镜像 SHA-256 7898baa175ef1129d8c9e7e68fd4674488761f7d43df09617e1b8059cb695696。
 - 后续仅剩休眠 A/B 问题。
+
+### 2026-12-27 05:49 第119轮：继续休眠 — #152 DSI_CFG（DSI config/timing 寄存器）probe
+
+- 从 #151 clean 树加 DSI_CFG：dsi_ctrl_enable 末尾打印 18 个 DSI 主机配置寄存器（CTRL/VID_CFG0/1/ACTIVE_H/V/TOTAL/HSYNC/VSYNC_*/LANE_CTRL/SWAP/TRIG/CLKOUT/CLK_CTRL/CPHY/T_CLK_PRE_EXTEND/LP/HS_TIMER/EOT）。
+- UTS #152 05:48:32，05:49:58 刷入 boot OK。
+- **正常 boot DSI_CFG 基线**（两条相同）：
+  ctrl=00000171 vid0=00009230 vid1=00000000 ah=03480028 av=0aac00ac total=0ac5035d hsync=00140000 vs_h=00000000 vs_v=00040000 lane=01000000 swap=00000000 trig=00000004 clkout=00001a2b clk=0000023f cphy=00000001 tpre=00000000 lp=ffffffff hs=0000ffff eot=00000001
+- 等 s2idle screen-on 条纹：比较这次 DSI_CFG 是否与基线不同（status 已证明正常，这次看 config/timing）。
