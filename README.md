@@ -1,20 +1,18 @@
 # Lenovo Legion Y700 Gen1 (TB-9707F) — Linux 7.3.10-y700 / Ubuntu 26.04.1 ARM64 移植
 
-> **2026-12-26 最新状态：r12 / kernel #94（std GDM 手动登录）** — r12 = r11 + **0080**。
-> r11 = r10 + 0079；r10 = r9 + 0078 = r7 (#71) + fastrpc 0075 (#73) + NVT 0076/0077/0078。
-> 0076：resume 等 `RESET_STATE_NORMAL_RUN` 才开 IRQ、超时 panel reinit 重试；
-> 0077：WDT/all-0xFD 不在 IRQ 里重下固件，改走同一 panel reinit（`reinit_pending` 防重入）；
-> 0078：resume 前 quiet peek，已 `NORMAL_RUN(0xA3)` 就**跳过 nvt_update_firmware()**（固件跨 s2idle 保留）；
-> 0079：DPU frame_done timer 清理（修掉 50 次测试中 10 次的 `enc35 timeout pending` 条纹）。
-> **0080**（实验，用户批准）：hci_qca 两个未合入上游候选（power-off 时 reset IBS 状态；
-> setup retry 前 flush/cancel error_reset）。仅验证了 power off→on 和 BLE 扫描+10 次 suspend 无 timeout，
-> 未能重现原来 19:08 的 hci0 timeout，所以**不能算已验证修复**。
-> 镜像 `artifacts/boot/boot-y700-7.3.10-r12.img` sha256
-> `d0eeaefe4efb315107dda85228ac7bd271bab6eb85e6a538b692b180efb6024f`。
-> 新报告：今晨 suspend/resume 测试中打开声音后，**内置扬声器有杂音、自动恢复**；尚未定位。
+> **2026-12-26 最新状态：r13 / kernel #100（std GDM 手动登录）** — r13 = r12 + **0081 + 0082**。
+> r12 = r11 + 0080；r11 = r10 + 0079；r10 = r9 + 0078；r9 = r8 + 0077；r8 = r7 + fastrpc 0075 + NVT 0076。
+> **0081 撤销 0078**：实测“NORMAL_RUN 跳过 nvt_update_firmware()”会让 **DPMS 或 s2idle resume 后触摸全死**
+> （IRQ 不增长；DIAG 显示 fwcheck ret0 且 irq_enabled=1）→ 改回**每次 resume 都重上传固件做完整初始化**。
+> **0082**：把 resume 的 `disable_pen_input_device(false)` 移入 `ts->lock`，与触控 IRQ 的
+> `set_page(EVENT_BUF)+CTP_SPI_READ` 序列互斥（关掉 set_page→SPI 的页指针竞态）。
+> 0079 DPU frame_done timer 修复、0080 hci_qca 两个未合入候选（有效性未证实）、0076/0077 NVT 重试保留。
+> 镜像 `artifacts/boot/boot-y700-7.3.10-mutex1.img` sha256
+> `45d43c19f7d28e986e66e33283a80920310ff8abcba1ac50375bbddf63aec5b4`。
+> 验证：2 秒 DPMS off→on 后触摸正常（#96/#97 亦验证 always-upload 在 DPMS 与 s2idle 后触摸恢复）。
+> 另有已知未解：间歇性长息屏亮屏条纹、CS35L45 杂音、蓝牙 hci0 timeout（详见 status 末尾）。
 > 旧 sleep hook `rootfs/99-y700-sensor-stack` 已从仓库删除；调试日志全部去掉。
-> 详细时间线、失败尝试和独立问题（hci0 timeout 的长 suspend / 扬声器杂音）
-> 见 [docs/status.md](docs/status.md) 末尾。以下 r6 及更早的状态为历史。
+> 详细时间线、失败尝试和独立问题见 [docs/status.md](docs/status.md) 末尾。以下 r6 及更早为历史。
 
 > **2026-12-24 最终状态：r6 / kernel #61（标准 GDM/GNOME）** — **r6 是文档、配置
 > 与补丁审计发布，不含新内核**：WSL 源码仍为 `a9c46c568`，16 个我方 patch

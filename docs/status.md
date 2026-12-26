@@ -3345,8 +3345,10 @@ SAMPLE_DONE 07:07:37
   `msleep(35)` + `nvt_set_page(HOST_CMD)` + `CTP_SPI_WRITE(0x7B)`；此时 IRQ 已使能，
   `nvt_ts_work_func` 可并发 `nvt_set_page(EVENT_BUF)` + `CTP_SPI_READ` → page 指针穿插/错误记账。
 - 修复：把 resume 的 `disable_pen_input_device(false)` 移到 `ts->lock` 内（与 suspend 路径对称）。
-  commit（WSL）`应用后补`，build **#100**，pack mutex1。
-  `artifacts/boot/boot-y700-7.3.10-mutex1.img` sha256 待补。
+  commit（WSL）`2c8c0455a`，build **#100**，pack mutex1。
+  `artifacts/boot/boot-y700-7.3.10-mutex1.img` sha256
+  `45d43c19f7d28e986e66e33283a80920310ff8abcba1ac50375bbddf63aec5b4`。
+  2 秒 DPMS off→on 回归：用户确认触摸正常；无 NVT error、无 WARNING/Call trace。
 - 其他：ESD timed work (`NVT_TOUCH_ESD_CHECK_PERIOD=1500ms`) 也能在恢复中调用 nvt_update_firmware
   且不等 NORMAL_RUN；但本 boot 日志 `do ESD recovery` 0次，暂未见其实际触发。
 - 关于固件：firmware init 的 A1→A2→A3 步骤确实运行（sub_884E/sub_5382）；
