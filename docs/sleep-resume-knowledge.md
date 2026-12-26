@@ -475,3 +475,11 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - state：fb=100，plane0 sspp8 parallel 800x2560；diff T1 仅 fb/cursor。vbif T4 无 diff。core_irq计数正常增长。
 - **无 DSI debugfs**（只有 /sys/kernel/debug/clk/dsi* clk 文件）。
 - ⇒ 到目前：DPU blocks(早期)、DPU state、SSPP 20Hz、T7/T5、DSI_CFG2、PHY_CFG、ICC avg_bw、core_clk、vbif、clocks/regulators 在条纹时都正常。**测量手段只剩 PHY/DSI 的“after-enable 瞬态”未覆盖**（需要新的 diagnostic，或devmem）。
+
+## 33. 测试效率讨论（第29次后）
+- 现状：每轮需要用户按电源键 + 回一句 → 我探测/记录/调度下一次，约1min/轮；3/29 条纹率约10%。
+- 自动循环候选：
+  1) 半自动：设备端脚本检测 success 增加 → 等 N 秒（屏幕由 helper 点亮）→ 自动 `systemctl suspend`；用户只需在每次屏幕亮时按电源键唤醒（若出现条纹，立即告知我 stop）。减少聊天往返。
+  2) 全自动：用 `/sys/class/rtc/rtc0/wakealarm`（RTC wake，此前 r5 验证过 s2idle RTC 可用）让设备自己醒→隔几秒自动再睡，N 轮无需用户。缺点：B 是纯视觉、数据里无自动标记（纯 B 时 T7/T5/SSPP/ICC 全正常）；需用户在场目视或事后报告看到了几次条纹；且唤醒源不同（RTC vs 电源键）可能影响现象，需先验证。
+  3) 提升每轮信息：用 `/dev/mem`（存在，busybox devmem 也在）读 DSI/PHY 寄存器，在 20Hz sampler 里加 after-enable 瞬态；这是目前唯一未覆盖的层。需要找出 dsi phy/ctrl 的 phys base 与 reg offset，验证 /dev/mem 是否允许读（STRICT_DEVMEM）。
+- 建议：用 2) 快速多轮（不需要按键）前先小试 RTC 1-2 轮确认无差异；同时用 3) 补最后盲区。需用户同意再做自动循环。
