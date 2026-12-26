@@ -4254,3 +4254,11 @@ SAMPLE_DONE 07:07:37
   - **假设：resume 后 DPU LM stage1 blend 配置丢失 → 与 B 条纹/黑屏相关。** 但亦需确认正常 resume 后这些值是否保持（baseline是开机pos，未有normal-resume后dump）。
 - 文件: work/incident-0404/{blocks.txt,blocks.diff,state.txt,journal_k.txt,journal_all.txt}；baseline在 work/blockdiag-147/。
 - 后续：请用户尝试关屏/开屏恢复画面，恢复后 dump blocks 看 stage1 0x600/0xff0000 是否回来（因果验证）。
+
+### 2026-12-27 04:06 第98–99轮 更正：#147 blocks diff 无异常（撤回“LM blend丢失”假设）
+
+- 细看 state：只有 plane-0 活跃（crtc-0、sspp8、stage=1）；plane-6（stage=2、sspp9）是 crtc=null fb=0 → 未使用。blendstage_base: stage1→0x20（baseline/incident **都在** 0x600/0xff0000），stage2→0x38 的旧值仅残留；incident 变0无关。之前误把stage编号当stage1。
+- resource mapping：dspp/dsc/cdm 全 #（未分配）→ dsppd0–3 大表差异无关。
+- intfd1 diff 在 0xAC = INTF_FRAME_COUNT（0x1446→0xed4）→ 帧计数的正常变化；intfd2 未使用。
+- ctl0(pingpong0/1、lm0/1活跃stage)无差异；**无证据表明 DPU 顶层寄存器在条纹时异常**。
+- 结论：B 不在 DPU 配置寄存器层（至少条纹后31s快照正常）；可能更深（DSI/PHY/时序）或瞬态。尚未解。
