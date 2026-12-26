@@ -418,3 +418,12 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
   - T1 vs T2 state diff: 仅 fb id/地址（101→99）、cursor plane(512x512 KMS thread AR24) 等正常差异；sspp9 地址变→ normal。
   - 用户确认纯 DPMS off→on 从不条纹（此前）；本次自动化也未见异常。
 - 下一步：T3 s2idle 复现（单次触发，用户按电源键）→ 看 T7 flags/pointer、T5 masks、ORDER 是否与 boot/T2 不同。
+
+## 28. T3 第1次 s2idle（#157，07:03:45 → 07:04:00）：T7/T5 无异常
+
+- 07:03:45.102 PM suspend entry；07:04:00.654 suspend exit；success=1。07:03:21 已 DPMS-off（T7 en0; cleanup flush→0; unprepare; post_disable）。
+- resume commit（07:04:00.646）：**crtc95 dup=1 mc=0 cc=0 ac=0 cmc=0 en=0 act=0 nmix=2 lm0=1 ctl0=1**（crtc96/97 dup1 nmix0）→ inactive duplicated state 保留旧 mixers，**且 flags 全0，所以不 assign_resources**。
+- 之后 userspace DPMS-on（07:04:01.081）：**dup=0 mc=1 cc=1 ac=1 cmc=0 en=1 act=1 nmix=2** → 与 T2 正常 DPMS-on 的 flags **完全相同** → mode_changed 触发 assign_resources；POST nmix=2 lm0=1 ctl0=1；plane id47 p0/p1 9080，id83 cursor 8e80（同 T2）。
+- T5：07:04:01 ENABLE_IN flush=218c0 intf0 → END 800218c0 intf6 → **与 T2 正常 on 完全相同**（与 boot 的 208c0 差 0x1000 是正常差别）。
+- PHY/DSI/ORDER 全部同 T2。
+- ⇒ 本次（若用户无条纹）没抓到 H1/H7/H2 的直接差异。**仍需问用户是否看到条纹**。

@@ -4560,3 +4560,11 @@ SAMPLE_DONE 07:07:37
 - Boot ORDER: dsi_pre_enable → PHY_CFG/2 → DSI_CFG → panel_prepare → panel_init_ret=0 → T5 ENABLE → dsi_enable → DSI_CFG2(ctrl0x173) → ... ⇒ H3矛盾解除（正常顺序就是dsi pre先）。
 - T1 baseline saved work/t1-157.tgz；T2 pure DPMS off→on saved t2-157.tgz；T7 off nmix2 retained, on mc1 cc1 ac1 nmix2; T5 cleanup clear works (0); on IN 218c0 vs boot208c0 (+0x1000).
 - Next T3 single s2idle (user presses power).
+
+### 2026-12-27 07:04 T3 第1次 s2idle：#157 的 T7/T5/DSI/PHY 与 T2 正常一样
+
+- PM entry 07:03:45.102 exit07:04:00.654 succ=1。
+- resume duplicated inactive: dup1 mc0 cc0 ac0 en0 act0 nmix2 lm0=1 ctl0=1 → 旧mixers留、flags0→不assign。
+- 随后 DPMS-on: dup0 mc1 cc1 ac1 en1 act1 nmix2 →同T2；POST nmix2 lm0=1 ctl0=1; plane9080/8e80同T2。
+- T5 on: 218c0→800218c0 intf6 同T2。
+- 无差异；待用户确认是否看到条纹。
