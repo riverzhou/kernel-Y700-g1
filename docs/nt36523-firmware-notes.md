@@ -168,3 +168,12 @@ BFS(IDA CodeRefs) 最短路：
 - 公开源码无 0x3F061/62 命名（元宝/NVT 子代理查 99degree/Rasenkai/LineageOS 无命中）。
 - 20s wait 诊断(#141)：retry100→2000 每秒 log，state 一直0xA1（0x66 0x2B 0x23 0x20 / #142 0x62..），20s 后仍 failure → **不是等得短**，是 REK gate 死等。
 - 现象：timeout 后下轮 wait 若撞到 loop 的5s rtcwake → alarm过期→长睡（loop 设计坑）；以后 loop 的 rtcwake 需 >最坏 wait。
+
+### 2026-12-27 A0 (INIT) timeout 路径（03:11:50 新现场）
+
+- `sub_99C4`（唯一调用者 0x15AC，经0x15bc；先调 sub_98D2，若返回!=8才走INIT）：写A0 @0x99de → `sub_8F14(0x2C254,...)` → sub_49B6(0x51) → 循环：
+  - `sub_93BC`: `lbi 0x3F07F; btst #4; ret`。循环中若返回0 → 写 0x55 到 0x3F04A → 再 `sub_93BC`，直到 bit4=1；退出后 sub_49B6(0x52) → 返回 → 调用者 0x15d6 才 `sub_9A36` 写 A1。
+- ⇒ host 见 A0 = 固件尚未从 sub_99C4 返回：要么卡在 **sub_8F14**，要么在 **等 0x3F07F bit4** 的 loop。
+- 0x3F07F 只3处引用：0x93bc(bit4等)、0x8534/0x96cc(andi 0xC, bits2/3 选择值)；没有写它的固件指令（疑硬件状态）。
+- 下次 timeout 诊断应同时读 0x3F07F、0x3F04A，并保留 gate（0x3F061等）读数，区分卡点。
+- 03:11:53 timeout 读数：retry=201(2s), buf[1]=0xA0, buf[2..5]=0x01,0x2B,0x23,0x20（A0时 buf[2]=0x01；A1时0x66/0x62）。
