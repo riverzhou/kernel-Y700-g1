@@ -3515,3 +3515,17 @@ SAMPLE_DONE 07:07:37
 - 已恢复 `/etc/gdm3/custom.conf`=原手动登录（AutomaticLoginEnable=false，备份文件仍在）、event-sounds=true，
   重启后 gdm active、无 river seat0 session。临时 auto-login 不再生效。
 - **r15 / kernel #118 为当前正式版**（README更新）。
+
+### 2026-12-26 14:30–14:40 r15 (#118/#119) 音频修复实测失败，已回滚 #102
+
+- 手动登录 #118 后用户反馈“完全没声音”。日志：14:32:53–55 发生 wmfw/bin reload，
+  14:32:55 PRE_PMD cmd1 失败 status2、POST_PMU cmd2 失败 status2；之后 DSP 卡 **RDY_FOR_REINIT(2)**，errs=4 WD0。
+  原因：#118 的 STOP_PRE_REINIT→reload 放在 DAPM POST_PMU 内，约2.2秒(两amp串行)，等 reload 完成时提示音已结束，
+  PRE_PMD 到达时固件尚未 RUNNING/PAUSED → 状态卡2。之前 #117 自测只查 errs0/WD0/HW96000，未验实际出声，验证有遗漏。
+- #119：把 reload 移到 hw_params 末尾（DAPM/流启动前），恢复 POST_PMU 纯 RESUME。
+  结果：boot→96k音量键，errs0 但 **WD=2**，~4秒后 DSP Watchdog（无声）。仍需把 #118 的合法 STOP_PRE_REINIT 状态
+  与 `cs35l45_dsp_preload_ev` 的 MEM_RDY/soft-reset/CCM_PM_REMAP 序列等完整重初始化对齐。
+- 已回滚设备到 **#102 / r14**（已知音频能响、但有 >48k/s2idle 音量提示音 bug），恢复 GDM 手动登录
+  （`/etc/gdm3/custom.conf` AutomaticLoginEnable=false），重启确认 gdm active、无 river seat0。
+- 撤回说明：README 顶部恢复 r14/#102；0085 patch 及 0085 patches README 条目保留但 **已撤回，不是正式修复**。
+  WSL HEAD 仍为实验 commit `aba4c3a96` (#119)，非正式；下一轮从该根因继续找正确重载流程。
