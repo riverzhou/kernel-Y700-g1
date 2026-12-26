@@ -4598,3 +4598,9 @@ SAMPLE_DONE 07:07:37
 - T7/T5/DSI/PHY 同 T2 正常；state 仅 fb/cursor；sspp9 地址+240d0..f0 动态值（同前几轮正常变化）；clk/reg diff无关；runtime active；errs0。
 - A：07:06:57.464 A1 retry201；57.516 WDT FD；58.028 all-FD reload。A+B同现。
 - H1/H7/H2 未获支持。
+
+### 2026-12-27 07:10:19 T3 第5次（succ=5）：正常；SSPP 20Hz 瞬态基线得以采集
+
+- sampler success5.txt 135样本；t0后0-0.36s SSPP全0→+0.377s 0a000320 active→+0.773s 240f0变00010030/counters动。开始正常。
+- DPU blocks debugfs在#157不存在（回退），只SSPP有效。
+- 确认无 WDT/错误后发起第6次。

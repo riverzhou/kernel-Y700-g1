@@ -439,3 +439,16 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
   - WARNING/DPU error/SMMU=0；dpms On bl=0
 - ⇒ **H1（T7 flags/num_mixers/pipe handles）、H7、H2（pending masks）在本轮没有支持证据**；T7/T5/DSI/PHY 捕获不到这次 B。
 - 仍需思考：B 发生时这些寄存器/软件状态都正常 → 可能不是 DPU/DSI 配置、可能是时序/模拟/panel，或我们的探针时机未覆盖。
+
+## 30. success5（第5次 s2idle，正常）SSPP9 20Hz 瞬态基线
+
+- sampler `/tmp/dpusamp2.py` 等待 success 变化，3s 以 ~20Hz 读 SSPP9 src_blk；DPU blocks 路径已不在 #157（#151 回退#147 debugfs）→ blocks 全ERR，只有 SSPP有效。
+- 数据 `work/dpusamp2-success5.txt`，135 samples，start t0=1798326619.593256 (07:10:19.593)。
+- **transition**：
+  - 0–16样本（到 t0+0.36s）：src_blk 全 0（SSPP 未编程/未开）
+  - n=17 **t0+0.377s**：`[24000]=0a000320 00000000 00000000 0a000320`（start active），24020 出现 `19001900 00800080` 等 → SSPP active
+  - 至 n≈34：`240f0=000f000f 00010303 00000000 00000000`
+  - n≈35+0.773s：`240f0`→ `000f000f 00010030`，之后计数器（如 064d/069f…）跳动
+  - 其余固定(24030=800277ff… 24040=00000000 40000000...) 同正常 active
+- → **正常第5次的 SSPP 瞬态基线**：`success` 变化后 ~0.377s 才 SSPP编程/active；本轮无条纹（用户确认正常唤醒）。
+- 下一轮若条纹，比较同样时间线：看 SSPP 是否没编程/慢/错值/中途 stall。
