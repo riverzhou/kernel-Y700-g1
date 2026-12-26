@@ -4058,3 +4058,15 @@ SAMPLE_DONE 07:07:37
   - 0x3F061 = **0x00**（bit7=0,bit2=0）→ sub_DF1C() 返回1（期待0）
 - 结论：gate-chain 失败。0x3F061=0 → sub_DF1C()=1 → sub_9050 前置 gate 不满足（还有 gp-159E=0）→ sub_9050 不设 gp-13C4=0xA → sub_9176 等0xA 实际0xD，永远等不到。**是固件状态机 gate 死等，不是访谈时长/hardware挂起**。
 - 之后 WDT→vendor firmware reload 被触发。gateloop 继续（sleep25）；#142 diagnostic。
+
+### 2026-12-27 01:15 第63轮：成功 resume 的 gate 值 → 纠正上轮结论！唯一差异 0x3F061
+
+- #143 = #142 + success路径也读 gate (`DBG gate OK`)并tag TIMEOUT。01:14:46 boot; 01:14:55 success1。
+- 两次 OK gate（01:14:11 boot? 01:14:55）：与 TIMEOUT(gate) 相同：gp-13C4=0x0D, gp-159E=0x00, ptrs 0x38D31/0x38D30, gp-1131=0x01；
+  **唯一不同：0x3F061**：OK 的 buf[1]=0x04，TIMEOUT=0x00。
+  - OK → sub_DF1C(): bit2=1 → return2。
+  - TIMEOUT → bit2=0,bit7=0 → return1。
+- **纠正上轮**：“gp-13C4=0D / gp-159E=0 / sub_9050 gate fail” 不能成为失败解释：成功时也是这些值。
+  真正的差异是 0x3F061 bit2 (0x04 vs0)。可能 success path 需要 sub_DF1C()==2（sub_9176 0x91aa `bnec r0,#2, loc_91C0`）。
+- 下一步：查 0x3F061 bit2 的语义/条件（是硬件状态位? 充电/USB?），以及它的设置/丢失路径。
+- gate3loop 仍在跑（sleep25）；本 boot success1后 OK gates=04。
