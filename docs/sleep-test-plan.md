@@ -66,3 +66,9 @@
 ## 记录
 - 每轮结果追加 `docs/status.md`；关键现场目录 `work/incident-*`；不改正式代码（诊断 commit 不导出 patch）。
 - 结束诊断后，设备回到 clean baseline #151 或改进后的正式版本。
+
+## T5（第136轮新增候选）：DPU pending-flush 软件 mask 检验（需另加诊断）
+- 背景：2026-08 未合 patch 称 stale `pending_*_flush_mask` 会阻止 re-enable 后第一次 commit；我们 #154 的寄存器 dump 看不到这些软件变量。
+- 需加 printk（#155?）在 `dpu_encoder_helper_phys_cleanup()` 入口 / reset 后 / trigger 后 / `clear_pending_flush` 后，以及 `dpu_encoder_virt_atomic_enable`/`dpu_crtc_atomic_begin` 里打印 `ctl->pending_flush_mask` 等（含 `pending_intf_flush_mask`,`pending_periph_flush_mask` 等）。
+- 判定：正常时 re-enable 前不应有 pending；若 s2idle 后残留 → 强证据。
+- 另需看 `dpu_hw_ctl_clear_pending_flush` 已在 7.3.10 含 pending_periph_mask（已核）。
