@@ -4299,3 +4299,11 @@ SAMPLE_DONE 07:07:37
 - **正常 boot DSI_DBG**：status0=00000000 fifo=11111010 ack=00000000 timeout=00000000 dl0phy=00088888 clk=00000343 (04:23:02, 两次)。
 - 重启后重新部署 y700-dpusamp（active）；baseline2 106,415B `/tmp/blocks-baseline2.txt`。
 - 等下一次 s2idle screen-on 条纹：读 DSI_DBG 与上述正常值比；sampler 也可再抓。
+
+### 2026-12-27 04:25:49 第3轮（#148）纯 B，DSI raw 状态正常 + DPU sampler 正常
+
+- succ=3 fail=0；04:25:49 PM exit（第三次）。DSI_DBG at04:25:49 两次输出与正常 boot 值逐字相同：
+  status0=0 fifo=11111010 ack=0 timeout=0 dl0phy=00088888 clk=00000343。
+- 无 DBG gate TIMEOUT、无 DBG WDT frames/WDT、SMMU=0、dpu error=0、WARNING=0 → **纯 B**。
+- 已下载 sampler success1/2/3（~1.7MB each; work/dpusamp/successN-148.txt）。success3 117 samples：变化只有 ctld0 flush/infd计数/lmd上电等正常模式，无异常。
+- ⇒ **DPU blocks（20Hz）正常 + DSI raw status 正常**；B 仍无解释，可能 PHY/panel 深层或未上报时序。
