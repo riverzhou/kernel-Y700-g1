@@ -4323,3 +4323,15 @@ SAMPLE_DONE 07:07:37
 - `DBG WDT frames cnt=11 first=fd fd fd fd fd fd last=fd fd fd fd fd fd dt_ms=12`（全FD，不像上次FE→FD）→ WDT；DBG gate TIMEOUT=0、SMMU=0、dpu error=0、WARNING=0。
 - sampler success9 blocks变化模式与正常同（ctld flush/ intf counts / lmd上电），无异常。
 - ⇒ 已排除 DPU blocks、DSI host raw status、DSI PHY status；B 根因仍不知（可能时序/panel/未捕获硬件）。 
+
+### 2026-12-27 04:50 第110轮：nabu-display 调研（TDDI 共享显示线索）
+
+- clone CFM880/nabu-display (6.18.y/main). 关键 commit “display: add 60Hz panel mode and sync the TDDI touch rate”.
+  - TDDI touch 由 display timing 驱动，必须 DSI 写 page0x2a reg0x23=0x0d(120Hz)/0x0c(60Hz) 在每次 panel init 末尾(0x29后)重写；否则 touch firmware watchdog trips (0xfd storm / Recover for fw reset)。
+  - 我们 y700_init_sequence **已有** 0x23 0x0d (中段, line~?), 但**末尾 0x29 后没有重写**（nabu 的 nabu_sync_pen_rate 是末尾 0x29→sleep120→0x53→sync）。
+  - stock Y700 DTBO dts 里 0x23 0d 也只有一处(中段) → 尚不能确定是缺失；待验证。
+- nabu README: old mdss_pm_suspend/resume → disp_cc_pll0 relock 失败(-110)黑屏；改为 pm_runtime_force_suspend/resume。
+  - 我们的 msm_mdss.c **正是老式** (`if pm_runtime_suspended return0; else runtime_suspend`)，但 journal 无 -110/mdss_pm_resume error。nabu repo 实际不含 msm_mdss.c（README 未跟 repo），无法看他们改动。
+  - README 提 D-PHY SW_RESET(0x012c) 但 repo 代码无 → 未证实。
+- 上游 `dsi/phy: program PLL_SYSTEM_MUXES on first PHY enable` (Qianhui Xu, 2026-10): 我们树已有 writel(0xc0)... → 已含。
+- 上游 single-flush active CTL (e93eee52): 我们 `dpu_encoder_phys_vid_needs_single_flush()` 用 core_major_ver>=5 判断 → SM8250 已跳过单 flush (等价) → 已含。
