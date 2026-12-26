@@ -245,3 +245,23 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - **qcom X1 GAMMA_LUT corruption on DPMS wake**（2026-07，Daniel Blueman）：
   - 现象 purple banding/right half blank after DPMS wake；在 dual-LM panel 时 DSPP_1 registers 间歇无响应；怀疑 LUT SRAM clock / dual block。
   - 我们 state 显示 DSPP 未分配（`#`），没有 gamma LUT 使用；且我们使用 2 LM 但无 DSPP → 大概不适用。记录其“MDSS resume 后部分显示子块无响应”的相似性，留作弱提示。
+
+## 16. 第136轮：两条 2026 DPU 修复核对（resume 带宽 / 频率）
+
+### 16.1 「drm/msm/dpu: compute the CRTC bandwidth from the state being checked」 — 已在 7.3.10
+- 2026-10-02 Joonhoe Kim，合入 msm-next **480ba24aa340**（Dmitry applied）。
+- 描述：`_dpu_core_perf_calc_bw()` 被传入 new CRTC state，却用 `drm_atomic_crtc_for_each_plane()` 遍历 committed state 的 planes；**CRTC 重新 enable（DPMS on、system resume）时 committed state 没有 planes → bw_ctl=0 → MDP path 没有 average bandwidth vote**，直到后续 commit 动 plane；静态锁屏可能很久都不变 → 欠载/异常。
+- 查我们树（7.3.10 原生，git blame ea5adf2e9）：`_dpu_core_perf_calc_bw()` 已经使用 **`drm_atomic_crtc_state_for_each_plane_state(plane, plane_state, state)`** → **修复已在树**，不是缺的。
+- 但它提醒：**resume/DPMS-on 时 committed plane state 可能还没有/陈旧**，任何仍用 committed plane 的 perf 计算都值得查。
+
+### 16.2 `_dpu_core_perf_calc_clk()` 仍用 committed plane —— 同类剩余可疑点！
+- 代码（dpu_core_perf.c:88-105）：
+  `mode_clk = vtotal*hdisplay*vrefresh(state->adjusted_mode)`；
+  `drm_atomic_crtc_for_each_plane(plane, crtc) { pstate = to_dpu_plane_state(plane->state); mode_clk=max(pstate->plane_clk,mode_clk); }`
+- → resume 时 committed state plane 可能为空/旧（正如 16.1 修的那类），取不到新 state 的 plane_clk，只剩 mode_clk。
+- 对我们：只有一个 full-screen plane（1600x2560），plane_clk 可能==mode_clk（或 >?）；需验证 plane_clk 是否比 mode_clk 大（缩放/带宽等）。如能大于，可能算出过低 core_clk → 欠载/条纹。**列为新疑点**（upper priority）；需要看 `dpu_plane` 的 plane_clk 计算、与 mode_clk 比较，并在 #154 的基线/Core clock 看。
+
+### 16.3 「drm/msm/dpu: fix mismatch between power and frequency」 — 不适用
+- 2026-01，Yuanjie Yang：旧代码 `dpu_runtime_suspend()` 里 `dev_pm_opp_set_rate(dev,0)` 把 MMCX 降到 MIN_SVS 而 core clock 还高；runtime_resume 会电压/频率不匹配。“instability or system crash”。修法用 min/max OPP vote。
+- 查我们树 `dpu_runtime_suspend()`（dpu_kms.c:1434）**并无 dev_pm_opp_set_rate(dev,0)**，只有 `clk_bulk_disable_unprepare` + `icc_set_bw(0,0)`。全 dpu1 里 opp_set_rate 只在 dpu_core_perf.c:397 与 init（1308）。
+- → 该补丁针对的旧调用不存在 → 不适用。
