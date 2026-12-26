@@ -1,6 +1,8 @@
 # Lenovo Legion Y700 Gen1 (TB-9707F) — Linux 7.3.10-y700 / Ubuntu 26.04.1 ARM64 移植
 
-> **2026-12-26 最新状态：r18 / kernel #134（源码已构建，待刷机验证；boot 仍是 #133）** — r18 = r16 + 新 0087。
+> **2026-12-26 最新状态：r19 / kernel #135（已刷机；含社区 AHB clock 修复 0088）** — r18/#134 已刷机验证 boot；r19 = r18 + 0088。
+> **0088** drm/msm/dsi: fix AHB clock staying enabled across suspend（msm-next 5d803e181196，Arpit Saini，Reviewed-by Dmitry）——社区修复吸收；
+> 让 iface/AHB clk 的 prepare_count 在 s2idle 归零（省电；非 B 色带）。#135 boot、s2idle success1 fail0、cmderr0。
 > r16 = r14 + 0086（ASoC sm8250 播放 ALSA rate 约束 44100–48000；**声音定案：正式只支持 44.1/48k，96k 需求取消**）。
 > **新 0087** input nt36523：**完整删除** 0076/0077 的不合规 panel reinit 恢复代码 —— 没有
 > `nvt_schedule_panel_reinit`、`nvt_panel_reinit_work`、`reinit_work/reinit_attempts/reinit_pending`、`INIT_WORK`；
@@ -11,7 +13,7 @@
 > DSI -22/-110、clk_branch_toggle WARN、PLL bias imbalance、failed to initialize panel。A 型“修法”
 > #124 flush_work / #126 PM notifier / #128 panel guard / #129/#130 DSI power_on guard 全失败且撤回。
 > #134 nvtclean1 镜像 `artifacts/boot/boot-y700-7.3.10-nvtclean1.img` sha256
-> `b5cb8d1bbda89fbd95652105b6a5656aefd08e9fc96501c1c2ecaf2d384bf0cc`（已 build，未刷；设备当时 SSH 不可达）。
+> `b5cb8d1bbda89fbd95652105b6a5656aefd08e9fc96501c1c2ecaf2d384bf0cc`（r18 #134 已刷机验证 boot；r19 #135 已刷，s2idle 1轮通过）。
 > 最高原则：**禁止非通行/非合规 hack；不要把精力浪费在瞎折腾上，优先给社区/上游做可贡献的修复**
 > （详见 AGENTS.md §0、docs/lessons-learned.md、docs/fix-inventory.md §E）。
 > **当前唯一待办**：A 型（NVT timeout/WDT 根因，未解）；B 型（无日志横向色带，未解）。调研/思路见 [docs/s2idle-ab-research.md](docs/s2idle-ab-research.md)。

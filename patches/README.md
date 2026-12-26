@@ -377,3 +377,9 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
 **2026-12-26 19:07 清理（用户要求）**：0076/0077/0078/0085 的 patch 文件已删除；旧 0087(no-op) 由
 `0087-input-touchscreen-nt36523-remove-noncompliant-panel-reinit-recovery.patch`（基于 #122 的完整删除：#134）替换。
 0080/0084 保留但仍是“未证实/缓解”，不是根因。AGENTS.md §0 新增最高原则“不瞎折腾，优先社区贡献”。
+
+### 2026-12-26 19:15 0088 drm/msm/dsi: fix AHB clock staying enabled across suspend（吸收 msm-next 5d803e181196）
+
+- 原作者 Arpit Saini，Reviewed-by Dmitry Baryshkov；`git am` 原封不动（WSL commit 56c59d8a7）。
+- 修 `disp_cc_mdss_ahb_clk` prepare_count s2idle 不归零（钉 bi_tcxo）；把 prepare/unprepare 移到 suspend_late/resume_early。
+- 验证：build #135 ahbfix1，boot OK；1 轮 s2idle success1 fail0，mdss_ahb/dsi_phy/WARNING/Call trace 计数0。
