@@ -75,3 +75,11 @@ IDA 搜 immediates 0x2F000–0x31000 得 169 条；其中：
   所以 sub_5382 写的是 `0x2FE00+0xA0..=0x2FEA0..` 一组字段（16-bit 状态来自 `gp+0x8E0`），**不是 host 读的 0x2FE61**。纠正早先猜测。
 - 学到的：`gp+0x8E0` 两个写者 sub_7012(0x70b8, 写 gp-0x14B4 的值)/sub_7CD8(0x7e80, 写0x7D) → 它也非 host reset state。
 - 下一步：正常 0xA1/A2/A3 很可能通过 base 0x2FE00+0x60 的指针/间接 store（或 DMA）；需找 sub_E630 的调用者/在该区域内基于base+0x60的写。
+
+### 2026-12-26 19:50 ILM：找到 host 读的 state 字节写者 sub_49B6
+
+- `sub_49B6`: `lwi r1,[gp-0x105C]`（=0x2FE00）→ `sbi r0,[r1+0x61]`（即 **0x2FE61**），另写 `[gp-0x180C]+0x3E`；34 个 caller。
+- 这些 caller 前一条 `movi r0,#...` 的常量：1,2,3,4,5,6,0xA,0xB,0x66,0x67,0x68,0x69,0x6A,0x6F,0xD0..0xD3,0x51,0x52,0x82..0x84,0x60..0x62,0x65,0x7,0xC 等（大致）。
+  → 0x2FE61 是**通用 fw 状态/事件码**；boot 初期它会是 A0..A3，之后会被设成别的值。host 的 `nvt_check_fw_reset_state` 仅在这个窗口读。
+- `sub_49A6`: `sbi r0,[0x2FE60]`（低位字节），5 callers。
+- 尚未找到设 A1/A2/A3 的 caller（可能后续由寄存器/变量/表驱动，或某些 caller 的 r0 非 immedi）。下一步：继续在 caller 的间接赋值/表里找；别把“general status byte”当作纯 reset 状态。
