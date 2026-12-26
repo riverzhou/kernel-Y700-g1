@@ -3963,3 +3963,10 @@ SAMPLE_DONE 07:07:37
   已有 s1..s4 (20:12:09..20:12:49)，md5 不同（动态字段），size同。
 - 第三组 SMMU fault 时间 **20:11:31**（old loop success22，停loop前）；fault 批次 20:07:11/20:08:29/20:11:31 不规律。
 - 仍无用户新条纹报告；snapshot loop 继续。
+
+### 2026-12-26 20:13 第48轮：snaploop snapshot diff 基线
+
+- s1/s2 唯一 diff：`debug/sspp/9/src_blk` [24010]/[24020] 的源地址 010b7/010a3 → 030b7/030a3（+0x2000000）
+  → framebuffer 多缓冲地址变化，正常；其余 22KB（state、其它sspp、vbif、DSI-1）一致。
+- 6份 snapshot (s1..s6)，success30，smmu=30（无新 fault batch after20:11:31）。
+- 基线成立：以后若出现条纹，看“条纹轮 snapshot”与前一正常轮的 diff（排除fb地址）。
