@@ -4276,3 +4276,12 @@ SAMPLE_DONE 07:07:37
 - 恢复后 blocks vs 条纹现场：仅 dsppd（未用）和 intf frame count 等动态项有差；**lmd0/lmd1 0x38/0x3c 仍为0**（恢复画面也没有回0x600）。
   → 进一步证明那个差异与 B 无关（不是因果/不是正常配置）。
 - 采样器 y700-dpusamp active，last=10；等用户继续 s2idle 测试，出现 screen-on 条纹就叫助手看 /tmp/dpusamp/success<N>.txt。
+
+### 2026-12-27 04:16:09 #147 第11轮（恢复后第1次）— 20Hz sampler 抓到 screen-on 全窗口
+
+- 04:16:09.301 PM exit，success=11；sampler start 04:16:09.33, 121 samples 3s to 12.32（1.74MB，work/dpusamp/success11.txt）。
+- sample0-11: all blocks zero; **sample12 04:16:09.687 上电编程**（ctl0 01080000, lmd0 [44020]=00000600 00ff0000 正确）；04:16:09.693 screen on；WDT 04:16:11.222 → 位于约 sample71。
+- **sample12→sample70(WDT前) active blocks 完全不变**；没有瞬态异常。WDT后 ctld0 [1010] 0/0x208c0 来回是 flush位正常切换（samples76/77/85/86/115/116）。
+- → **高采样也证明 DPU blocks 在 screen-on/WDT 全程正常**；排除 DPU配置/瞬态。
+- 这次也有 WDT(cnt11 FE→FD dt12)（04:16:11.222），dpu error=0；`Unhandled context fault=2`仍是之前的。
+- 下一步：DSI err state 探针（DSI_ERR_STATE_*），先看 dsi_host.c 是否已有打印/可 debugfs读。
