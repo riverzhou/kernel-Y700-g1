@@ -220,3 +220,9 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - `msm_dsi_phy_enable` 成功后（非 slave）→ `msm_dsi_phy_pll_restore_state`（仅 state_saved）→ 写回 outdiv/clk_cfg0/mux → `dsi_pll_7nm_vco_set_rate(vco_current_rate)` → `state_saved=false`。
 - s2idle 的顺序（屏幕已 DPMS off 时）：off 时已 save（state_saved=true）→ system suspend（`pm_runtime_force_*`, AHB unprepare）→ resume `.complete` 恢复 inactive state（不 enable PHY）→ 用户 DPMS on → phy enable → restore。
 - ⇒ 与普通 DPMS on 的 restore 路径相同，暂未发现 s2idle 特有差异。需在基线/故障中比较 PLL 相关寄存器/状态（PHY_CFG 已含 FPLL muxes等）。
+
+## 13. 第133轮：DPU private/global state 在 resume 的路径 — 不再可疑
+
+- `drm_mode_config_reset()` 文档注释明确：“drm_private_obj structures are expected to be stable across suspend/resume cycles, and drm_mode_config_reset() does not affect these.” → DPU 的 `dpu_global_state`（pingpong/mixer/ctl/sspp 等到 crtc 的分配表）**不被 reset**。
+- 但 `drm_atomic_commit(state)`（drm_atomic.c:1854）开头会 **`drm_atomic_check_only(state)`** → 跑 `atomic_check`（dpu_kms atomic_check 会重建）；DPU 代码用 `dpu_kms_get_global_state(s)` → `drm_atomic_get_private_obj_state()` 按需分配/duplicate private state（`dpu_kms_global_duplicate_state` = kmemdup obj->state）。
+- ⇒ resume duplicated-state commit 会重新走 check，global state 不缺/会更新；该疑点排除。
