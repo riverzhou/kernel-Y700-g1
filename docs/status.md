@@ -4242,3 +4242,15 @@ SAMPLE_DONE 07:07:37
 - WSL e8a064c76；build UTS #147 03:59:09；04:00:35 刷入 boot OK。
 - 已下载正常状态 baseline：work/blockdiag-147/baseline.txt（106,415B） + baseline-state.txt（也留 /tmp/blocks-baseline.txt）。
 - 下次测试：正常 s2idle→唤醒→screen-on 瞬间若条纹，别动别重启，告诉我，我读 blocks 并 diff baseline（尤其使用中的 ctld0/lmd0/1/intfd0 等）。
+
+### 2026-12-27 04:03:43 第10轮 #147 条纹现场：真 WDT(FE→FD 12ms) + LM stage1 blend 寄存器丢失
+
+- succ=10 fail=0；04:03:43 PM exit；04:03:44–45 gate PRE/OK（NVT success）；04:03:45 WDT。
+- **WDT forensics: `DBG WDT frames cnt=11 first=fe fe fe fe fe fe last=fd fd fd fd fd fd dt_ms=12`** → 不是同帧重读，是真的 11 帧全FE→全FD（12ms）→ 真 WDT。另有 Unknown pen format id 0xFE 一行在 WDT 前。
+- DBG gate TIMEOUT=0、dpu error=0；SMMU Unhandled=2 在04:03:00和04:03:09（前2轮、不是事件那轮；又一次说明SMMU非根因）。
+- **blocks diff vs baseline（918行）**：dsppd0-3 各99行(大表，疑LUT/hist)、intfd1/2 各2行(offset0xA0，0x1446→0xed4 等)、**lmd0/lmd1 各1行：offset0x38/0x3c 从 `00000600 00ff0000` → 0**。
+  - SM8250 lm 用 sdm845_lm_sblk: blendstage_base[1]=0x38；0x38=LM_BLEND0_OP(stage1)=0x600，0x3c=LM_BLEND0_CONST_ALPHA=0x00ff0000。**stage1 正在用**（state: plane-0 stage=1, sspp8 active；plane-6 stage=2 sspp9）。
+  - baseline-state vs incident state 仅 fb id/地址不同（一致）→ 不是配置变了。
+  - **假设：resume 后 DPU LM stage1 blend 配置丢失 → 与 B 条纹/黑屏相关。** 但亦需确认正常 resume 后这些值是否保持（baseline是开机pos，未有normal-resume后dump）。
+- 文件: work/incident-0404/{blocks.txt,blocks.diff,state.txt,journal_k.txt,journal_all.txt}；baseline在 work/blockdiag-147/。
+- 后续：请用户尝试关屏/开屏恢复画面，恢复后 dump blocks 看 stage1 0x600/0xff0000 是否回来（因果验证）。
