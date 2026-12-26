@@ -4604,3 +4604,8 @@ SAMPLE_DONE 07:07:37
 - sampler success5.txt 135样本；t0后0-0.36s SSPP全0→+0.377s 0a000320 active→+0.773s 240f0变00010030/counters动。开始正常。
 - DPU blocks debugfs在#157不存在（回退），只SSPP有效。
 - 确认无 WDT/错误后发起第6次。
+
+### 2026-12-27 07:12:17 T3 第6次（succ=6）：正常唤醒；SSPP transition +0.083s（success5 +0.377s）同 normal
+
+- success6 133样本；t0=07:12:17.428，PM exit 17.079 → exit+0.432s SSPP active，240f0→10030 +0.372s。同 success5 形态，正常。无 WDT等。
+- 发起第7次。
