@@ -3657,3 +3657,8 @@ SAMPLE_DONE 07:07:37
   → active_changed=true → `drm_atomic_crtc_needs_modeset()` 为 true → `_dpu_crtc_setup_cp_blocks()` 会重写 PCC/GC LUT。
   所以“resume 后 color_mgmt_changed=false 就完全没写 gamma”的简单 B 假说不成立（仍可能有 DSPP flush/供电时序问题，但无证据）。
 - 现状：#122/r16、GDM manual；A型（nvt panel reinit 直接 DRM API）未修，B型仍未找到具体错误状态。
+
+### 2026-12-26 16:40 屏幕目标 第11轮：PSR/DSC 排除
+
+- panel-novatek-nt36523.c 无 PSR/DSC 实现（仅一句注释）；dsi_host/dpu_crtc 无相关启用路径；journal 无 PSR/DSC 日志。
+  → B 型色带不是 PSR 自刷新残帧或 DSC 配置丢失。
