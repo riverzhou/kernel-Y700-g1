@@ -4366,3 +4366,15 @@ SAMPLE_DONE 07:07:37
   - 结论：force_suspend 不是修法；我们 `msm_mdss.c` 是上游写法（mdss_pm_suspend with pm_runtime_suspended check） → **不是我们的候选，排除**。
   - 他们也提到 core 时钟永久引用/D-PHY reset 是补 overlay 时序的补丁，已删。
 - 目前唯一仍待验证的候选：**#150 TDDI rate末尾重同步**（设备上 active，succ=4 已有纯B条纹无WDT一次，需更多轮）。
+
+### 2026-12-27 05:10 音频基线收口（44.1/48 only, 24 valid-bit in S32LE）
+
+- 发现 rootfs/device PipeWire 配置仍是旧 96k（default.clock.rate=96000; allowed 含88200/96000; source audio.rate=96000）→ 已改：
+  - 99-y700-rates.conf: allowed-rates [44100 48000], default.clock.rate=48000。
+  - 51-y700-format.conf: allowed-rates [44100 48000]；sink/source S32LE；source audio.rate=48000（**不能删**：删了之后 capture source 不打开，pw-top RATE=0, hw_params no setup）。
+  - 已部署到设备 /etc/{pipewire,wireplumber} 并重启服务；pw-metadata 显示 clock.rate=48000、allowed [44100,48000]。
+- 验证（pw-play/wav S32, pw-record）：
+  - playback 44100 → hw_params format S32_LE, rate 44100; 48000 → S32_LE rate48000 ✓
+  - capture 48000 → hw_params format S32_LE, rate48000, 数据写入 ✓
+  - **capture 44100 → hw_params 仍 rate 48000（因为 source audio.rate=48000 固定，会重采样）** → 严格“44.1 采集原样”还不满足，需另解（不影响播放 44.1/48 原样）。
+- 32bit 结论：ADSP ASM 拒绝 bits_per_sample=32（DSP returned error[9]），q6asm 对 S32_LE 只会发 bits_per_sample=24 + container32；q6afe TX DMA 也拒绝 bit_width32。⇒ 当前固件/驱动不能“全链路真32bit”；只能 24 valid-bit in 32-bit container。未发现 codec 本身是否支持32的独立证据。
