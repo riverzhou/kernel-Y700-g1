@@ -3834,3 +3834,11 @@ SAMPLE_DONE 07:07:37
   - 一轮 s2idle：success=1 fail=0；journalctl grep mdss_ahb|dsi_phy|WARNING|Call trace = 0。
   - 导出 patches/0088-drm-msm-dsi-fix-AHB-clock-staying-enabled-across-suspend.patch。
 - README 更新 r19/#135；这条是社区吸收（标准、省电，不是 B 原因）。
+
+### 2026-12-26 19:20 第31轮审核：4个高优先社区候选已等价修复（源码核实）
+
+- q6asm CVE-2026-43204：q6asm.c 已把 ASM_DATA_CMD_WRITE_V2 归到 closed-stream goto done 组 → 已修。
+- ath11k SSR CVE-2026-74407：pci shutdown set UNREGISTERING + cancel_work_sync(reset/dump) + power_down；RDDM check flag → 已修。
+- ath11k unbalanced IRQ：suspend_late 无 disable；reconfigure_on_crash 无条件 disable → 已修。
+- hci_qca SSR memdump wakeup：hci_qca.c 已用 clear_and_wake_up_bit → 已修。
+- 教训：hash 不在对象里≠没修，要看源码状态。四者无需回移植；#135/0088 AHB clock 是唯一本轮新增吸收。
