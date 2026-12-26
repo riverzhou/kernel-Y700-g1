@@ -66,3 +66,20 @@
   （5d803e181196 已入 msm-next，https://gitlab.freedesktop.org/lumag/msm/-/commit/5d803e181196）
 - C-PHY v4：https://lkml.iu.edu/2612.1/00165.html（树内 commit 4e895c4f60）
 - 社区清单正文：docs/sm8250-community-fixes.md
+
+## 7. 2026-12-26 19:20 第31轮审核：4 个高优先候选已是树内等价修复
+
+判断依据用**源码状态**（并非只看 commit hash!）：
+- **q6asm CVE-2026-43204**：我们 `sound/soc/qcom/qdsp6/q6asm.c` 中 `ASM_DATA_CMD_WRITE_V2` 不在 normal response 组，
+  而在 `ASM_DATA_CMD_EOS`/`READ_V2` 组下统一 `goto done`（约658–661行）→ 正是 patch 后状态。**已修，无需回移植**。
+- **ath11k SSR CVE-2026-74407**：`ath11k_pci_shutdown()` 已 set `ATH11K_FLAG_UNREGISTERING`，`cancel_work_sync(&ab->reset_work)`、
+  `cancel_work_sync(&ab->dump_work)` 后再 power_down；`mhi.c` RDDM 回调在锁内 `test_bit(ATH11K_FLAG_UNREGISTERING)` 才 queue_work。
+  → **已修**。
+- **ath11k unbalanced IRQ during suspend/resume**：`ath11k_core_suspend_late()` 已无 `ath11k_hif_irq_disable/ce_irq_disable`；
+  `ath11k_core_reconfigure_on_crash()` 无条件 disable（无 `if (!ab->is_reset)` 的旧代码）→ **已修**。
+  （`ath11k_core_suspend_wow()` 里的 disable 是 patch 未动的其它函数。）
+- **hci_qca SSR memdump wakeup**：`hci_qca.c` 多处 `QCA_MEMDUMP_COLLECTION` 清除已是
+  `clear_and_wake_up_bit(...)`（1097/1118/1197）而非 `clear_bit` → **已修**。
+
+结论：这些“hash 不在本地 repo/未观 ancestor” 的候选其实已由 7.3.10 基线中的等价改动作过；
+**hash object 缺失 ≠ 未修**。本轮没有为此新增任何 patch。唯一真正需要并已吸收的是上一节 #135/0088 AHB clock。
