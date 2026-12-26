@@ -3615,3 +3615,16 @@ SAMPLE_DONE 07:07:37
   → 至少有两个不同模式：A = 报错型 NVT-panel-reinit 破坏；B = 15:05 无log条纹+SMMU fault。尚不能确认 loop6 是否用户目视条纹。
 - 下一步：a) 问用户 loop6 是否看到条纹（确认 B/C）；b) 修 nvt_panel_reinit_work 不得直接调 DRM panel API（甚至暂时禁用该 work 来隔离）；
   c) #123 的 blocks dump 也需检查是否因读DSPP等导致 NVT 超时；正常轮次无法区分。
+
+### 2026-12-26 16:03–16:18 屏幕目标 第6轮：#124 flush_work 试验把 suspend 死锁 → sysrq 回滚 #122
+
+- 观察：15:53:21 `nvt_panel_reinit_work attempt1`，15:53:25 `PM: suspend entry`，reinit 的 panel 操作与紧接的 suspend 并行 →
+  DSI -110/-22、clk_branch_toggle WARN、PLL bias imbalance、panel init fail。docs #101 也记录过同样的 reinit/suspend 并发雪崩。
+- 试验 #124（#123 diag 基础上）：在 `nvt_ts_suspend()` 开头 `flush_work(&ts->reinit_work)`，希望挂起等到 reinit 完成。
+- 结果：loop7 只跑到 S7_2 就停住；success=1 fail=2，service deactivating，系统 load 6+；dmesg：
+  `__drm_state_dump → drm_modeset_lock → ww_mutex_lock` 的 stack，suspend 卡死/失败。
+  → flush_work 在 suspend 回调里等 reinit_work，而 reinit_work 需要 DRM modeset 锁，相互死锁。**#124 失败，不可用**。
+- 处理：sysrq-b 强制重启；刷回 **#122/r16**（正式）；把 `/etc/gdm3/custom.conf` 备份还原为手动登录并重启，确认 gdm active、river_seat=0。
+  WSL HEAD 仍是实验性的 #124（未 export patch / 不改 README）；当前设备 #122。
+- 未解决：A 型（nvt_panel_reinit_work 直接调 drm_panel_* 与 DSI/suspend 状态冲突）仍在 #122 代码中；B 型（15:05 无 paneldpu错误条纹 + SMMU fault）也仍未知。
+  下一步不得用“suspend 回调里 flush_work”的修法；需让 touch recovery **完全不碰 DRM 状态**，或通过正常 atomic/DPMS 流程并严格状态机协调。
