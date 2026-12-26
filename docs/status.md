@@ -4262,3 +4262,10 @@ SAMPLE_DONE 07:07:37
 - intfd1 diff 在 0xAC = INTF_FRAME_COUNT（0x1446→0xed4）→ 帧计数的正常变化；intfd2 未使用。
 - ctl0(pingpong0/1、lm0/1活跃stage)无差异；**无证据表明 DPU 顶层寄存器在条纹时异常**。
 - 结论：B 不在 DPU 配置寄存器层（至少条纹后31s快照正常）；可能更深（DSI/PHY/时序）或瞬态。尚未解。
+
+### 2026-12-27 04:08 第101轮：部署 userspace DPU 高频采样器 y700-dpusamp
+
+- 脚本 work/dpusamp.py → 设备 /tmp/dpusamp.py；systemd-run `y700-dpusamp`（04:08:47 active，last success=10）。
+- 逻辑：每50ms读 suspend_stats/success；一旦增加 → 20Hz capture 3秒：ctld0,lmd0/1,intfd0–3,ppd0/1 → /tmp/dpusamp/success<N>.txt + state。覆盖 screen-on 瞬态。
+- **重启后 sampler 丢失，需重新部署。**
+- 下次测试：用户做 s2idle→唤醒；若 screen-on 条纹，告诉助手，会看采样。若先要恢复画面/重启，告诉助手。
