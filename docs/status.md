@@ -3726,3 +3726,12 @@ SAMPLE_DONE 07:07:37
 - **A 型直接根因路径（NVT timeout→work 直接 drm_panel_*→DSI -22/110、PLL imbalance、init fail）已消除**；
   但代价是：NVT timeout 时不再自动做 panel reinit 恢复，只保留日志；可能触摸要等下一次正常 resume（forced fail 试验里下一次 resume 的 check 成功）。
 - 当前设备 #131（非正式实验，up8 success8）；正式仍 #122。是否把它正式化需确认这个 tradeoff。
+
+### 2026-12-26 18:00–18:04 正式化 A 型修复：r17 / #133（0087）移除直接 DRM panel reinit
+
+- #132/#133 = #122 + 0087（`nvt_schedule_panel_reinit` no-op；去掉 fail_normals）。#133 仅清注释/措辞，为正式版。
+  WSL commit `4d87a9e7d`，patch `0087-...patch`，镜像 `boot-y700-7.3.10-nvtformal2.img` sha256 `a163b8fd...e279`，UTS #133。
+- 验证（#131 等价的带 fail_normals 版本）：forced fail 后 nvtfail2 pifail0 disabled1；随后正常 resume success1→2、
+  nvtfail不增；race 3次 pifail0 dpuerr0 success2→8。直接 DRM reinit 破坏路径已消除。
+- 已知取舍：NVT timeout 后不再立即 panel reinit；下一次正常 resume 仍重传固件检查（forced-fail 试验可成功）。
+- README 已改 **r17 / #133**；正式弃用 #122 是 r16。
