@@ -3995,3 +3995,10 @@ SAMPLE_DONE 07:07:37
 - 批次: 20:07:11, 20:08:29, 20:11:31, 20:16:08（间隔78s/182s/277s，不固定）；20:16:08 iova=0xf9fc…, FSYNR S1CBNDX=0x5c?（cbfrsynra0x1c01）。
 - snaploop 22份，success46，smmu40（每组10）。snapshot标准化hash仍一致（无异常）。
 - 用户仍无 stripe 报告。
+
+### 2026-12-26 20:17–20:21 第53轮：scan trigger 不引发 SMMU fault；切回 A 诊断 #141 (20s wait, no0069)
+
+- 20:17 停 snaploop（22份），在正常醒来状态下 `iw dev wlp1s0 scan trigger` → smmu count before/after均40 → **scan 不引发 SMMU fault**（scan 假设不成立）。
+- #141 = #140(无0069) + diag 20s wait/每1s log NORMAL_RUN state（重加 #139 的 diag）。build `nvtwait20c`，20:20:53 刷入。
+- 启动 `y700-waitloop`（150轮，awake sleep5，stopfile /tmp/waitstop）；iter1 20:21:07，iter2 20:21:20。
+- 目标：抓 A1 timeout 时 `DBG wait NORMAL_RUN retry=N state=0xA1...`，看 20s 内是否到 A3。
