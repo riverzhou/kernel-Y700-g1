@@ -4568,3 +4568,9 @@ SAMPLE_DONE 07:07:37
 - 随后 DPMS-on: dup0 mc1 cc1 ac1 en1 act1 nmix2 →同T2；POST nmix2 lm0=1 ctl0=1; plane9080/8e80同T2。
 - T5 on: 218c0→800218c0 intf6 同T2。
 - 无差异；待用户确认是否看到条纹。
+
+### 2026-12-27 07:05 T3 第1次：用户确认无条纹 → 正常的一轮
+
+- T7/T5/DSI/PHY 与 T2 相同（见上）；用户确认没看到条纹；07:04:00后 WDT/Recover/SMMU/DPU error/WARNING 全0。
+- T2 vs T3 state 仅 fb start 差；sspp9 地址随 fb 变；`[240d0..f0]` 数值不同（08900890→04160416 等一半），尚需解码是否动态counter。
+- 发起第2次 s2idle（succ 1→2）。
