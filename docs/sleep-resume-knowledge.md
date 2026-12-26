@@ -270,3 +270,15 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - `_dpu_plane_calc_clk`：`plane_clk = dst_width * mode->vtotal * fps`（若 src_height>dst_height 再 scale）。我们 plane 有 2 个 parallel multirect rect，每个 dst_width=800 → 每 pipe plane_clk=800*vtotal*fps。
 - `mode_clk = mode->vtotal * mode->hdisplay * fps = 1600*vtotal*fps` → max(plane_clk, mode_clk) 总是 mode_clk。
 - ⇒ 即使 resume 时 committed plane 为空/旧、plane_clk 取不到，也用 mode_clk（正确）。**本配置下 calc_clk 假说无影响，排除**。
+
+## 17. 第136轮续：DPU pending-flush 状态相关补丁
+
+- **`drm/msm/dpu: clear pending flush state before physical cleanup`**（Saim Shujah，2026-08-26）：
+  - 机制：硬件 consumed active-frame CTL flush 但 cached software pending-flush mask 仍留 bits；video-mode disable 在 physical cleanup 前停 timing engine，teardown 把 bits 加到 stale mask；teardown trigger 可能 replay source-pipe bits after timing停 → 留下 one pending，**阻止 re-enable 后第一次 commit**。
+  - 补丁 = 在 `dpu_encoder_helper_phys_cleanup()` 的 `ctl->ops.reset(ctl)` 前加 `ctl->ops.clear_pending_flush(ctl)`。
+  - 我们树 `dpu_encoder.c:2267` **该调用只有末尾**（trigger_flush/start 之后 line2354），**没有 reset 前 clear** → 7.3.10 的确不含此 patch。
+  - 后续：Dmitry 给了 Reviewed-by（09-13），但 09-14 报告它**破坏 sc7180 的数个 IGT**（kms_plane_alpha_blend constant-alpha-max/mid、kms_rotation_crc cursor/primary-rotation-180）→ thread 结束，**未合入**。→ 机制可能相关，但补丁有回归，不盲用。
+- **`drm/msm/dpu: clear pending peripheral flush state`**（同作者，08-27，已合 2026-09-14）：
+  - 修 `dpu_hw_ctl_clear_pending_flush()` 漏清 `pending_periph_flush_mask` → 后续 peripheral flush 可写 stale interface bits。
+  - 我们树 `dpu_hw_ctl.c:113-127` **已有** `ctx->pending_periph_flush_mask = 0;`（line121） → **已在树**。
+- → “pending flush state 阻止 re-enable 后首次 commit” 是一个有文本的好假说（与 B 时序高匹配），但可用修复只有被拒的那个；如果后续要试，需要先验证机制/找不破坏 IGT 的方式。列为**高优先待查**。
