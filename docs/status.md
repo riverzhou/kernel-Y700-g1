@@ -4692,3 +4692,6 @@ SAMPLE_DONE 07:07:37
 
 - 07:31:15.036 exit→T7on15.456→T5 15.760(208c0)→条纹。16.827 Recover FD→16.831 WDT all-FD (A同轮)。
 - success27：ICC 1270886 非0, core_clk460M, SSPP n2(0.054s) active→240f0 0.351s10030；state仅fb/cursor；vbif无diff。DSI无debugfs。见 knowledge §32。
+
+### 2026-12-27 07:32:37 T3 第28次（succ=28）：正常 → 第29次
+- 条纹累计 3/28（4、7、27）。
