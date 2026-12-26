@@ -4357,3 +4357,12 @@ SAMPLE_DONE 07:07:37
 - ⇒ 应用 TDDI 末尾同步后，这次 B 仍出现（持续条纹），但 **A 的 WDT/黑屏没出现**（之前 #148/#149 同轮曾 WDT→黑）。**
   - 可能：TDDI resync 阻止了 watchdog（A），但条纹 B 未解决/被暴露；或本次恰是纯 B。
   - 至少说明 B 不依赖 WDT/黑屏；A/B 更可能分开。
+
+### 2026-12-27 04:59 第116轮：nabu-linux-overlay KNOWN-ISSUES 澄清 msm_mdss 候选 — 他们已回上游
+
+- 读 CFM880/nabu-linux-overlay docs/KNOWN-ISSUES.md 2.4/2.4.27：
+  - 他们曾把 `msm_mdss.c` 换成 `pm_runtime_force_suspend/resume` overlay，后来发现这个 overlay 才是挂起元凶
+    （提前强制 runtime suspend → DSI 命令 -110 / 屏幕只剩背光 / DPU reset -22），**删除 overlay 回上游后正常**。
+  - 结论：force_suspend 不是修法；我们 `msm_mdss.c` 是上游写法（mdss_pm_suspend with pm_runtime_suspended check） → **不是我们的候选，排除**。
+  - 他们也提到 core 时钟永久引用/D-PHY reset 是补 overlay 时序的补丁，已删。
+- 目前唯一仍待验证的候选：**#150 TDDI rate末尾重同步**（设备上 active，succ=4 已有纯B条纹无WDT一次，需更多轮）。
