@@ -3776,3 +3776,9 @@ SAMPLE_DONE 07:07:37
   v4 仅 C-PHY 收窄，行为对本机相同 → #122/#133 已带它，B 仍发生 → **C-PHY 候选排除**。
 - 新在审候选（中低）：Beat Liechti v5 CTL/LM swap on color mgmt（12-24，7.3.10无）：color_mgmt_changed 触发资源重分配导致换 CTL/LM、active 管线花屏。
   我们树里确实存在带 bug 的条件且无 v5 修复；但需 color_mgmt_changed 的非 modeset commit，目前没证据 resume 后有；且 15:05 无显示 SMMU fault → 仅候选。
+
+### 2026-12-26 19:05 元宝子代理2：12/19–26 无新合入 DPU/DSI 修复；AHB clock 不解释 B
+
+- CTL/LM v5 确在 SM8250+GNOME（Xiaomi Pad6）复现，但需要 lid/外接屏/color mgmt、有 SMMU/timeout；不符合 s2idle 无日志条纹。
+- DSI AHB iface clock 5d803e181196（msm-next，不在 7.3.10）是 XO prepare_count vote 泄漏，不是像素通路；SM8250 pocknix PR#181 实测显示正常。
+- 无精确公开 issue；FEX #5561 类似但只在 Steam/FEX、非横向色带。

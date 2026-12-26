@@ -167,3 +167,14 @@
   - 下一步（未来）：加 trace/看 resume 后是否有 `color_mgmt_changed` 的 commit；或看 `drm.debug` 中 `dpu_rm_reserve` 是否换 CTL/LM。
 - 其它 7.3.10 之后的新系列（供记录）：`drm/msm: fix unbind/rebind of msm_dpu`(v3, 12-21)；MDP5 resume pipes (不适用 DPU)；
   DSC RC table (非同症)。未找到 B 的精确匹配修复。
+
+## 9. 元宝子代理2核验（2026-12-19..26 窗口新修复 / AHB clock / 公开 issue）
+
+- 12/19–12/26 窗口内 **没有确认新合入 mainline/stable 的 DPU/DSI 修复**；列出的都是 in-review。
+  - CTL/LM swap v4/v5 确认在 **SM8250 + GNOME（Xiaomi Pad 6）** 复现过，但需 lid/外接屏/color management 变化，日志会有 SMMU fault / vblank / frame-done timeout —— 不是我们 s2idle 后无报错横向色带（提高为“确实适用 SM8250 的低契合候选”）。
+  - 其它同窗口：drm/msm unbind/rebind v3、SDM845 bootloader timing、10bpc DSC cmd-mode link clock、vrefresh div0、rework layer mixer allocation…均不适用/不同症。
+- `drm/msm/dsi/phy: Unprepare iface clock across system suspend`：是 `0b3ccb76b95b` 把 iface 移到 pm_clk 后，probe 时 clk_prepare 而 pm_clk_suspend 只 clk_disable → prepare_count 泄漏钉住 bi_tcxo（XO 低功耗）；最终 msm-next 修复是 Arpit Saini 的 **5d803e181196**（12-12 Dmitry 确认已入 msm-next；我们 7.3.10 没有）。SM8250 pocknix PR #181 已合入其分支并实测 s2idle 干净。**是功耗/vote 问题，不是像素通路故障；没有 corruption 报告 → 不能算 B 原因**。
+- 搜索没有与我们“SM8250 + s2idle resume 后无 DPU/DSI/panel error + 横向色带 + 灭屏再亮恢复”逐项吻合的公开 issue。
+  - 最接近：FEX-Emu/FEX #5561（Retroid Pocket5 SM8250 freedreno，wake from sleep/brightness 花屏，无 panel errors，resume systemd 做 double blank/unblank 可恢复）；但只在 Steam/FEX 下、不是横向色带，根因可能不同。
+  - 同机 Jiekai He v4：半屏模糊/半屏旧帧，非横向色带，且 4e895c4f60 已在树里。
+- 结论：截至 12-26，无确认的 B 修复；CTL/LM v5 是唯一适用 SM8250 的在审候选（低契合），AHB clock 已排除为 B 原因。
