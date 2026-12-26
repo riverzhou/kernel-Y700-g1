@@ -4216,3 +4216,14 @@ SAMPLE_DONE 07:07:37
 - WSL a96068e53；build UTS #146 03:47:27；03:48:51 刷入 boot OK（success=0），无 loop。
 - **下次测试方案**（告诉用户）：① 保持 #146 boot；② 复现上次路径：不插电先做约40轮 s2idle；③ 插电后再做3轮；④ 出现条纹/黑屏立即停手，告诉助手（“现在”），不重启；⑤ 每次 wake 的电源键在系统进入 suspend 约2s后按，别在 entry 窗口按（会被 HandlePowerKey=ignore 忽略）；⑥ 若40+3没有出现，告诉助手已做多少轮。
 - 助手随后读 `DBG WDT frames` 的 first/last/dt_ms 判断真 WDT vs 同帧重读；或读 gate TIMEOUT 看另一种 timeout。
+
+### 2026-12-27 03:52:40 第5轮（不插电、#146）：**纯 B 型**条纹+黑屏，A/SMMU/DPU 报错全0
+
+- 用户：“没插电，第五轮就条纹+黑屏”。#146 boot 03:48:51 后 succ=5 fail=0；charger online=0（Discharging）。
+- 03:52:35 logind suspend request → 03:52:36 PM entry → 03:52:40.29 Power key(短) → 03:52:40.32 PM exit。
+- helper python: 03:52:40.817 resume detected(success=5) forcing screen on → 03:52:41.139 ScreenSaver inactive → 03:52:41.14 screen on。
+- **03:52:41.20–41.56 PRE gate（0x3F061=0x04, 0x3F07F=0x07...）→ 03:52:41.56–42.18 OK gate** = NVT check 成功。
+- **全零诊断：DBG gate TIMEOUT=0、DBG WDT frames=0、WDT=0、nvtfail=0、SMMU Unhandled=0、dpu error=0、WARNING=0**。
+- display：dpms On、bl_power0；state active=1 mode1600x2560 color_mgmt_changed0。→ 与之前 B 现场相同（DPMS未关的显示黑）。
+- 日志保存 work/incident-0352/（journal_k/all/state/time）；/tmp/incident-0352 也有。
+- **结论：B 可完全无 A/WDT/SMMU/DPU 报错发生 → A 与 B 独立；之前17:07/03:11同次也有NVT异常只是巧合/共同诱因。**
