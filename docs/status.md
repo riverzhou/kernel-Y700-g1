@@ -4463,3 +4463,8 @@ SAMPLE_DONE 07:07:37
 
 - T0 ORDER（#153 已build）；T1 正常active基线（#154 补 DSI_CFG2/PHY_CFG + sspp/9 等）；T2 纯DPMS对照；T3 s2idle逐次；T4 故障现场一次采全套（SSPP/vbif/clock/regulator/state）。
 - 遵守：先正常基线+对照，再复现；出现条纹立刻停手不重启；每步判定标准写明。
+
+### 2026-12-27 06:13 第129轮：#154 诊断 build 完成（ORDER + DSI_CFG2 + PHY_CFG），未刷
+
+- #154 `order2` = #153 ORDER + DSI_CFG2（msm_dsi_host_enable→dsi_op_mode_config(true) 后读同18个DSI寄存器）+ PHY_CFG（dsi_7nm_phy_enable 末尾读 CNM_CTRL0/2-5, LANE_CTRL0/1, PHY_STATUS, PLL_COMMON_STATUS_ONE, PLL_SYSTEM_MUXES, TIMING_CTRL0-13, LN_CFG2(0-4), LN_TX_DCTRL(0-4)）。
+- UTS #154 06:12:38；镜像 boot-y700-7.3.10-order2.img；**未刷机**，设备仍 #152。等按 docs/sleep-test-plan.md 集中试验。
