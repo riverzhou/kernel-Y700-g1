@@ -3337,3 +3337,17 @@ SAMPLE_DONE 07:07:37
 - 其他竞态：reinit_work 在 system_wq 调 drm_panel_disable/unprepare/prepare/enable，与 panel follower 回调/
   event_wq 的 resume/suspend 无统一锁；bTouchIsAwake/irq_enabled 在 suspend 拿 ts->lock 前读/改；
   reinit_pending/reinit_attempts 无锁。
+
+### 2026-12-26 09:15 #100 互斥修复：resume 的 pen SPI 调用移入 ts->lock
+
+- 源码分析确认的 SPI 事务竞争（xbuf_lock 只保单次传输）：
+  `nvt_ts_resume` 在 `mutex_unlock(&ts->lock)` 之后调用 `disable_pen_input_device(false)` →
+  `msleep(35)` + `nvt_set_page(HOST_CMD)` + `CTP_SPI_WRITE(0x7B)`；此时 IRQ 已使能，
+  `nvt_ts_work_func` 可并发 `nvt_set_page(EVENT_BUF)` + `CTP_SPI_READ` → page 指针穿插/错误记账。
+- 修复：把 resume 的 `disable_pen_input_device(false)` 移到 `ts->lock` 内（与 suspend 路径对称）。
+  commit（WSL）`应用后补`，build **#100**，pack mutex1。
+  `artifacts/boot/boot-y700-7.3.10-mutex1.img` sha256 待补。
+- 其他：ESD timed work (`NVT_TOUCH_ESD_CHECK_PERIOD=1500ms`) 也能在恢复中调用 nvt_update_firmware
+  且不等 NORMAL_RUN；但本 boot 日志 `do ESD recovery` 0次，暂未见其实际触发。
+- 关于固件：firmware init 的 A1→A2→A3 步骤确实运行（sub_884E/sub_5382）；
+  状态字节写者尚未定位（0x2FE60 直接写只有 0x9F/0x8F/0/0x8E/0x9E，无0xA0-A3；A1/A2/A3 的 movi 传递到 ret 空函数）。
