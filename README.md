@@ -1,17 +1,19 @@
 # Lenovo Legion Y700 Gen1 (TB-9707F) — Linux 7.3.10-y700 / Ubuntu 26.04.1 ARM64 移植
 
-> **2026-12-26 最新状态：r17 / kernel #133（std GDM 手动登录）** — r17 = r16 + **0087**。
+> **2026-12-26 最新状态：r17 / kernel #133（std GDM 手动登录）** — r17 = r16 + **0087**（安全止损，不是根因修复）。
 > r16 = r14 + 0086（ASoC sm8250 播放 ALSA rate 约束 44100–48000；96k 源重采样，96k 暂缓）。
-> **0087** input nt36523：NVT timeout 的 touch recovery **不再直接调用 drm_panel_***。
-> 原 0076/0077 的 `nvt_panel_reinit_work` 在 resume/挂起竞态时序直接 drm_panel_disable/unprepare/prepare/enable，
-> 绕过 DRM/DSI 状态机 → DSI -22/-110、clk_branch_toggle WARN、PLL bias imbalance、failed to initialize panel。
+> **0087** input nt36523：移除 0076/0077 `nvt_panel_reinit_work` 的 DRM panel reinit（不再调度该 work）。
+> 原 work 在 resume/挂起竞态直接 drm_panel_disable/unprepare/prepare/enable，绕过 DRM/DSI 状态机 →
+> DSI -22/-110、clk_branch_toggle WARN、PLL bias imbalance、failed to initialize panel。
 > 实测 #124 flush_work 死锁、#126 PM notifier 太晚、#128 panel guard 不触发、#129/#130 DSI power_on guard 仍 pifail，均撤回。
-> 0087 把 `nvt_schedule_panel_reinit()` 改为只打印，不再调度 DRM panel reinit。
-> 代价：NVT timeout 后不再立即 panel reinit；下一次正常 resume 仍会重传固件并检查 NORMAL_RUN（#131 fail_normals 测试可成功）。
+> 0087 把 `nvt_schedule_panel_reinit()` 改为只打印，不再调度 DRM panel reinit；**这是移除不合规 hack 的安全止损**，
+> 不是 A 型根因修复（NVT timeout/WDT 根因仍未解）。代价：NVT timeout 后不再立即 panel reinit；下一次正常 resume
+> 仍会重传固件并检查 NORMAL_RUN（#131 fail_normals 测试可成功）。
 > 验证（#131 带 fail_normals）：forced fail 后 `nvtfail=2/pifail=0/disabled=1`；随后正常 resume success 1→2、nvtfail 不增；
 > race 3 次 `pifail=0 dpuerr=0 success2→8`。镜像 `artifacts/boot/boot-y700-7.3.10-nvtformal2.img` sha256
 > `a163b8fd8c97b13570f7568d97d7b59c6bdf6c7d5e88b3e187208faa14d6e279`。
-> 已知未解：B 型（无日志的横向色带，15:05/17:07）仍需现场证据；详细时间线见 [docs/status.md](docs/status.md) 末尾。以下 r6 及更早为历史。
+> 最高原则：**禁止用非通行/非合规的自作聪明 hack 解决问题**（详见 AGENTS.md §0、docs/lessons-learned.md）。
+> 已知未解：A 型根因（NVT timeout→?）；B 型无日志横向色带（15:05/17:07）。详细见 docs/status.md 末尾。
 
 > **2026-12-24 最终状态：r6 / kernel #61（标准 GDM/GNOME）** — **r6 是文档、配置
 > 与补丁审计发布，不含新内核**：WSL 源码仍为 `a9c46c568`，16 个我方 patch

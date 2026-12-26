@@ -22,6 +22,13 @@
 > 必须逐项与**本机**原厂 DTBO / 官方固件 / 实测证据核对后才能写入；不能从其它 SM8250
 > 机型猜参数；不确定就保持原厂状态或不启用驱动。详见 [docs/safety.md](docs/safety.md)。
 
+> **绝对禁止用非通行、非合规的“自作聪明 hack”来解决问题。** 一切修复必须遵循各子系统的
+> 标准 API、状态机和上游通行做法，先定位根因；不得为了绕过根因引入临时 hack（例如从
+> workqueue 裸调 `drm_panel_*`、在 suspend 回调 `flush_work`、PM notifier/时序 guard 碰运气等）。
+> 拆掉已有的不合规 hack 是鼓励的，但这只能记为“消除不良实现/安全止损”，**不得称为根因修复
+> 或完成**；根因未明就保持 blocked/未解决，并如实记录失败与取舍。任何“看似修好”的方案在
+> 验证前不得写为完成。详见 [docs/lessons-learned.md](docs/lessons-learned.md)。
+
 ## 1. 当前状态（2026-12-24，最终正式版 r6 / kernel #61）
 
 - 设备：Lenovo Legion Y700 Gen1，**TB-9707F**，SM8250-AC（Snapdragon 870），12 GB RAM，

@@ -639,3 +639,24 @@
   后看 `/proc/asound/card0/pcm1c/sub0/hw_params` 应为 `S32_LE rate 96000`。
 - **别把"默认 96k"理解成强制 SRC**：allowed-rates 让 48k 流用 48000 硬件率；要
   强制全 96k 就得把 allowed-rates 只留 96000（会对 44.1/48 重采样）。
+
+## 2026-12-26：最高原则补充——拒绝非通行、非合规 hack（用户明确要求）
+
+> **绝对禁止用非通行、非合规的“自作聪明 hack”来解决问题。** 必须遵循各子系统标准 API、状态机、上游通行做法，先找根因；根因未明保持未解决/blocked，如实记录失败与取舍。
+
+### 本次 A 型调试的反面教材（必须记住）
+
+- 原始 `nvt_panel_reinit_work`（0076/0077）从 workqueue 直接调 `drm_panel_disable/unprepare/prepare/enable`，
+  绕开 DRM/DSI bridge 的 atomic/power_on 状态机：非标准、非合规。它在 resume/suspend 竞态下产生
+  `dsi_host_transfer -EINVAL`、`clk_branch_toggle` WARN、PLL bias imbalance、`failed to initialize panel`。
+- 之后连续四个“修法”都犯了头痛医头/碰运气的错：
+  - #124 在 `nvt_ts_suspend` 里 `flush_work(&ts->reinit_work)` → DRM modeset 锁死锁；
+  - #126 PM notifier `PM_SUSPEND_PREPARE` rwsem → 到得太晚（systemctl→PM ~1.5s，work 0.4s 已跑完）；
+  - #128 `panel->enabled/prepared` guard → 与 DSI `power_on` 不同步，不触发；
+  - #129/#130 检查 DSI `power_on`（DSI0→DSI0+1）→ 仍 pifail（TOCTOU/状态不同步）。
+- 正确做法应是：修 **NVT firmware `not NORMAL_RUN`/WDT 的根因**（resume 时序、固件状态机、SPI 竞态等）；
+  触摸恢复限定在触摸驱动内（reset GPIO/SPI/固件重传）；若确需重初始化 panel，必须让 DRM 核心按
+  atomic/DPMS 标准流程做，不能从 touch work 裸调 `drm_panel_*`。
+- #133/0087 把不合规 work 停掉（只打印），是“拆不良 hack/安全止损”：屏幕不再被该路径弄坏，
+  但 **NVT timeout 的 auto panel reinit 恢复也被去掉（下一次 resume 重试）**，不能称为 A 型根因修复。
+  README 已改为“安全止损”，A 型根因（NVT timeout/WDT）仍未解决。
