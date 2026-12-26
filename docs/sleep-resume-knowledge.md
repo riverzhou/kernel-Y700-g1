@@ -495,3 +495,14 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - DSI regs: 19 cfg offsets + status status0(4),fifo(8),ackerr(64),dln0phyerr(b0),timeout(bc),lanestat(a4),clkstat(11c),errmask(108),intrctrl(10c)；PHY raw blocks via mmap → hex in sampler.
 - **dpusamp4.py** (PID3736, started0): 每样本 = 31 blocks(全) + 8 SSPP src_blk(全) + DSI0/1 selected regs + PHY0/1 full cmn/lane/pll raw + ICC mdp avg_bw + core_clk_rate；n%10 加 clk_summary/regulator_summary；结尾 state/interrupts/runtime。
 - 07:44 刷 #158 后 `success=0`，blocks 31 文件存在。#158 是 **#157 的诊断超集**，正式基线仍 #151。
+
+## 35. #158 success5（条纹+A）全量数据的首次分析 — 唯一“差异”是采样顺序 artifact
+
+- 数据：58样本，31 blocks+8 SSPP+DSI0/1(修正+4)+PHY0/1 raw+ICC；和 normal success3/4 比。
+- 全量 last-sample diff（s5 vs s4）有差异的 block：dsppd0–3、intfd1/2、sspp9。**normal s4 vs s3 也是同一组差异** → 这些是动态/U 未用 LUT/counter，非条纹特异。
+- 对齐到 first DSI ctrl=0x173 后，s5-off0 的 ctld0(s5 CTL_TOP=1f00/INTF_ACTIVE0/INTF_MASTER0 vs normal 0/6/2) 看似唯一差异；但 timing: 31-block debugfs 读完要 **28ms**, SSPP1.2ms；T5_ENABLE_END→DSI_CFG2 只 **0.8ms**。
+  - sampler 以前顺序 blocks→SSPP→DSI；所以 first-active sample 的 blocks 实际是 ~30ms前的旧值 → normal 恰好 blocks 读发生在 T5 之后。
+  - → **ctld0 差异是采样相位 artifact，不是根因证据**。
+- 修正 sampler：**DSI 先读 → SSPP → blocks** + `==timing start/dsireads_end/blocks_end/ctrl_late`。重建后再次重跑。
+- 其它：DSI_CFG/PHY 值在 active 后同 normal；DSI transition (first173) s5=n7/s3=n7/s4=n5 落在正常变动范围。
+- success5 还有 WDT/A 同轮（07:50:02）。

@@ -4721,3 +4721,9 @@ SAMPLE_DONE 07:07:37
 - 已调度第4次。
 
 ### 2026-12-27 07:49:36 #158 第4次（succ=4）：正常 → 第5次
+
+### 2026-12-27 07:50:00 #158 第5次（succ=5）：条纹+WDT；全量首战发现“ctld0 artifact”并修正 sampler
+
+- success5条：全量数据已下载 work/dpusamp4-success5.txt (8.07MB,58样本)。last-sample diff与normal s3–s4一致(dsppd0-3/intfd1-2/sspp9动态) → 无stripe特异差。
+- ctld0 first-active差异是 28ms blocks-read先于DSI 的采样相位 artifact（T5→DSI 0.8ms）；已把sampler改为DSI先读+timing。
+- 已上传重启sampler并调度第6次。
