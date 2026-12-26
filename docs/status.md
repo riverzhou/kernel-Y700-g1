@@ -3584,3 +3584,11 @@ SAMPLE_DONE 07:07:37
   success 61→81，smmu 仍20无新增，dpuerr0；每轮同样保存 state4/regs4。
   未在日志/寄存器看到异常；条纹是否出现需用户目视确认。
 - 仍未复现可确认条纹。当前自动循环约 75 次 s2idle 成功无日志异常（仅手动那次6次时出现一次条纹+SMMU fault）。
+
+### 2026-12-26 15:41–15:46 屏幕目标 loop5：唤醒后立即电源键+鼠标移动触发重绘，20轮
+
+- 思路：历史条纹都伴随UI活动/首次compositor commit（04:57 uinput鼠标、15:04电源键+解锁），而之前loop只做RTC/KEY_POWER没有重绘。
+- loop5：`rtcwake5→suspend→(立即)uinput KEY_POWER→sleep1→uinput鼠标相对移动→sleep7→快照`，20轮；
+  success 81→101，smmu20无新增，dpuerr0；写 state5/regs5 每轮。
+- 寄存器44段中仍只有 `sspp/9/src_blk` 变化（活跃源地址/计数），无配置漂移；未观察到 state 与源地址明显不一致。
+- 截至此：自动s2idle累计95次（loop1 15 + loop2 20 + loop3 20 + loop4 20 + loop5 20），除手动那次6次后条纹外，没再复现条纹/无新增DPU/DSI/SMMU错误。
