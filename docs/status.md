@@ -4611,3 +4611,8 @@ SAMPLE_DONE 07:07:37
 - 发起第7次。
 
 - 第7次：直接用 SSH 的 systemctl suspend 挂住未生效；改用 `systemd-run --on-active=1 --unit=y700-sleep7 --collect systemctl suspend` 后设备已睡（NO_CATCH）。
+
+### 2026-12-27 07:14:39 T3 第7次（succ=7）：SSPP/normal；待用户视觉
+
+- PM exit 07:14:39.891 → T7 on 40.340（dup0 mc1 cc1 ac1 nmix2）→ T5 218c0。
+- SSPP: t0后+0.072s 0a000320 active（success6 +0.083, success5 +0.377）。无WDT/错误。
