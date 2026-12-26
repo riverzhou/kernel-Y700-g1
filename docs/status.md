@@ -3798,3 +3798,19 @@ SAMPLE_DONE 07:07:37
 
 - 新 [docs/sm8250-community-fixes.md](sm8250-community-fixes.md)：元宝+web 调研的 SM8250 社区修复（CTL/LM color_mgmt v4/v5、DSI AHB clock 5d803e181196、C-PHY master-only（已在树）、LANE_CFG1(已在我们树修)、q6asm CVE、ath11k SSR/IRQ、hci_qca、CPU7 OPP、camss、USB-C 等；状态+URL，多未一手复核）。
 - [docs/fix-inventory.md](fix-inventory.md) 增加 §E 上游反馈分层：通用子系统修复 / Y700 板级 DTS / 用户态配置(rootfs, config fragments) / 不上游（0076/0077/0078/0085/0080/0084/0087 等），最终目标以可审 patch series 反馈上游。
+
+### 2026-12-26 19:07 彻底清理不合规 patch（用户要求）+ 新最高原则“不瞎折腾，优先社区贡献”
+
+- 审计发现上一轮 r17/#133 的 0087 只是把 `nvt_schedule_panel_reinit` 改 no-op，0076/0077 的
+  `nvt_panel_reinit_work`/reinit 字段/INIT_WORK 仍在源码；patches/ 里 0076/0077/0078/0085 文件也还在。
+- 以 #122 (ff45e06e3) 为基线重做**干净单提交**：`24dc75708 input: nt36523: remove noncompliant panel reinit recovery entirely`
+  —— 删除 `nvt_schedule_panel_reinit` 定义/前向声明、`nvt_panel_reinit_work` 整个函数、
+  `reinit_work/reinit_attempts/reinit_pending` 字段、`INIT_WORK`、成功 `reinit_attempts` 分支；
+  WDT / NORMAL_RUN 失败只留 NVT_ERR 日志（WDT 一条也是单行）。无任何 `reinit_*` 引用残留。
+  build #134 = nvtclean1 成功，UTS #134，镜像 sha256 b5cb8d1b…；**设备 SSH 不可达（休眠），还没刷**。
+- repo 清理：删除 patches/0076、0077、0078、0085；旧 0087（no-op 版）→ 新
+  `0087-input-touchscreen-nt36523-remove-noncompliant-panel-reinit-recovery.patch`（完整删除版）。
+  0080（社区在审未验证）/0084（wait 2s 缓解）不属于“不合规”，内容保留但标注：未确认/不是根因。
+- AGENTS.md §0 新增最高原则：**不要把精力浪费在非合规的“瞎折腾”上；优先为社区/上游做可用贡献**；
+  自己的不合规 patch 要从正式源码树和 patches/ 整体删除（不是 no-op 掩盖），只留教训。
+- README 更新为 r18/#134（源码已构建待刷；boot 仍 #133）。

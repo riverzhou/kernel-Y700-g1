@@ -1,0 +1,123 @@
+From 24dc75708da12dbe9f07795abff4c257c719407f Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Sat, 26 Dec 2026 19:05:20 +0800
+Subject: [PATCH] input: nt36523: remove noncompliant panel reinit recovery
+ entirely
+
+---
+ drivers/input/touchscreen/nt36523/nt36xxx.c | 56 +--------------------
+ drivers/input/touchscreen/nt36523/nt36xxx.h |  3 --
+ 2 files changed, 1 insertion(+), 58 deletions(-)
+
+diff --git a/drivers/input/touchscreen/nt36523/nt36xxx.c b/drivers/input/touchscreen/nt36523/nt36xxx.c
+index 7a0fa67b1..440434bba 100644
+--- a/drivers/input/touchscreen/nt36523/nt36xxx.c
++++ b/drivers/input/touchscreen/nt36523/nt36xxx.c
+@@ -61,7 +61,6 @@ static int nvt_drm_notifier_callback(struct notifier_block *self, unsigned long
+ 
+ static int32_t nvt_ts_suspend(struct device *dev);
+ static int32_t nvt_ts_resume(struct device *dev);
+-static void nvt_schedule_panel_reinit(struct nvt_ts_data *ts, const char *why);
+ #if defined(CONFIG_DRM_PANEL)
+ static struct drm_panel_follower_funcs nt36xxx_panel_follower_funcs;
+ #endif
+@@ -1060,7 +1059,7 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
+ 			NVT_ERR("Dump FW history:\n");
+ 			nvt_dump_fw_history();
+ 		}
+-		nvt_schedule_panel_reinit(ts, "WDT all-0xFD/0xFE frame");
++		NVT_ERR("WDT all-0xFD/0xFE frame; leaving touch recovery to the next resume");
+ 		goto XFER_ERROR;
+ 	}
+ #endif /* #if NVT_TOUCH_WDT_RECOVERY */
+@@ -1346,52 +1345,6 @@ static void nvt_resume_work(struct work_struct *work)
+ 	nvt_ts_resume(&ts_core->client->dev);
+ }
+ 
+-static void nvt_schedule_panel_reinit(struct nvt_ts_data *ts, const char *why)
+-{
+-	if (ts->reinit_pending)
+-		return;
+-	if (ts->reinit_attempts >= 10) {
+-		NVT_ERR("%s: panel reinit attempts exhausted (%d)\n", why,
+-			ts->reinit_attempts);
+-		return;
+-	}
+-
+-	ts->reinit_attempts++;
+-	ts->reinit_pending = true;
+-	NVT_ERR("%s; scheduling panel reinit attempt %d\n", why,
+-		ts->reinit_attempts);
+-	schedule_work(&ts->reinit_work);
+-}
+-
+-static void nvt_panel_reinit_work(struct work_struct *work)
+-{
+-	struct nvt_ts_data *ts = container_of(work, struct nvt_ts_data,
+-					      reinit_work);
+-	struct drm_panel *panel;
+-
+-	if (!ts->is_panel_follower) {
+-		ts->reinit_pending = false;
+-		return;
+-	}
+-	panel = ts->panel_follower.panel;
+-	if (!panel) {
+-		ts->reinit_pending = false;
+-		return;
+-	}
+-
+-	NVT_ERR("panel reinit attempt %d after touch resume failure\n",
+-		ts->reinit_attempts);
+-	if (panel->enabled)
+-		drm_panel_disable(panel);
+-	if (panel->prepared)
+-		drm_panel_unprepare(panel);
+-	msleep(20);
+-	drm_panel_prepare(panel);
+-	drm_panel_enable(panel);
+-	NVT_LOG("panel reinit attempt %d done\n", ts->reinit_attempts);
+-	ts->reinit_pending = false;
+-}
+-
+ /*******************************************************
+ Description:
+ 	Novatek touchscreen driver probe function.
+@@ -1710,7 +1663,6 @@ static int32_t nvt_ts_probe(struct spi_device *client)
+ 	}
+ 	INIT_WORK(&ts->resume_work, nvt_resume_work);
+ 	INIT_WORK(&ts->suspend_work, nvt_suspend_work);
+-	INIT_WORK(&ts->reinit_work, nvt_panel_reinit_work);
+ 
+ #if NVT_USE_MI_DRM_NOTIFIER
+ 	ts->drm_notif.notifier_call = nvt_drm_notifier_callback;
+@@ -2040,12 +1992,6 @@ static int32_t nvt_ts_resume(struct device *dev)
+ 	ret = nvt_check_fw_reset_state(RESET_STATE_NORMAL_RUN);
+ 	if (ret) {
+ 		NVT_ERR("firmware not NORMAL_RUN (ret=%d)\n", ret);
+-		nvt_schedule_panel_reinit(ts, "firmware not NORMAL_RUN");
+-	} else if (ts->reinit_attempts) {
+-		dev_info(&ts->client->dev,
+-			 "touch firmware reached NORMAL_RUN after %d panel reinit attempt(s)\n",
+-			 ts->reinit_attempts);
+-		ts->reinit_attempts = 0;
+ 	}
+ 
+ 	if (!ts->db_wakeup && !ts->irq_enabled) {
+diff --git a/drivers/input/touchscreen/nt36523/nt36xxx.h b/drivers/input/touchscreen/nt36523/nt36xxx.h
+index dac630388..f487b8960 100644
+--- a/drivers/input/touchscreen/nt36523/nt36xxx.h
++++ b/drivers/input/touchscreen/nt36523/nt36xxx.h
+@@ -171,9 +171,6 @@ struct nvt_ts_data {
+ 	struct workqueue_struct *event_wq;
+ 	struct work_struct suspend_work;
+ 	struct work_struct resume_work;
+-	struct work_struct reinit_work;
+-	int reinit_attempts;
+-	bool reinit_pending;
+ 	int result_type;
+ 	int panel_index;
+ 	uint32_t spi_max_freq;
+-- 
+2.43.0
+
