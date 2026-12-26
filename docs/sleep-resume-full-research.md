@@ -179,3 +179,9 @@ vendor 00.dts 的 `qcom,mdss_dsi_nt36523_panel_vid` 节点确有：
 | 内存/framebuffer | 未读回 | — |
 
 → 下一步计划要优先补：**正常 active SSPP 基线、video 后 DSI config、PHY config、clock/rail、reset 时序对照**。
+
+## 10. 第127轮：reset-sequence 对照 — 一致，排除
+
+- vendor DT：`mdss-dsi-reset-sequence = <0x01 0x0a 0x00 0x0a 0x01 0x0a 0x00 0x0a 0x01 0x14>`
+- `nt36523_reset()`（panel-novatek-nt36523.c:989）注释：“Matches the vendor reset sequence <1 10><0 10><1 10><0 10><1 20>”；代码 GPIO_ACTIVE_LOW: logical0=high; usleep 10–11/10–11/10–11/10–11/20–21 ms。
+- → reset 时序/极性一致，**排除**（之前待核）。
