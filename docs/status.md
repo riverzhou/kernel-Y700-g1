@@ -3628,3 +3628,10 @@ SAMPLE_DONE 07:07:37
   WSL HEAD 仍是实验性的 #124（未 export patch / 不改 README）；当前设备 #122。
 - 未解决：A 型（nvt_panel_reinit_work 直接调 drm_panel_* 与 DSI/suspend 状态冲突）仍在 #122 代码中；B 型（15:05 无 paneldpu错误条纹 + SMMU fault）也仍未知。
   下一步不得用“suspend 回调里 flush_work”的修法；需让 touch recovery **完全不碰 DRM 状态**，或通过正常 atomic/DPMS 流程并严格状态机协调。
+
+### 2026-12-26 16:20 屏幕目标 第7轮：apps_smmu stale-TLB 统一假说被源码否定
+
+- DTS：display-controller iommus = <&apps_smmu 0x820 0x402>，与 WiFi SID0x1c01 同一 15000000.iommu。
+- 查 arm_smmu_device_reset()：有 ARM_SMMU_GR0_TLBIALLH/TLBIALLNSNH + arm_smmu_tlb_sync_global，再开 sCR0。
+  且 runtime_resume 会调用它 → “resume 后 TLB stale 导致WiFi fault+display错帧”的统一假说没有源码依据，暂不追。
+- 设备当前已回 #122/r16、GDM 手动登录、auto-login off；本轮未新刷机。未解决项：A 型 nvt_panel_reinit_work 直视DRM API；B 型15:05无日志条纹。
