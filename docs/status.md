@@ -4335,3 +4335,9 @@ SAMPLE_DONE 07:07:37
   - README 提 D-PHY SW_RESET(0x012c) 但 repo 代码无 → 未证实。
 - 上游 `dsi/phy: program PLL_SYSTEM_MUXES on first PHY enable` (Qianhui Xu, 2026-10): 我们树已有 writel(0xc0)... → 已含。
 - 上游 single-flush active CTL (e93eee52): 我们 `dpu_encoder_phys_vid_needs_single_flush()` 用 core_major_ver>=5 判断 → SM8250 已跳过单 flush (等价) → 已含。
+
+### 2026-12-27 04:55 第112轮：再核两条 DSI PHY patch（均无关）
+
+- `drm/msm/dsi/phy: Unprepare iface clock across system suspend` (Lorenzo, 2026-12-14) 作者已撤回：msm-next 5d803e181196 AHB clock 修复（=#135 已吸收）已修。无新意。
+- `drm/msm/dsi/phy: power up the digital top before starting the 7nm PLL` (Dmitry, 2026-09-24): 针对 probe 时 clock framework 先启用 PHY PLL（DIGTOP_PWRDN_B未置）导致 lock fail/开机 stall；是 boot 路径，不是我们的 resume 现象。
+- 仍以 TDDI touch-rate末尾重同步 和 msm_mdss 回调为待验证候选。
