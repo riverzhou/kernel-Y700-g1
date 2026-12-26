@@ -131,3 +131,16 @@
   - helper `connector_best_encoder` 里，duplicated 且 crtc NULL 时允许 best_encoder NULL（:234-235）
   - check_modeset 里 `!state->duplicated` 才用 unregistered connector 条件（:352）
 - ⇒ 目前没找到 “duplicated state 丢字段/flag” 的直接证据；但要确认 `drm_atomic_crtc_needs_modeset(new_state)` 为真（实际 bridge pre_enable/enable 确实被调用了）以及字段是否与正常 commit 等同，需要 dump/比较 state flag（列为待核，非结论）。
+
+## 7. 第124轮：重大覆盖缺口 —— 20Hz DPU blocks 没包含 SSPP（源管线）
+
+- #147 的 `dpu_debugfs_blocks_init` 暴露的 31 个块：ctld0-5, lmd0-5, intfd0-3, ppd0-5, dscd0-3, dsppd0-3, wbd0 —— **没有 SSPP**。`work/dpusamp.py` FILES 只有 ctld0/lmd0/lmd1/intfd0-3/ppd0/ppd1 → 高采样**从未覆盖源管线 SSPP**。
+- 映射（重要，避免误读）：
+  - `enum dpu_sspp`: VIG0..3=1..4, RGB0..3=5..8, DMA0..3=9..12。
+  - SM8250 catalog 的 **名字** 是 `sspp_0..3`(VIG0–3) 和 `sspp_8..11`(DMA0–3)，但 enum id 是 1–4 和 9–12。
+  - debugfs 目录名 = `hw_pipe->idx`（enum id）→ 活跃 plane-0 的 state `sspp_8` = DMA0 = **debugfs `sspp/9`**。
+  - `ls /sys/kernel/debug/dri/0/debug/sspp` = 1,2,3,4,9,10,11,12（没有5–8因 SM8250 无 RGB SSPP；并非缺）。
+- 过去单次 `incident-0352/dri_dbg_dump.txt` **有 sspp/9** 的 src_blk（含 fb地址等，看起来 active）→ 当时总结“和正常比只差 fb addr”；但**没有把正常 baseline dump 保存下来**（当时只是现场比较）。
+- 刚才想拿当前 #152 的 sspp/9 比：当前 `dpms=Off`, `crtc-0 active=0` → sspp/9 全0属正常，不能作为差异。
+- ⇒ 需要用**正常 active** 的 SSPP 寄存器做基线，并在故障时再采（高采样或事件触发），确认 SSPP（源管线：格式/多重矩形/缩放/地址/UBWC）是否曾异常。
+- 这项缺口意味着前面“DPU 全部 blocks 正常”的说法要修正为“DPU blocks(除SSPP外的31块)正常；**SSPP 未经20Hz验证**”。
