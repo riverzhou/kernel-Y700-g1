@@ -3678,3 +3678,17 @@ SAMPLE_DONE 07:07:37
 - dpu_runtime_resume: clk_bulk_prepare_enable → dpu_vbif_init_memtypes → dpu_encoder_virt_runtime_resume；**不重跑 dpu_kms_hw_init**。
 - dpu_kms_hw_init 主要是资源初始化/catalog/对象，显式静态 VBIF memtypes 在 runtime_resume 有重做；encoder 侧由 encoder runtime_resume 恢复。
   未发现明确“只在init写一次且resume丢失”的寄存器（没直接候选，无证据）。
+
+### 2026-12-26 17:10–17:24 A型 第20轮：#127 二次启动成功；fail_normals 注入验证 —— #126 PM notifier rwsem 无效（到达太晚）
+
+- 第一次 flash #127 后启动挂死（i2c geni 990000 timeout → cs35l45 DSP -110 → soft lockup/RCU stall，照片为证；journal 只到早期 830行）。
+  fastboot `flash boot_a` SHA fbf2...（#122）恢复；重刷 #127 **第二次成功启动** → 上次 i2c 挂起是偶发（类似 #101 旧记录），不是 #127 必现。
+- #127 积极验证：
+  1) 简单 forced fail：17:19:13 suspend entry→20 exit；`fail_normals=1` → 17:19:21.256 TEST forcing NORMAL_RUN failure→scheduling panel reinit attempt1→
+     17:19:29.872 touch firmware reached NORMAL_RUN after 1 attempt。**pifail0 dpuerr0 smmu0，无 -22/错误**。
+  2) race2：`systemctl suspend` 异步返回，resume 后立即第二次 suspend 被 logind“already in progress”拒绝（没形成并发）。
+  3) race3：resume 后循环 systemctl suspend 直到 accepted。结果 **pifail=1**：
+     17:22:20.214 suspend exit → 17:22:21.311 forced fail→schedule reinit→17:22:21.727 `sending dcs data ff 10 failed: -22`→21.729 `failed to initialize panel: -22`
+     → 21.835 才 `PM: suspend entry (s2idle)`（第二次 suspend 进内核）→ 28 resume→attempt2/3→17:22:40.407 NORMAL_RUN after 3 attempts。
+- **结论：#126 的 PM notifier rwsem 没防住并发*。原因：systemctl suspend 从请求到内核 PM_SUSPEND_PREPARE 有约1.5s，而 NVT work 在 schedule 后~0.4s 就执行并撞上 DCI/DSI -22（等 notifier 拿写锁时 work 早已失败）。
+- 已刷回 **#122** 正式（17:24 up0）；#126/#127 撤回，未 export。A型仍需新方案（不能用 PM notifier/ flush_work 这类）。
