@@ -4132,3 +4132,9 @@ SAMPLE_DONE 07:07:37
 
 - android.googlesource.com web_fetch/curl 均超时；SUSTech AOSP mirror 列表可见 branch android-gs-akita-android16 hash ab0784a2…，但 objects/xx/…、objects/pack/… HTTP 全 404（只有目录自动索引）→ 取不到 diff。
 - 那两条 commit（10ms call nvt_ts_resume / update_fw_retry）细节仍未知；无设备改动 (#140, no loop)。
+
+### 2026-12-27 01:48 第75轮：两个已合入 ath11k SRNG 修复源码级确认“已在树”，无需吸收
+
+- 32be3ca4 “HAL SRNG: don't deinitialize and re-initialize again”: 7.3.10 core.c:2345 已是 ath11k_hal_srng_clear(ab)，hal.c:1388 有 clear（非 deinit+init）。
+- f51e4b3b “clear shared SRNG pointer state on restart”: 本地 ath11k_hal_srng_clear() 已含 rdp.vaddr/wrp.vaddr 的 memset（HAL_SRNG_RING_ID_MAX / HAL_SRNG_NUM_LMAC_RINGS）。
+- 来源（lkml.iu.edu 2509.2/06002.html、2605.1/12151.html，Jeff/Baochen reviewed；f51e 说明是 ThinkPad P14s suspend/resume 回归修复）。两项均 in-tree，不改。
