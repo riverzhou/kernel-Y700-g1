@@ -3735,3 +3735,8 @@ SAMPLE_DONE 07:07:37
   nvtfail不增；race 3次 pifail0 dpuerr0 success2→8。直接 DRM reinit 破坏路径已消除。
 - 已知取舍：NVT timeout 后不再立即 panel reinit；下一次正常 resume 仍重传固件检查（forced-fail 试验可成功）。
 - README 已改 **r17 / #133**；正式弃用 #122 是 r16。
+
+### 2026-12-26 18:05–18:07 r17/#133 普通回归（无 fail_normals）5轮 s2idle
+
+- N_1..N_5: success 0→5，pifail=0、nvtfail=0、disabled=0；无 NVT timeout，正常路径无回归。
+- A 型（r17/#133 0087）按当前取舍已交付；接下来回到 B 型（无日志条纹，最近现场 17:07 伴随 NVT WDT→panel reinit，A修复后该路径不再触碰 DRM）。
