@@ -3915,3 +3915,21 @@ SAMPLE_DONE 07:07:37
 - sub_DF1C: 0x3F061 bit7→0, bit2→2, else→1。
 - gp-1410 pointer→0x38D31 (sub_7CD8 init); gp-159E byte flag from 7CD8/F506/F900。
 - sub_9050 gate: gp159E==1, sub_DF1C()==0, 0x38D31==1；失败则无人设0xA→9176死等。
+
+### 2026-12-26 19:50–20:08 B型新现场（条纹再次出现！）+ SMMU fault 线索 + 撤 0069 / #140
+
+- 19:42 在 #139 上启动快速 s2idle loop（无 awake sleep → SSH 无法进）；19:49 用户重启恢复。19:49 重起带 sleep5 的 150 轮 loop。
+- **19:50:47（success5）resume**：用户 19:51:00 说“刚才条纹屏了”。此 resume 有 **10 条 `arm-smmu 15000000.iommu: Unhandled context fault`**，
+  全在 19:50:47.169–.192，fsr=0x402 (Format=2 TF)，iova=0xff6c…，cbfrsynra=**0x1c01**(QCA6390 WiFi)，cb=27，FSYNR S1CBNDX=125；
+  同一秒 PCIe link up→mhi power on→ath11k chip_id/fw_version→PM suspend exit；随后 wlp1s0 auth。
+  对照计数：dpu error0, failed panel0, dcs data0, WARNING0, Call trace0, NVT fail0, WDT0, frame done0, enc350, underrun0；smmu Unhandled=10。
+  → 与 15:05 B 型（20条同 SID fault、无 DPU 错）同模式。19:51:13 又一次 resume 没条纹/没新fault。
+- 现场 snapshot 已保存 /tmp/stripesnap/{state,journal.txt,dri_listing,interrupts,clk_summary}（`state` 4453B）。
+  state: crtc-0 active, DSI-1, mode1600x2560, lm/ctl=0,1 **color_mgmt_changed=0**、planes_changed=1（其它 none）；资源映射正常。debugfs完整walk卡住（未取）。
+- 用户重启后 boot -14..-1 的 journal 无 smmu faults，仅当前 boot(0) 有10；旧 boot 日志已不在。不能据此说“只有#139有”。
+- **0069 上游被拒**：元宝+子代理核验 2025 MHI keep-DMA series（v1/v2）**从未合入**；Greg KH 明确反对（no/waste memory），
+  Baochen 反对保留 BHI，还警告保留 device context 会让 rp/wp stale。→ 按最高原则撤销。WSL revert 78cf71ced = edda7648b；
+  build **#140 / no0069**，20:06:44 boot OK。**去掉0069后 SMMU faults仍在**：20:07:11(success2) 又10条 SID0x1c01；之后3–6轮无 → 0069 不是直接原因。
+- 未找到 QCA6390/ath11k s2idle resume 同款 SMMU fault 的上游 fix（元宝亦未找到）；arm-smmu fault handler 只清该CB，无证据 WiFi→display 因果，但也未证明 benign。
+- 相关 merged 先例：32be3ca4(ath11k HAL SRNG 不 deinit/reinit) + f51e4b3b(clear shared SRNG pointer on restart)（是否在树未核实）。
+- 当前：#140 无0069，loop y700-noloop 继续（/tmp/noloop.sh，stopfile /tmp/loopstop，150轮）；auto-login 开。
