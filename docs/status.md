@@ -3364,7 +3364,7 @@ SAMPLE_DONE 07:07:37
 - 根因（上游 2026-10-13 Michael Burch “drm/msm/dpu: count the pending frame before kicking it off”）：
   dpu_crtc_commit_kickoff() 在 dpu_encoder_kickoff() 之后才 atomic_inc(frame_pending)+reinit_completion。
   若 frame-done 早到，frame_event_work 见 pending==0 忽略；随后 inc 留下的1永远没人清；crtc_disable 等60ms超时。
-- 已应用适配（WSL commit见下）：`frame_pending` 的 atomic_inc 移到 kickoff 之前，clone-mode kickoff 失败则 atomic_dec 回退；
+- 已应用适配（WSL commit `497b60a96`）：`frame_pending` 的 atomic_inc 移到 kickoff 之前，clone-mode kickoff 失败则 atomic_dec 回退；
   其余顺序不变。build **#101** / `boot-y700-7.3.10-dpu2.img` sha256
   `a87f0e8a79894a74e855793917cef746add9010b31708328d1d42db57dcac290`。
 - 刷 #101 后第一次启动挂起：屏幕有 kernel log、i2c timeout，SSH 不通（journal 只到 09:50:55）；

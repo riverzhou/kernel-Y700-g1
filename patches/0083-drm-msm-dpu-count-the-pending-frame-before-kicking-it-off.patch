@@ -1,0 +1,55 @@
+From 497b60a9648090f3e9efaa6d9529c478192bff7d Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Sat, 26 Dec 2026 09:47:01 +0800
+Subject: [PATCH] drm/msm/dpu: count the pending frame before kicking it off
+
+If the frame-done event is handled before frame_pending is incremented,
+dpu_crtc_frame_event_work() sees frame_pending==0 and ignores it.  The
+following increment is never matched, leaving frame_pending stuck at 1 and
+dpu_crtc_disable() timing out after 60ms.  Increment before the kickoff
+and undo it if the clone-mode kickoff fails.
+---
+ drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c | 18 +++++++++++-------
+ 1 file changed, 11 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c
+index 42d0a529b..8bf11fb09 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c
+@@ -1105,9 +1105,19 @@ void dpu_crtc_commit_kickoff(struct drm_crtc *crtc)
+ 		}
+ 	}
+ 
++	/* The frame-done event may be handled before the kickoff below returns. */
++	if (atomic_inc_return(&dpu_crtc->frame_pending) == 1) {
++		/* acquire bandwidth and other resources */
++		DRM_DEBUG_ATOMIC("crtc%d first commit", crtc->base.id);
++	} else {
++		DRM_DEBUG_ATOMIC("crtc%d commit", crtc->base.id);
++	}
++
+ 	if (drm_crtc_in_clone_mode(crtc->state)) {
+-		if (dpu_crtc_kickoff_clone_mode(crtc))
++		if (dpu_crtc_kickoff_clone_mode(crtc)) {
++			atomic_dec(&dpu_crtc->frame_pending);
+ 			goto end;
++		}
+ 	} else {
+ 		/*
+ 		 * Encoder will flush/start now, unless it has a tx pending.
+@@ -1126,12 +1136,6 @@ void dpu_crtc_commit_kickoff(struct drm_crtc *crtc)
+ 		}
+ 	}
+ 
+-	if (atomic_inc_return(&dpu_crtc->frame_pending) == 1) {
+-		/* acquire bandwidth and other resources */
+-		DRM_DEBUG_ATOMIC("crtc%d first commit\n", crtc->base.id);
+-	} else
+-		DRM_DEBUG_ATOMIC("crtc%d commit\n", crtc->base.id);
+-
+ 	dpu_crtc->play_count++;
+ 
+ 	reinit_completion(&dpu_crtc->frame_done_comp);
+-- 
+2.43.0
+
