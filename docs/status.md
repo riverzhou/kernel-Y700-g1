@@ -3740,3 +3740,11 @@ SAMPLE_DONE 07:07:37
 
 - N_1..N_5: success 0→5，pifail=0、nvtfail=0、disabled=0；无 NVT timeout，正常路径无回归。
 - A 型（r17/#133 0087）按当前取舍已交付；接下来回到 B 型（无日志条纹，最近现场 17:07 伴随 NVT WDT→panel reinit，A修复后该路径不再触碰 DRM）。
+
+### 2026-12-26 18:15 用户最高原则：禁止非通行/非合规 hack；r17 #133 改称“安全止损”，不是 A 型根因修复
+
+- 用户明确：“我举双手赞成拆掉不良hack”，且**不允许引入非通行非合规自作聪明的 hack 来解决问题，这条写入最高原则**。
+- 已写 AGENTS.md §0 最高原则 + docs/lessons-learned.md 本次反面教材。
+- 重新定性：#133/0087 = 拆除不合规 work 的安全止损（消除了 DRM/DSI -22/PLL/panel init 破坏）；**不是 A 型根因修复**。
+  A 型未解决：NVT `not NORMAL_RUN`/WDT 的真正根因未找到；正确路线是触摸控制器级恢复（reset GPIO/SPI/固件重传），或
+  如需 panel reinit 则走 DRM atomic/DPMS 规范流程。README r17 已同步措辞。
