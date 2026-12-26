@@ -4426,3 +4426,10 @@ SAMPLE_DONE 07:07:37
 - SMMU Unhandled context fault=21，**全部在 05:53:01**（早于本次事件窗口 05:53:16–30，无本次 fault）；dpu error=0、WARNING=0、dpms On、bl_power=0。
 - ⇒ DSI 主机配置/时序（18 regs）也排除；DPU blocks/DSI status/DSI config/PHY status 均正常。
 - 下一步候选：DSI PHY 配置寄存器（timing/lane/PLL 配置，之前只读过2个 status）。
+
+### 2026-12-27 05:56 继续研究：写 `docs/sleep-resume-flow.md`（resume screen-on 调用链）
+
+- 全 dmesg 时序：PM exit 25.386 → DSI_CFG 25.831 → panel prepare log 25.831 → NVT 0xFE 27.495 → WDT 27.510 → **条纹在 screen-on 即出现，WDT 晚1.68s**（不是 WDT 引起）。
+- 读码：`drm_atomic_helper_commit_modeset_enables` = crtc_enable → bridge pre_enable(逆序,panel prepare) → bridge enable(顺序, DSI host enable→panel enable)；
+  - ShioUmiusi cd0333a595 让 pre_enable 不启 video（LP-11 for panel init），video 在 dsi_mgr_bridge_enable→msm_dsi_host_enable→dsi_ctrl_enable(DSI_CFG) 才启。
+  - 发现日志顺序矛盾：DSI_CFG 出现在 panel prepare(log) 之前；需 ftrace 抓调用顺序验证，并与纯 DPMS off→on 对照（不是盲测）。
