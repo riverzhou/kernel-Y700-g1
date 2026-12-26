@@ -318,3 +318,11 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
   修 `frame done wait timed out;frame_pending1`（在 #100 的50次 s2idle 里出现1次）。
 - #101 / `boot-y700-7.3.10-dpu2.img` sha256 `a87f0e8a79894a74e855793917cef746add9010b31708328d1d42db57dcac290`。
 - 验证：#101 50 次 rtcwake20 s2idle：success50，fdto=0，enc35=0，btto=0；但 nvt=39（A1 timeout+reinit 与下一次 suspend 并发，见 docs/status.md）。
+
+### 2026-12-26 10:31 #102 / timeout1：0084 NORMAL_RUN 等待 500ms→2s（A1 timeout 修复）
+
+- `0084-input-touchscreen-nt36523-allow-up-to-2s-for-NORMAL_RUN-after-resume.patch`：
+  `nvt_check_fw_reset_state` 的 NORMAL_RUN retry_max 50→200（500ms→2s）；INIT仍10次。
+- #101 50次 s2idle 中 nvt=39、A1 timeout→reinit 与下一次 suspend 并发（DSI -22/SPI -108）；
+  #102 同50次 after timeout: success50，nvt=0，fdto=0，enc35=0，btto=0。
+- #102 / `boot-y700-7.3.10-timeout1.img` sha256 `23eae9c86c4287e5ec09a39c0972b2c2e800dbd6c1113641a1749dfbfebb1174`。
