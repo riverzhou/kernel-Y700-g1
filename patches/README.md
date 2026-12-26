@@ -358,3 +358,16 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
   `fbf2e62e11969c8f14826166f86295ee7fc66192ac1088b20a9fcdd54449146e`。
 - 验证：boot→音量键 errs0 WD0 HW48000；s2idle 唤醒→音量键 errs0 WD0 HW48000（volume 0.4→0.52）；
   96k 源 `pw-play` → 重采样48k成功 errs0 WD0 HW48000。
+
+### 2026-12-26 17:58 r17 / kernel #133：0087 移除 NVT recovery work 里直接 drm_panel_* 的重初始化
+
+- `0087-input-touchscreen-nt36523-stop-reinit-panel-from-touch-recovery-work.patch`（WSL `4d87a9e7d`）
+  - 根因 A 型：`nvt_schedule_panel_reinit()`（NORMAL_RUN timeout 与 WDT all-0xFD 分支都走）schedule 的
+    `nvt_panel_reinit_work` 直接调 `drm_panel_disable/unprepare/prepare/enable`，绕过 DRM/DSI 状态机；
+    在 resume 中/suspend 准备时执行会 `sending dcs data ff10 failed -22`（或 -110）、`clk_branch_toggle` WARN、
+    PLL bias imbalance、`failed to initialize panel`。实测 #126/#128/#129/#130 的各种 serialise/guard 均失败。
+  - 0087：`nvt_schedule_panel_reinit()` 改为仅 `NVT_ERR("%s; leaving panel recovery to the next resume")`，不调度 work。
+    代价：NVT timeout 后不再立即 panel reinit；下一次正常 resume 仍重传固件并检查 NORMAL_RUN。
+  - 验证（#131 带 fail_normals）：forced fail 后 nvtfail=2 pifail0 disabled1；随后正常 resume success1→2 nvtfail不增；
+    race 3次 pifail0 dpuerr0 success2→8。镜像 #133 sha256
+    `a163b8fd8c97b13570f7568d97d7b59c6bdf6c7d5e88b3e187208faa14d6e279`。已被 #133 取代 #132 的 TEST comment 版本。
