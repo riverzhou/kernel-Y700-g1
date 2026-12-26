@@ -4445,3 +4445,10 @@ SAMPLE_DONE 07:07:37
 - commit_encoder_bridge_enable 先 DPU encoder atomic_enable(KICKOFF/_helper) 后 bridge enable→DSI host enable/DSI_CFG。
 - Shio delayed-video patch 后顺序变成 panel prepare→DSI pre_enable(no video)→DPU encoder KICKOFF→DSI host enable(video)→panel enable。新疑点：DPU KICKOFF 早于 DSI video enable。
 - dpu_encoder_virt_runtime_resume: if dpu_enc->enabled 则 ops.restore+_dpu_encoder_virt_enable_helper（resume 可能提前 restore；待查 disable 后 enabled 状态）。
+
+### 2026-12-27 06:20 第122轮：更正 DSI_CFG/video 归属 + 疑点23排除
+
+- **更正**：DSI_CFG 的 `dsi_ctrl_enable` 由 `msm_dsi_host_power_on`（bridge pre_enable 内）调用；`msm_dsi_host_enable`（bridge enable 内）只调 `dsi_op_mode_config(...,true)`=真正 video 使能。之前把它们混了。
+- 因此时序仍：panel prepare → dsi pre_enable(power_on/DSI_CFG) → DPU encoder KICKOFF → bridge enable(msm_dsi_host_enable→video)→panel enable。
+- 疑点23排除：dpu_encoder_virt_atomic_disable:1405 会置 dpu_enc->enabled=false → runtime_resume 见 !enabled skip restore。
+- 已更正 docs/sleep-resume-full-research.md。

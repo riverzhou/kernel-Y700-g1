@@ -53,7 +53,8 @@
 4. bridge chain（由 `drm_bridge_attach` list_add 得到）：`dsi bridge → panel bridge`
    - 逆序 pre_enable ⇒ **应 panel 先**：panel bridge → `drm_panel_prepare` → `nt36523_prepare`（registors if !kept；`nt36523_reset`；init_sequence）
    - 逆序接着 dsi bridge → `dsi_mgr_bridge_pre_enable`（PHY/host power on、resync FIFO、irq；**此处故意不启 video**，ShioUmiusi commit cd0333a595）
-   - 顺序 enable ⇒ dsi bridge → `dsi_mgr_bridge_enable` → `msm_dsi_host_enable` → `dsi_ctrl_enable`（**DSI_CFG 的打印点**，video mode 打开）
+   - 顺序 enable ⇒ dsi bridge → `dsi_mgr_bridge_enable` → `msm_dsi_host_enable` → `dsi_op_mode_config(...,true)` = **真正 video mode 使能**（无打印）
+   - **更正**：`DSI_CFG` 的打印在 `dsi_ctrl_enable`，它由 **`msm_dsi_host_power_on`**（pre_enable 的 power_on 里）调用（dsi_host.c:2574-2576），不是 `msm_dsi_host_enable`。（host_power_on 里 timing_setup→sw_reset→dsi_ctrl_enable）
    - 然后 panel bridge → `drm_panel_enable`（nt36523 的 funcs 没有 .enable；只负责让 follower 回 call）
 5. `drm_atomic_helper_resume` 结束后才 `drm_mode_config_helper_resume` 做 `drm_client_dev_resume` / poll enable。
 
@@ -72,7 +73,7 @@
 ## 3. 疑点清单（待研究 / 待验证）
 
 ### 高优先（可能与 B 直接相关）
-1. **调用顺序矛盾**：按源码应 panel_prepare(有 `reusing...` 日志) 先于 dsi bridge enable（DSI_CFG），但实测日志 DSI_CFG 在 `reusing...` 之前 ~0.34ms。
+1. **调用顺序矛盾**：按源码应 panel_prepare(有 `reusing...` 日志) 先于 dsi bridge pre_enable 里的 power_on→dsi_ctrl_enable（DSI_CFG），但实测日志 DSI_CFG 在 `reusing...` 之前 ~0.34ms。
    - 可能：`commit_crtc_enable` 先导致部分 DPU 逻辑；CPU 时钟 skew 让日志有时序错觉；或**实际 chain 顺序/DRM helper 行为与认为的不同**；或发生了额外 commit。
    - 若实际真的是“DSI video 先于 panel init”，**这是 resume 特有的方向性线索**（vendor 要求 LP-11 后才 0x11/0x29）。
    - 需要：ORDER printk（#153 已 build 未刷）确认 resume、纯 DPMS 两种路径次序。
@@ -113,10 +114,12 @@
 - `dpu_crtc_enable`（dpu_crtc.c:1273）只做：pm_runtime_get、bandwidth inc、`dpu_encoder_assign_crtc`、`drm_crtc_vblank_on`；**不启动 video**。所以“crtc_enable 在 bridge pre_enable 前”本身不直接启视频。
 - DRM helper `drm_atomic_helper_commit_encoder_bridge_enable`：先
   `encoder->helper_private->atomic_enable()`（= DPU `dpu_encoder_virt_atomic_enable`，dpu_encoder.c:1336）→ `cur_slave/master->ops.enable` → `dpu_encoder_resource_control(KICKOFF)` → `_dpu_encoder_virt_enable_helper` → dpu_enc->enabled=true；
-  **然后**才 `drm_atomic_bridge_chain_enable()`（→ dsi_mgr_bridge_enable → msm_dsi_host_enable → dsi_ctrl_enable/DSI_CFG）。
+  **然后**才 `drm_atomic_bridge_chain_enable()`（→ dsi_mgr_bridge_enable → msm_dsi_host_enable → dsi_op_mode_config(true) 真正 video 使能）。
+  （更正：DSI_CFG 的 dsi_ctrl_enable 在 pre_enable 的 power_on 里已调用。）
 - **ShioUmiusi 的 delayed-video patch 改变了时序顺序**：上游顺序 dsi bridge pre_enable（host enable→video 先启）→ DPU encoder enable。
-  现在：panel prepare → dsi bridge pre_enable（**不启 video**）→ DPU encoder atomic_enable（KICKOFF/_helper，先动 DPU CTL/INTF）→ dsi bridge enable（video 才启，DSI_CFG）→ panel enable。
+  现在：panel prepare → dsi bridge pre_enable（不启 video；但 power_on 里已 dsi_ctrl_enable→DSI_CFG）→ DPU encoder atomic_enable（KICKOFF/_helper，先动 DPU CTL/INTF）→ dsi bridge enable（msm_dsi_host_enable→dsi_op_mode_config true 才启 video）→ panel enable。
   → 产生了“**DPU encoder KICKOFF 早于 DSI host video enable**”的新顺序。需对照未打此 patch 时（上游）的笔记，确认这是不是问题方向；
     纯 DPMS off→on 也走同路径（若无条纹，则只是 resume 的额外状态才触发）。
+- 疑点23答案：`dpu_encoder_virt_atomic_disable` 在 dpu_encoder.c:1405 置 `dpu_enc->enabled=false`，所以 suspend disable 后 runtime_resume 的 `if (!enabled) goto out` 会跳过 restore。→ 排除。
 - 读 `dpu_encoder_virt_runtime_resume`（dpu_encoder.c:1316）：如果 `dpu_enc->enabled`，会 `cur_slave/master->ops.restore()` + `_dpu_encoder_virt_enable_helper`。DPU system resume 的 `dpu_runtime_resume` → `dpu_encoder_virt_runtime_resume` 会对**尚 enabled 的 encoder** 做 restore（与 normal DPMS 可能不同！因为 suspend 时 encoder被 disable 吗？需确认）。
   → 新疑点23：如果 suspend disable 之后 `dpu_enc->enabled` 仍为 true，resume 时 runtime_resume 会提前 restore/KICKOFF；需看 disable 是否清 enabled 以及何时。
