@@ -177,3 +177,10 @@ BFS(IDA CodeRefs) 最短路：
 - 0x3F07F 只3处引用：0x93bc(bit4等)、0x8534/0x96cc(andi 0xC, bits2/3 选择值)；没有写它的固件指令（疑硬件状态）。
 - 下次 timeout 诊断应同时读 0x3F07F、0x3F04A，并保留 gate（0x3F061等）读数，区分卡点。
 - 03:11:53 timeout 读数：retry=201(2s), buf[1]=0xA0, buf[2..5]=0x01,0x2B,0x23,0x20（A0时 buf[2]=0x01；A1时0x66/0x62）。
+
+### 2026-12-27 03:23 #145 成功读数（重要修正）
+
+- 成功 PRE/OK 时 SPI 读：0x3F07F raw `7f 07 e0 ff ff ff` → buf[1]=0x07（bit4=0），0x3F04A raw PRE `4a 00 ff 00 00 01`、OK `4a 00 ff bf c4 01`。
+- 若 `btst r0,r0,#4` 是“bit4→r0，非0才退出”，成功时 bit4=0 应卡住；与观察矛盾。
+  → **不能断言“等0x3F07F bit4==1”**；NDS32 btst 语义/位序或读取解释待核。只保留 raw 值：success 0x3F07F=0x07。
+- 期待 timeout 的 0x3F07F/0x3F04A 对比（#145 尚未出现 timeout）。
