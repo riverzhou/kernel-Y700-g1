@@ -4269,3 +4269,10 @@ SAMPLE_DONE 07:07:37
 - 逻辑：每50ms读 suspend_stats/success；一旦增加 → 20Hz capture 3秒：ctld0,lmd0/1,intfd0–3,ppd0/1 → /tmp/dpusamp/success<N>.txt + state。覆盖 screen-on 瞬态。
 - **重启后 sampler 丢失，需重新部署。**
 - 下次测试：用户做 s2idle→唤醒；若 screen-on 条纹，告诉助手，会看采样。若先要恢复画面/重启，告诉助手。
+
+### 2026-12-27 04:11 用户正常恢复屏幕（未重启）；恢复后 blocks 对照
+
+- 04:11:14 uptime11min、success=10（没有重启/没再 suspend），y700-dpusamp active。
+- 恢复后 blocks vs 条纹现场：仅 dsppd（未用）和 intf frame count 等动态项有差；**lmd0/lmd1 0x38/0x3c 仍为0**（恢复画面也没有回0x600）。
+  → 进一步证明那个差异与 B 无关（不是因果/不是正常配置）。
+- 采样器 y700-dpusamp active，last=10；等用户继续 s2idle 测试，出现 screen-on 条纹就叫助手看 /tmp/dpusamp/success<N>.txt。
