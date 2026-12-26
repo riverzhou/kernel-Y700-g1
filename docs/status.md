@@ -4503,3 +4503,9 @@ SAMPLE_DONE 07:07:37
 
 - «clear pending flush state before physical cleanup» (2026-08) 未入 7.3.10（phys_cleanup reset前无clear）；Dmitry Reviewed 后发现破坏 sc7180 4个IGT → 未合。机制：stale pending flush 阻止 re-enable 后第一次 commit → 时序与B很像。
 - «clear pending peripheral flush state» 已合 2026-09-14；我们 7.3.10 dpu_hw_ctl.c:121 已含 pending_periph_flush_mask=0 → 已有。
+
+### 2026-12-27 07:05 第137轮：Y700 gen5 split encoder 黑屏 bug 核对 — 我们已是 slave 先 disable，不适用
+
+- 2026-09-29 Joonhoe Kim patch：bonded DSI split encoder disable 时 slave timing 未停→共享CTL被reset→SSPP stall; 若 MDSS 不 power collapse，下次 enable 全黑背光亮 CRC0。Dmitry Drop，建议先 disable slave 再 master。
+- 我们 dpu_encoder.c:1414 slave 先、1417 master → 已正确顺序。结构匹配但修法已在树。
+- 提醒：查 MDSS/DPU runtime PM 在 s2idle 是否真 power collapse。
