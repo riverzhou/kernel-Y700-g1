@@ -4631,3 +4631,7 @@ SAMPLE_DONE 07:07:37
 
 - PM entry 19:37.999 exit 19:53.110；T7 on 53.530（dup0 mc1 cc1 ac1 nmix2）→ T5 ENABLE_IN 53.863 flush=208c0（本轮无cursor，与boot同；有cursor时218c0@0x1000）。用户正常唤醒。
 - dpusamp3 115样本：ICC qxm_mdp0/1 avg_bw=1270886 peak=800000 **非0**；core_clk_rate=460000000；SSPP n0=0→n3 0a000320 active同normal。
+
+### 2026-12-27 07:20:53 T3 第9次（succ=9）：正常
+
+- entry20:25.283 exit53.842；T7 on54.278 dup0 mc1 cc1 ac1 nmix2；T5 208c0；SSPP n3 active；ICC 1270886 非0；无WDT。用户正常唤醒。→ 第10次。
