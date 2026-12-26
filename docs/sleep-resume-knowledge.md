@@ -452,3 +452,17 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
   - 其余固定(24030=800277ff… 24040=00000000 40000000...) 同正常 active
 - → **正常第5次的 SSPP 瞬态基线**：`success` 变化后 ~0.377s 才 SSPP编程/active；本轮无条纹（用户确认正常唤醒）。
 - 下一轮若条纹，比较同样时间线：看 SSPP 是否没编程/慢/错值/中途 stall。
+
+## 31. **第7次 s2idle：纯 B + SSPP 20Hz 正常**（关键阴性）
+
+- 07:14:39.891 PM exit → T7 DPMS-on 40.340（dup0 mc1 cc1 ac1 nmix2）→ T5 ENABLE_IN 40.643（218c0） → …。用户确认 **有条纹、黑屏、亮背光**。
+- **纯 B**：本轮 `WDT=0, Recover=0, nvt_check=0, Unhandled context=0, dpu error=0, WARNING=0` → 无 A/WDT。
+- success7 sampler：132 samples（`work/dpusamp2-success7.txt`）：
+  - t0 后 +0.072s `[24000]=0a000320 … →` SSPP active（success6 +0.083、success5 +0.377）
+  - +0.36s `240f0=00010030`，counter 正常跳
+  - **首个 active 样本逐字段与 success6 normal 完全相同**（仅 fb 地址不同 020b7000→010b7000）
+  - 所有非计数器寄存器与 normal5/6 相同；仅 240d0/e0/f0 的随机 counter 不同
+- ⇒ **SSPP 20Hz（源管线）也正常** → H5 排除。
+- kmsgrab：能抓帧（`-vf hwdownload,format=x2rgb10 → png`），但 fb 是 UBWC modifier 0x500000000000001，kmsgrab 不解 UBWC，图呈噪声不能作证据（需与正常同法对照才知道）。
+- **长 DPMS-off 对照**（重要未测变量）：第7次屏在 suspend 前 idle 已熄，DPMS-off 的累计时长比 T2（仅2s）长很多。07:17 先短 DPMS 恢复（用户之前确认可恢复），然后 **纯 DPMS off 45s → on（无 s2idle，success 仍7）**。待用户视觉确认是否也条纹。
+- 若长纯 DPMS 也条纹 ⇒ 不是 s2idle-specific，是“长时间灭屏后首次 on”的路径。若正常 ⇒ 继续 s2idle 方向。

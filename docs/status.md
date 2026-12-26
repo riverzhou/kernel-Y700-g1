@@ -4616,3 +4616,10 @@ SAMPLE_DONE 07:07:37
 
 - PM exit 07:14:39.891 → T7 on 40.340（dup0 mc1 cc1 ac1 nmix2）→ T5 218c0。
 - SSPP: t0后+0.072s 0a000320 active（success6 +0.083, success5 +0.377）。无WDT/错误。
+
+### 2026-12-27 07:14:39 T3 第7次：**纯 B**（WDT=0）且 SSPP 20Hz 正常
+
+- 用户：有条纹、黑屏、亮背光；WDT/Recover/nvt_check/SMMU/DPU err/WARNING 全0。
+- success7 sampler 132 样本，+0.072s SSPP active，首个 active 样本同 normal6 完全一致（仅fb地址）；240f0 +0.36s 变10030；counter 正常。
+- kmsgrab `x2rgb10` 抓到扫描帧但 UBWC 未解→噪声，不能作证据。
+- 07:17 短DPMS恢复；07:17–07:18 **纯 DPMS off 45s→on（无suspend，succ仍7）**对照，待用户视觉。
