@@ -104,3 +104,19 @@
 - 对照 vendor：mainline resume 时 panel 完整 reset+init 与 vendor 是否一致（vendor vmlinux/DTBO 反编译）。
 - 清单收敛后写 **整体试验计划**（一次集中的测试，含对照、测点、判定标准）。
 - #153 ORDER 探针已 build（UTS 06:00:58）但**未刷**；设备仍 #152。
+
+## 5. 第121轮补读：reset hooks / DPU enable order / encoder enable
+
+- `drm_mode_config_reset()`（drm_mode_config.c:279）：逐个 `plane->funcs->reset` / `crtc->funcs->reset` / `encoder->funcs->reset` / `connector->funcs->reset`。
+  - DPU: `dpu_crtc_reset`（dpu_crtc.c:1147）重新分配 `dpu_crtc_state`；`dpu_plane_reset`（dpu_plane.c:1731）销毁旧 state 再 allocate 新 `dpu_plane_state`；`dpu_crtc_duplicate_state` 是 kmemdup old state + helper duplicate。
+  - 即 resume 的 `drm_atomic_helper_resume` 先 **把所有 modeset state 清回零**，再 commit saved duplicated state（该 state 的 old_state 已改指当前 state）。
+- `dpu_crtc_enable`（dpu_crtc.c:1273）只做：pm_runtime_get、bandwidth inc、`dpu_encoder_assign_crtc`、`drm_crtc_vblank_on`；**不启动 video**。所以“crtc_enable 在 bridge pre_enable 前”本身不直接启视频。
+- DRM helper `drm_atomic_helper_commit_encoder_bridge_enable`：先
+  `encoder->helper_private->atomic_enable()`（= DPU `dpu_encoder_virt_atomic_enable`，dpu_encoder.c:1336）→ `cur_slave/master->ops.enable` → `dpu_encoder_resource_control(KICKOFF)` → `_dpu_encoder_virt_enable_helper` → dpu_enc->enabled=true；
+  **然后**才 `drm_atomic_bridge_chain_enable()`（→ dsi_mgr_bridge_enable → msm_dsi_host_enable → dsi_ctrl_enable/DSI_CFG）。
+- **ShioUmiusi 的 delayed-video patch 改变了时序顺序**：上游顺序 dsi bridge pre_enable（host enable→video 先启）→ DPU encoder enable。
+  现在：panel prepare → dsi bridge pre_enable（**不启 video**）→ DPU encoder atomic_enable（KICKOFF/_helper，先动 DPU CTL/INTF）→ dsi bridge enable（video 才启，DSI_CFG）→ panel enable。
+  → 产生了“**DPU encoder KICKOFF 早于 DSI host video enable**”的新顺序。需对照未打此 patch 时（上游）的笔记，确认这是不是问题方向；
+    纯 DPMS off→on 也走同路径（若无条纹，则只是 resume 的额外状态才触发）。
+- 读 `dpu_encoder_virt_runtime_resume`（dpu_encoder.c:1316）：如果 `dpu_enc->enabled`，会 `cur_slave/master->ops.restore()` + `_dpu_encoder_virt_enable_helper`。DPU system resume 的 `dpu_runtime_resume` → `dpu_encoder_virt_runtime_resume` 会对**尚 enabled 的 encoder** 做 restore（与 normal DPMS 可能不同！因为 suspend 时 encoder被 disable 吗？需确认）。
+  → 新疑点23：如果 suspend disable 之后 `dpu_enc->enabled` 仍为 true，resume 时 runtime_resume 会提前 restore/KICKOFF；需看 disable 是否清 enabled 以及何时。
