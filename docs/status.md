@@ -3976,3 +3976,9 @@ SAMPLE_DONE 07:07:37
 - 去掉 SNAP 头+sspp/9/src_blk fb 地址2行后的 md5：11/11 相同 → 正常基线稳定。
 - snapshot 48文件覆盖：sspp 1–4/9–12 (clk_ctrl/csc_blk/scaler_blk/src_blk/xin_id/features)、vbif (features/limits/xin_halt_timeout)、DSI-1 connector(edid_override/force/output_bpc/vrr_range)。
 - **没有 CTL/LM/INTF 等 DPU 顶层寄存器**（当前 debugfs 未暴露；#123 的 blocks debug 补丁不在当前树）。若以后要进一步对比，需要加回 blocks debug 或 -EPROBE。
+
+### 2026-12-26 20:15 第50轮：fault vs normal resume 时长相同、除了SMMU无其他异常
+
+- #140 loop 每次 suspend entry→exit ≈7s（20:11:24?-31, 37-44, 50-57, 12:02-09…）都相同；fault resume(20:07:11,20:08:29,20:11:31) 无时长差异。
+- boot -1 (#139) 19:50:47 条纹 resume 窗口只有10条 SMMU fault 异常行，无其它 err/warn/timeout。
+- 到20:15:40 success约40，smmu30（无新批次）；snaploop继续。
