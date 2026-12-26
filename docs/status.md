@@ -4100,3 +4100,10 @@ SAMPLE_DONE 07:07:37
 - vendor 正常流程：nvt_fw_crc_enable 清 RESET_COMPLETE 并写 HOST_CMD 0xAE（下载用）、nvt_boot_ready 写 BOOT_RDY=1；**未见 REK 完成后 host 还需 ACK/命令**（0xAE 不是 REK ACK）→ REK→A3 由固件自己推进；0.5s vendor poll 下卡20s 更像固件内部状态机。
 - 可对照源码：github Rasenkai/caf-tsoft-Novatek-nt36xxx、99degree/linux nt36xxx、LineageOS android_kernel_xiaomi_sm6250 nt36xxx_spi、android googlesource google-modules/touch/novatek_touch、lore nt36xxx v10 RFC。
 - 未找到 NT36523 s2idle 卡 A1 公开 issue/根因。
+
+### 2026-12-27 01:22–01:34 又出现长睡：sleep25不够可能因一个 success 内有多次 nvt_ts_resume wait
+
+- 01:22:22 success5 (PRE36,to0)；01:34:20 SSH 不通，device asleep ≥12min。上次成功与现在不再有连接。
+- 可能原因同前：loop 在 success 后 sleep25 再 rtcwake -s5 → suspend；若同一 success 的 nvt_ts_resume 被多次调用（#143 见过 success1有12条 gate OK=2次调用），20s wait 在 sleep25结束时仍在进行 → suspend entry 被推迟 → 5s alarm 过期 → 长睡。
+- 教训：以后 loop 设 rtcwake 必须显著长于最坏 wait（如 -s120），或不做无人值守长循环。gen。<— 需用户再按电源唤醒；唤醒后立刻停 gate4loop，并停用这类短 alarm loop。
+- 当前 #144 诊断版 + gate4loop 可能在睡。
