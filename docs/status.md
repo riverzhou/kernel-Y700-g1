@@ -3563,3 +3563,14 @@ SAMPLE_DONE 07:07:37
   是给老 qcom_iommu(kexec/MDP5)的，不是我们 arm-smmu/SM8250 DPU（作者称当前drm/msm no-op）。
 - 用户指示：96k音频暂放（先用44.1/48k约束），新目标专门解决 s2idle 后无错误条纹；新 goal `goal-1128cc82...` active。
 - 待做：受控复现(DIAG/状态级)、对比 DPU/DSI 寄存器、查 SMMU/WiFi fault 与显示是否关联、UBWC线性测试。
+
+### 2026-12-26 15:17–15:32 屏幕目标 第2–3轮：35次自动 s2idle 无条纹；建立寄存器dump基线
+
+- loop1（15轮）：success 6→21，smmu fault仍20未增，dpuerr0；每轮 `dri/0/state` 快照 hash仅 diffs fb=99/100（多缓冲），格式XR30/UBWC/1600x2560一致。
+- loop2（20轮）：success 21→41，smmu20，dpuerr0；尝试用 tar 抓 debugfs sspp/vbif——**无效**（debugfs文件stat.size=0，tar 只存空文件，20个tar md5相同）。
+- loop3（20轮，改用cat内容）：success 41→61，smmu20，dpuerr0；每轮完整 `debug/{sspp,vbif}` 文本寄存器dump ~17.8KB 存 /tmp/regs3_*.txt，状态 /tmp/state3_*.txt。
+  - 20份44个段只有 `sspp/9/src_blk` 1段变化（活跃源fb地址切换+计数器），其它配置段全部不变。
+  - 未复现条纹（需用户确认），也未增 SMMU fault。
+- 屏幕条纹期间可用的现场探针：/sys/kernel/debug/dri/0/debug/sspp/<id>/{src_blk,features,clk_ctrl,xin_id,...}, vbif, core_irq, dri/0/state。
+  另：/dev/mem 读 DPU MMIO 返回 EFAULT，不可用；需用 debugfs。 tar 读 debugfs 无效，必须 cat。
+- 上游核对：split-DSI slave disable 顺序（cur_slave 在 master 前）本树已有；2026-01 UBWC修复已有；qcom_iommu TLB补丁不适用arm-smmu。
