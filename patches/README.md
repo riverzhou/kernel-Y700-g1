@@ -344,3 +344,17 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
   之前 #117 diag版还验证了 96k→48k→96k 双向都不出错。已恢复 GDM 手动登录。
 
 **撤回 2026-12-26 14:40**：#118/#119（0085）音频修复实测导致无声（#118 卡 RDY_FOR_REINIT；#119 reload后watchdog），已回滚设备到 #102；0085 不是正式修复，勿使用。
+
+### 2026-12-26 14:56 r16 / kernel #122：0086 从源头防住 CS35L45 采样率失配——播放速率约束 ≤48k
+
+- `0086-ASoC-qcom-sm8250-cap-Y700-playback-to-48kHz-for-CS35L45-protection-DSP.patch`
+  （WSL `ff45e06e3`）：在 `sm8250_snd_startup()` 为 playback runtime 加
+  `snd_pcm_hw_constraint_minmax(..., SNDRV_PCM_HW_PARAM_RATE, 44100, 48000)`。
+  - 这是对 #118/#119/#120/#121 (DSP reload) 失败后的正确落地：CS35L45 protection 固件的
+    `L_SAMPLE_RATE_HW` 只随固件加载更新，>48k 会与硬件寄存器/算法失配，导致 PRE_PMD PAUSE 超时、
+    DAPM 下电失败→功放滞留 On→杂音。约束把协商从一开始限制在 codec/DSP 支持的 44.1/48k。
+  - 96k 源会自动重采样到 48k；不会触发采样率失配。
+- #122 / `boot-y700-7.3.10-audioratecap.img` sha256
+  `fbf2e62e11969c8f14826166f86295ee7fc66192ac1088b20a9fcdd54449146e`。
+- 验证：boot→音量键 errs0 WD0 HW48000；s2idle 唤醒→音量键 errs0 WD0 HW48000（volume 0.4→0.52）；
+  96k 源 `pw-play` → 重采样48k成功 errs0 WD0 HW48000。

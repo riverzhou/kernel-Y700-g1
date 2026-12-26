@@ -1,12 +1,17 @@
 # Lenovo Legion Y700 Gen1 (TB-9707F) — Linux 7.3.10-y700 / Ubuntu 26.04.1 ARM64 移植
 
-> **2026-12-26 最新状态：r14 / kernel #102（std GDM 手动登录）** — r15 (#118/#119, 0085) 音频修复试验已撤回。
-> r15 的 CS35L45 DSP reload 修复实测会导致无声：#118 会让 DSP 卡 RDY_FOR_REINIT(2)；#119 把 reload 移到
-> hw_params 后则触发 DSP watchdog。设备已回滚 **#102**。当前 r14 = r13 + 0083 (DPU) + 0084 (NVT NORMAL_RUN 2s)；
-> 音频已知问题（>48k/s2idle 后音量提示音 → DAPM PRE_PMD -42 → 杂音）仍在调查。
-> 镜像 `artifacts/boot/boot-y700-7.3.10-timeout1.img` sha256
-> `23eae9c86c4287e5ec09a39c0972b2c2e800dbd6c1113641a1749dfbfebb1174`。
-> 详细时间线见 [docs/status.md](docs/status.md) 末尾。以下 r6 及更早为历史。
+> **2026-12-26 最新状态：r16 / kernel #122（std GDM 手动登录）** — r16 = r14 + **0086**。
+> r14 = r13 + 0083（DPU frame_pending）+ 0084（NVT NORMAL_RUN 2s）；r13 = r12 + 0081 + 0082。
+> r15（#118/#119，0085 DSP reload 试验）实测无声/watchdog，**已撤回**。
+> **0086** ASoC qcom sm8250：`sm8250_snd_startup` 对 playback runtime 加 ALSA rate constraint **44100–48000**。
+> 根因：CS35L45 protection 固件的 `L_SAMPLE_RATE_HW` 只在固件加载时刷新；>48k（88.2/96k）或 s2idle 后
+> 固件仍按48000 → PRE_PMD 的 PAUSE mailbox 超时 → DAPM 下电失败 → 功放滞留 On、无流持续杂音。
+> 修复：将播放采样率约束≤48k，杜绝固件采样率失配；96k 源由 PipeWire 重采样到48k 后仍可播放。
+> 镜像 `artifacts/boot/boot-y700-7.3.10-audioratecap.img` sha256
+> `fbf2e62e11969c8f14826166f86295ee7fc66192ac1088b20a9fcdd54449146e`。
+> 验证：#122 boot→音量键 errs0/WD0/HW48000；s2idle 唤醒→音量键 errs0/WD0/HW48000（volume0.4→0.52）；
+> 96k 源播放仍成功（重采样48k）errs0/WD0/HW48000。遗留：长息屏条纹（无DPU错误证据）、蓝牙 hci0 timeout 等。
+> 旧 sleep hook 已删；调试日志全部去掉。详细时间线见 [docs/status.md](docs/status.md) 末尾。以下 r6 及更早为历史。
 
 > **2026-12-24 最终状态：r6 / kernel #61（标准 GDM/GNOME）** — **r6 是文档、配置
 > 与补丁审计发布，不含新内核**：WSL 源码仍为 `a9c46c568`，16 个我方 patch

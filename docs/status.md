@@ -3529,3 +3529,22 @@ SAMPLE_DONE 07:07:37
   （`/etc/gdm3/custom.conf` AutomaticLoginEnable=false），重启确认 gdm active、无 river seat0。
 - 撤回说明：README 顶部恢复 r14/#102；0085 patch 及 0085 patches README 条目保留但 **已撤回，不是正式修复**。
   WSL HEAD 仍为实验 commit `aba4c3a96` (#119)，非正式；下一轮从该根因继续找正确重载流程。
+
+### 2026-12-26 14:45–14:59 r16 / #122：源码级约束采样率≤48k，彻底避免 CS35L45 DSP 采样率失配
+
+- #118/#119 撤回后继续处理 #119 的 regressions：
+  - #120：hw_params reload 加 MEM_RDY/CORE_SOFT_RESET/CCM_PM_REMAP→wm_adsp_run：仍 reload 后 watchdog。
+  - #121：STOP_PRE_REINIT→wm_adsp_stop(清 running)→power_down→power_up→交给 DAPM POST_PMU 原生 reset+run：仍 watchdog。
+  → 判断：在活动流上下文中用 wm_adsp 重载来“修复采样率”不可靠，放弃。
+- **正确方案**：从源头不让 >48k 成为流参数。此前只改 codec DAI 的 .rates 无效；在机器驱动
+  `sm8250_snd_startup()` 兼容所有 RX 链路，为 PLAYBACK runtime 加
+  `snd_pcm_hw_constraint_minmax(runtime, SNDRV_PCM_HW_PARAM_RATE, 44100, 48000)`。
+  这样 PipeWire 从一开始只协商44.1/48k，CS35L45 protection DSP 的 L_SAMPLE_RATE_HW 不会失配。
+- #122 = #102 基线(无任何diag) + 这一条 constraint（WSL `ff45e06e3`，patch0086），镜像
+  `boot-y700-7.3.10-audioratecap.img` sha256 `fbf2e62e11969c8f14826166f86295ee7fc66192ac1088b20a9fcdd54449146e`。
+- 验证 (auto-login临时开启)：
+  - boot→96k音量键（受约束变44.1/48k）：BEFORE0 AFTER0 WD0 HW48000；
+  - s2idle(rtcwake5)→音量键：errs0 WD0 HW48000，volume0.4→0.52（确实触发）；
+  - 96k源 pw-play：errs0 WD0 HW48000（重采样到48k成功）。
+- 临时 auto-login 已再次使用，收尾时恢复 `/etc/gdm3/custom.conf` 原手动配置并重启（GDM active、river_seat=0）。
+- **当前正式：r16 / kernel #122**；r15 (#118/#119) 与 0085 撤回。
