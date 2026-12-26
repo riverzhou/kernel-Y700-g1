@@ -3469,3 +3469,23 @@ SAMPLE_DONE 07:07:37
   - canberra-gtk-play：`node.rate="1/44100"`, `node.latency="8192/44100"`, `pulse.corked=false`, node.name canberra-gtk-play; 无 target.object
 - WirePlumber/PipeWire 系统配置没有专门 libcanberra 规则；只有 Notification 的通用 state-stream volume 恢复。
 - 下一步：逐个注入 GSD 流的差异（target.object / 缺省 node.rate+latency / 特定 props）复现，找触发失败的最小差异。
+
+### 2026-12-26 13:06–13:47 音频根因突破：>48kHz 播放 + 固件 L_SAMPLE_RATE_HW 未随采样率更新
+
+- #109（audiodiag2）在 cs35l45 DAI 加 hw_params/trigger 日志后，抓到失败流真实参数：
+  - 失败流（GSD 音量提示音）：`hw_params rate=96000 ch=2 width=32 fmt=10 period=480 buffer=3840 periods=8`
+  - 成功流：48000 各种配置 / 44100 等；**88.2k、96k stereo tone 都复现 PRE_PMD PAUSE 失败** → 不是96k/音量键特定，而是 **>48k**。
+- 尝试把 `CS35L45_RATES` 只留44.1/48：ALSA 端仍协商到96k（这个 codec DAI rates 没形成约束）。
+  再在 `cs35l45_asp_hw_params` 里 >48k 返回 -EINVAL：PipeWire不回退重试48k，音量提示音直接没播（errs0 但无流）→ 不是可接受修复。
+- **关键观测**：播放96k后，CS35L45 `GLOBAL_SAMPLE_RATE` 寄存器 (0x2c0c)=4(96k)、REFCLK=0x510，
+  但 DSP protection 的 ALSA firmware control `L_SAMPLE_RATE_HW` 仍是 **0x0000bb80=48000**。
+  → 驱动改了寄存器/PLL，**固件保护算法的采样率参数没有更新**。这解释为何只有流结束 PRE_PMD 时异常。
+- 尝试 CSPL Mailbox REINIT（enum：PAUSE=1, RESUME=2, REINIT=3, STOP_PRE_REINIT=4）：
+  - #112：RESUME cmd2 后发 STOP_PRE_REINIT cmd4 → 失败 (期望 status2, 实际0)。
+  - #113：改成 PAUSED 状态先发 cmd4 → **ok status2**；再发 REINIT cmd3 → 5ms 后仍 status2失败。
+    之后5秒流结束 PRE_PMD 的 PAUSE cmd1 却 ok sts1 (errs0)，但 POST_PMU 失败 -42，声音可能没正常播放。
+  - #114：把 CSPL 轮询临时延到1000×1ms(约1.85s)：cmd3 REINIT 仍 status2 → 失败；L_SAMPLE_RATE_HW 仍48000。
+  - 结论：STOP_PRE_REINIT 被接受并进入 RDY_FOR_REINIT，但 REINIT 无法单靠 mailbox 完成；可能需 host 再做重载/握手。
+- 临时操作：GDM 已临时改为 auto-login（`/etc/gdm3/custom.conf.y700-autologin-backup` 备份原始），以便无人值守构建/刷机/测试；
+  收尾时必须恢复 `custom.conf` 并重启验证。当前设备 #114（带 diag + REINIT 试验），auto-login 期望开启。
+- 下一步：查 CS35L45 firmware/驱动中让 L_SAMPLE_RATE_HW 更新的正确流程；可能必须加载 firmware coefficients 后 REINIT。
