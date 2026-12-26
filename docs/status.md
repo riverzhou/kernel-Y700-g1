@@ -4021,3 +4021,14 @@ SAMPLE_DONE 07:07:37
 - 离线：gp-0x1410 写成0x38D31，但在 ILM DB 中 0x38D31 不是有效EA（DB只有ILM）；DLM只到0x2BEF7。
   → 指针指向运行期其它RAM/BSS，文件无法静态读初值。无法继续此静态线索。
 - 等用户唤醒设备后读 /tmp/waitloop.log 并继续。
+
+### 2026-12-26 20:52–次日00:51 第59轮后新发现：#141 waitloop 为什么跑4小时；A1 timeout 20s 一直不前进
+
+- 用户00:50 唤醒, 00:51 查: waitloop 仍 active success149 → 20:52 的 A1 timeout 之后, **20:52:15 suspend entry 直到00:50:01 才 exit（3h58m，用户按电源）**。
+- 原因（不是设备bug）：20:51:53 resume 后 NVT resume 等 NORMAL_RUN 从20:51:55到20:52:14（20s，retry100→2000 每1s log），
+  waitloop在wait未结束时已 rtcwake -s5 设闹钟(过期 ~20:52:03)，而 systemctl suspend 直到20:52:15 才 entry → alarm 已过 → 无唤醒源 → 睡到用户按电源（alarm_IRQ no, rtc alarm time 16:51:14）。
+  → 测试脚本设计失误；loop 在用户唤醒后继续从 success144→150，00:51:16达成150，00:51:21 WAITLOOPDONE；我们00:51:21 stop（inactive），无残留。
+- **A 型诊断最终数据**：20:51:55→20:52:14 共 **20s**，state 始终 **0xA1**，`buf[2..5]=0x66 0x2B 0x23 0x20`；retry=100..2000 每秒一行共21行；
+  末尾 `error, retry=2001, buf[1]=0xA1...` → `firmware not NORMAL_RUN(ret=-1)`。
+  → **A1 不是等得不够久；固件真的卡在 REK（gate死等）**。等待20s无效（比2s多10倍也不动）。
+- 当前设备 #141 (诊断版)，waitloop 已停；没有测试 loop 在跑。
