@@ -138,3 +138,32 @@
   - `drm/msm/dsi: ...` DSI AHB clock 在 s2idle 期间仍 enabled 的修复已进 msm-next（commit 5d803e181196，2026-12-12 Applied）；只确认 prepare_count 泄漏，**无画面 corruption 证据**，不能当 B 修复。
   - DSC 1.2 RC table（SM8750，持续 horizontal banding，非 resume 偶发）、slave video interface stop（SM8850，DPMS 后稳定黑屏非色带）均不是同症。
   - 未检索到与本机“SM8250 + s2idle resume 后偶发 + 无 dpu/dsi/panel error + 截图正常 + 灭屏再亮恢复”精确匹配的已合入修复/开放 issue。
+
+## 8. 2026-12-26 19:00 重要更正：C-PHY master-only 补丁已在 7.3.10 树中；新候选 CTL/LM swap
+
+### 8.1 C-PHY 候选不成立（已覆盖）— 看树内 git 才发现
+
+- Linux 7.3.10 基线 (`ea5adf2e9`) **已含 commit `4e895c4f60`**
+  “drm/msm/dpu: start only the master INTF timing engine for dual-DSI”（Jiekai He，2026-12-08 14:57 +0800，1 file +2/−1）。
+  它把 `dpu_encoder_phys_vid_handle_post_kickoff()` 改为 `if (dpu_encoder_phys_vid_is_master(phys_enc)) enable_timing(...)`。
+- 该 commit 就是我们之前调研到的 v2–v4 系列的**更早版本**：v4 只是把范围**收窄到 C-PHY**、并恢复 D-PHY 两个 engine 都启（`single_start` 条件）。
+  对本机 C-PHY：v4 的行为与树里现有 `if (is_master)` **完全相同**。
+- 15:05 与 17:07 两次条纹的 #122/#133 都包含这个 commit。**B 型在已含 master-only 的树上仍发生 → C-PHY 的这条不是缺失修复，排除。**
+- 教训：调研前先看本机树内已有 commit，不要只看 patchwork。
+
+### 8.2 新候选（中低证据）：`fix CTL/LM swap on color management changes` v5（2026-12-24，在审）
+
+- Beat M. Liechti：[v5 3/4] `drm/msm/dpu: don't reassign resources on color management changes`
+  https://lore.kernel.org/dri-devel/20261224-dpu-no-resource-swap-v3-v5-3-986dfb46f037@softbase.tech/
+- Bug：`dpu_crtc_atomic_check()` 在只有 `color_mgmt_changed`（非 modeset）时调用 `dpu_crtc_assign_resources()`；
+  CTL/LM/DSPP 资源可能被移到另一对，但 active pipeline 没有 disable/enable，硬件仍扫描旧 block →
+  花屏、显示 SMMU context fault、vblank/frame-done timeout，需 disable/enable（或重启）。
+- 我们 #133 树里：`dpu_crtc_atomic_check` 仍含 `mode_changed || connectors_changed || color_mgmt_changed` 条件；
+  无 v5 的 `dpu_crtc_has_dspps` 修复 → 该 bug 存在。（7.3.10 于 12-19 发布，v5 12-24 未进。）
+- 与 B 的契合度：**中低**。
+  - 契合：无报错 garbage、灭屏再亮恢复；
+  - 不契合：需要 `color_mgmt_changed` 的非 modeset commit（目前没证据 resume 后 GNOME 做过）；15:05 没有 display SMMU fault，
+    也没有 vblank/frame-done errors；s2idle resume 是 modeset（active_changed）时该路径应走正常重分配、不是此 bug。
+  - 下一步（未来）：加 trace/看 resume 后是否有 `color_mgmt_changed` 的 commit；或看 `drm.debug` 中 `dpu_rm_reserve` 是否换 CTL/LM。
+- 其它 7.3.10 之后的新系列（供记录）：`drm/msm: fix unbind/rebind of msm_dpu`(v3, 12-21)；MDP5 resume pipes (不适用 DPU)；
+  DSC RC table (非同症)。未找到 B 的精确匹配修复。

@@ -3769,3 +3769,10 @@ SAMPLE_DONE 07:07:37
 - C-PHY v4 一手链接 https://lists.freedesktop.org/archives/dri-devel/2026-December/623910.html ；v5/合入未检出；作者原症状=_半竖向模糊+半旧帧_、非 s2idle特定、非横向色带，且自述 intermittent corruption 未复现 → 只是候选非确认修复。
 - 1500ms 是 delayed_work 调度延迟非硬件超时；drm_panel_* 是导出符号，准确说是生命周期所有权/重入问题；主线 novatek-nvt-ts 不支持 NT36523，v5系列 Patchwork 状态可能 Superseded（需再确认）。
 - 其它弱线索：DSI AHB clock s2idle prepare_count 泄漏（已进 msm-next 5d803e181196，无画面 corruption 证据）；DSC 1.2 RC、slave video interface 非同症。
+
+### 2026-12-26 19:00 B 调研更正：树里已有 4e895c4f60（master timing-only）；C-PHY v4 不构成缺失修复；新候选 CTL/LM color_mgmt
+
+- 7.3.10 基线已含 Jiekai He commit 4e895c4f60（2026-12-08）master-only enable_timing（between dual-DSI）；
+  v4 仅 C-PHY 收窄，行为对本机相同 → #122/#133 已带它，B 仍发生 → **C-PHY 候选排除**。
+- 新在审候选（中低）：Beat Liechti v5 CTL/LM swap on color mgmt（12-24，7.3.10无）：color_mgmt_changed 触发资源重分配导致换 CTL/LM、active 管线花屏。
+  我们树里确实存在带 bug 的条件且无 v5 修复；但需 color_mgmt_changed 的非 modeset commit，目前没证据 resume 后有；且 15:05 无显示 SMMU fault → 仅候选。
