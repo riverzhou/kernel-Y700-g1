@@ -4732,3 +4732,5 @@ SAMPLE_DONE 07:07:37
 
 - 新 sampler DSI-first: timing block约30ms; first ctrl=173 时 CTL_TOP=0（同normal） → 上次 artifact 已消除。
 - 期间 SSH 一过性 ConnectionRefused，后恢复（同一 boot uptime 10min，无重启）。→ 第7次。
+
+### 2026-12-27 07:55:23 #158 第7次（succ=7）：正常 → 第8次
