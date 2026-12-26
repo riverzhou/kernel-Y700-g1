@@ -4574,3 +4574,7 @@ SAMPLE_DONE 07:07:37
 - T7/T5/DSI/PHY 与 T2 相同（见上）；用户确认没看到条纹；07:04:00后 WDT/Recover/SMMU/DPU error/WARNING 全0。
 - T2 vs T3 state 仅 fb start 差；sspp9 地址随 fb 变；`[240d0..f0]` 数值不同（08900890→04160416 等一半），尚需解码是否动态counter。
 - 发起第2次 s2idle（succ 1→2）。
+
+### 2026-12-27 07:05:22 T3 第2次 s2idle（succ=2）：T7/T5 仍同正常
+
+- 07:05:14.221 PM entry → 07:05:22.423 exit。resume dup=1 mc0 cc0 ac0 en0 act0 nmix2；DPMS-on dup0 mc1 cc1 ac1 nmix2→POST nmix2 lm1 ctl1；plane47=9080，83=8e80；T5 218c0→800218c0 intf6。均同T2正常。等用户视觉确认。
