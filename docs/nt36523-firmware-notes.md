@@ -153,3 +153,18 @@ BFS(IDA CodeRefs) 最短路：
 - **gp-0x159E** 是 byte flag；写者：sub_7CD8 0x7e4c、sub_F506 0xf536/0xf53e、sub_F900 0xf904。
   sub_9050 要求 ==1；sub_9176 也有该 flag 关联。
 - 所以 sub_9050 gate 实际是：gp-159E==1、sub_DF1C()==0（0x3F061 的 bit7=1）、0x38D31==1 等；任一失败即提前 return → 无人设 gp-13C4=0xA → sub_9176 死等。
+
+## 2026-12-27 A 型 resume 卡 A1 的 gate 实测（#142–#144，临时诊断，不在正式树）
+
+- 启动 0x39c: `movi gp,#0x2D698` → 变量真实地址（`gp` 偏移）：
+  - gp-0x13C4=**0x2C2D4**（sub_9176 等它==0xA 的自旋）；gp-0x159E=**0x2C0FA**；gp-0x1410=**0x2C288**（→0x38D31）；
+  - gp-0x13BC=0x2C2DC（→0x38D30）；gp-0x1131=**0x2C567**（sub_2296: 值<=1→true）。
+- #142 timeout 时通过 host SPI(nvt_set_page+CTP_SPI_READ)读：`buf[1]` 是该 addr 的值（用 0x2c288→31 8d 03=0x38D31 验证）。
+  - timeout: 0x2C2D4=**0x0D**, 0x2C0FA=**0x00**, ptrs ok, 0x2C567=1, **0x3F061=0x00**；
+  - #143/#144 成功时 PRE（等待前）与 OK：以上**全部同 timeout**（0x0D、0、ptrs、1），**唯一差异 0x3F061**：成功=0x04/0x14/0x1c/0x24（都 bit2=1），timeout=0x00。
+  - 0x3F062：成功 0x0e（变化前）、timeout 0x02。
+  - **更正**：不能说 0x0D/0 是 failure gate（成功也一样）；只能确认 0x3F061 bit2 与成败相关。成功时 bit2 在等待开始前就是1 → 条件差异，不是成功后置位。
+- `sub_DF1C`: 0x3F061 bit7→return0，否则 bit2→2，否则1。**84 个调用点**多数 `bnec r0,#2` 把2当正常模式；少数 `beqz r0` 自旋等0。→ 0x3F061 是全局模式选择位，不是普通计数器。
+- 公开源码无 0x3F061/62 命名（元宝/NVT 子代理查 99degree/Rasenkai/LineageOS 无命中）。
+- 20s wait 诊断(#141)：retry100→2000 每秒 log，state 一直0xA1（0x66 0x2B 0x23 0x20 / #142 0x62..），20s 后仍 failure → **不是等得短**，是 REK gate 死等。
+- 现象：timeout 后下轮 wait 若撞到 loop 的5s rtcwake → alarm过期→长睡（loop 设计坑）；以后 loop 的 rtcwake 需 >最坏 wait。
