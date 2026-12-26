@@ -200,7 +200,7 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
 
 - `0067`（ath11k 不释放 HAL SRNG on crash recovery failure）、`0068`（ath11k tx_status kvmalloc）
   已应用并保留在最终树；未直接解决 IOVA 损坏但属上游错误路径修复。
-- `0069`（MHI 保 BHI buffer / device context 跨 suspend）已应用并保留；未直接解决 IOVA 损坏。
+- `0069`（MHI 保 BHI buffer / device context 跨 suspend）曾应用；**已撤**（上游拒绝，见文末 2026-12-26 20:05）。
 - `0070`（fastrpc sensors-PD 走 remote heap）与 `0071`（sdsp fastrpc 挂 sdsp_region
   remote-heap）在本机 **boot loop**，最终树已 git revert（补丁文件保留记录，不部署）。
 - 最终 **r7 kernel #71**：`artifacts/boot/boot-y700-7.3.10-r7.img` sha256
