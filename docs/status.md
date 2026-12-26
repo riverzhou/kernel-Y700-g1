@@ -4291,3 +4291,11 @@ SAMPLE_DONE 07:07:37
 - dsi_host.c 的 `dsi_err_worker` 会 `pr_err_ratelimited("status=%x")`；检查 incident-0352/0340/0404 journal_k 与当前 boot：**dsi_err_worker=0**（唯一 dsi error 是 boot 时 `dsi_get_phy: phy driver is not ready`，旧/无关）。
 - → screen-on 事件时没有 DSI 错误中断（报告到的 err state 均为空）。DPU 配置正常 + 已报告的 DSI error 无 → B 仍未定位（可能是未报告的时序/PHY，或需要更深探针）。
 - 设备 #147、y700-dpusamp active、success=11；等用户决定下一步（或可加 raw DSI 状态/PHY debugfs 探针，需改内核）。
+
+### 2026-12-27 04:23 第104轮：#148 DSI raw status probe 已刷机（在 dsi_ctrl_enable 结束打印）
+
+- dsi_host.c 添加 dsi_dbg_status()（在 dsi_ctrl_enable 最后调）：pr_err("DSI_DBG status0/fifo/ack/timeout/dl0phy/clk")。
+- WSL 3225b3168→fix→最终 commit；UTS #148 04:22:09；04:23:33 刷入 boot OK。
+- **正常 boot DSI_DBG**：status0=00000000 fifo=11111010 ack=00000000 timeout=00000000 dl0phy=00088888 clk=00000343 (04:23:02, 两次)。
+- 重启后重新部署 y700-dpusamp（active）；baseline2 106,415B `/tmp/blocks-baseline2.txt`。
+- 等下一次 s2idle screen-on 条纹：读 DSI_DBG 与上述正常值比；sampler 也可再抓。
