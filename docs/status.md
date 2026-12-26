@@ -4234,3 +4234,11 @@ SAMPLE_DONE 07:07:37
 - `sspp/9/src_blk`：除 FB 源地址（030b7000，vs 旧正常 010b7000，多缓冲）外，与先前正常 snaploop snapshot 值一致；sspp/vbif 未见明显异常。
 - 尝试 /dev/mem 读 DPU CTL/LM/INTF：`/dev/mem` 存在但 `mmap` → PermissionError（strict devmem）→ 需 kernel debugfs 才能读顶层块。
 - 待问用户：条纹是 screen-on 瞬间（锁屏未出）还是亮屏正常后/解锁时才出现？决定下探针位置。
+
+### 2026-12-27 04:00 第96轮：#147 加回 DPU blocks debugfs（CTL/LM/INTF/PP/DSC/DSPP/WB）+ 正常 baseline
+
+- 用户：“点亮的瞬间就条纹”；“纯开屏从来没遇到条纹屏” → B 是 **resume+screen-on 组合 path**（不是单纯 DPMS on）。
+- #147 = #146 + 在 dpu_kms.c 的 dpu_kms_debugfs_init 中加 `debug/blocks/{ctld0..5,lmd0..5,intfd0..3,ppd0..5,dscd0..3,dsppd0..3,wbd0}`（用 catalog cfg.base/len 调现有 dpu_debugfs_create_regset32）。
+- WSL e8a064c76；build UTS #147 03:59:09；04:00:35 刷入 boot OK。
+- 已下载正常状态 baseline：work/blockdiag-147/baseline.txt（106,415B） + baseline-state.txt（也留 /tmp/blocks-baseline.txt）。
+- 下次测试：正常 s2idle→唤醒→screen-on 瞬间若条纹，别动别重启，告诉我，我读 blocks 并 diff baseline（尤其使用中的 ctld0/lmd0/1/intfd0 等）。
