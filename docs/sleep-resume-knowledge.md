@@ -200,3 +200,16 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - ⇒ B 不是“userspace DPMS on 本身”（用户说纯DPMS off→on从不出），而是 **s2idle 系统 resume 后的状态** 导致随后的任何 screen-on 都坏（DRM resume commit 或 resume 后的 DPMS on）。
 - 这也是要把 `drm_mode_config_reset`/省电/PHY/DSI等 **s2idle-only** 后效作为重点的原因。
 - 注意：下次试验要记录 **该次 s2idle 前屏幕状态（是否已被 idle 熄灭）**，并区分上述两种 screen-on 触发路径；纯 DPMS off→on 对照用同一 helper 方式。
+
+## 11. 更正 §10：05:53 那次不是 DRM resume commit（PM core 时序）
+
+- `suspend_devices_and_enter()`（kernel/power/suspend.c:508）顺序：
+  `dpm_suspend_start` → … → **`dpm_resume_end`** → `console_resume_all` → `platform_resume_end` → return →
+  `enter_state()` return → `pm_suspend()` 末尾才 `pr_info("suspend exit\n")`（suspend.c:650）。
+- `dpm_resume_end` = `dpm_resume` → `dpm_complete`（drivers/base/power/main.c:1371,1329）；`.complete` 回调（DPU→`msm_kms_pm_complete`→`drm_mode_config_helper_resume`）都在 **“PM: suspend exit” 之前**。
+- 05:53 现场 **没有**在 25.386(PM exit) 之前出现 DSI_CFG；DSI_CFG 是 **25.831 after PM exit** → 不是 `.complete` 的 DRM resume commit。
+- ⇒ `.complete` 时 restored state 是 inactive（suspend 前屏幕已熄/DPMS off）→ 没点亮；25.831 的 screen-on 是 **resume 后用户态的 DPMS-on**（GNOME auto-unblank 或 helper；比 helper 日志 25.880 早 49ms，具体 actor 未知）。
+- 04:16 也同理：helper SetActive(false) → DPMS-on 09.687。
+- **统一后的理解**：两次（可能所有）s2idle 的 screen-on 都是 **s2idle 后 userspace DPMS-on**，不是 DRM resume commit 自动点亮；“DRM resume 自动点亮也会条纹”的推测撤回。
+- 下次试验需记录：**s2idle 前屏幕是否 idle 熄灭 / saved state active or not**；以及在 DSI_CFG 打印 `current->comm` 等 actor 信息（可选）。
+- B 的触发条件因此是：**DPMS-on after s2idle**（纯 DPMS-on without s2idle 不出条纹）——是 s2idle 留下的状态。
