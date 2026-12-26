@@ -3548,3 +3548,18 @@ SAMPLE_DONE 07:07:37
   - 96k源 pw-play：errs0 WD0 HW48000（重采样到48k成功）。
 - 临时 auto-login 已再次使用，收尾时恢复 `/etc/gdm3/custom.conf` 原手动配置并重启（GDM active、river_seat=0）。
 - **当前正式：r16 / kernel #122**；r15 (#118/#119) 与 0085 撤回。
+
+### 2026-12-26 15:04–15:10 r16/#122 后条纹复现（无DPU错误）+ 新目标屏幕
+
+- 用户手动做了6次(他说8)s2idle（success=6 fail=0，15:04:33–15:05:30），之后出现 **横向大块色带**（照片：上灰紫/中暗/下蓝）。
+  **屏幕灭再亮可恢复**（重新modeset有效）。
+- 条纹时 GNOME PrintScreen 截图 hash=`f70cddd44f5b8edc7d9cbfabaabdda23e1a5c3a348a8ddbb6dbe01d3aca42f7b`，与之前正常桌面壁纸截图完全相同
+  → UI合成内容正常，故障在 **DPU scanout→DSI→panel**。
+- 该 boot `frame done wait timed out`=0、`enc35 timeout pending`=0、`dpu error`=0、`underrun`=0 → **0083 没覆盖这类无错误条纹**。
+- 唯一异常：15:05:19、15:05:30 两次 resume 各有10条
+  `arm-smmu 15000000.iommu: Unhandled context fault: fsr=0x402, iova=0xff6c..., SID=0x1c01, cb=28`。
+  该 boot共20，前12 boot全部0。DT iommu-map 表明 SID 0x1c01 属 PCIe0 → `0000:01:00.0 QCA6390 ath11k` WiFi（lspci 唯一 PCIe 设备）。
+- 查过上游：2026-01 UBWC fixes(highest_bank_bit-13 等)已在本树；2026-09/10 qcom_iommu TLB上下文初始化/identity domain补丁
+  是给老 qcom_iommu(kexec/MDP5)的，不是我们 arm-smmu/SM8250 DPU（作者称当前drm/msm no-op）。
+- 用户指示：96k音频暂放（先用44.1/48k约束），新目标专门解决 s2idle 后无错误条纹；新 goal `goal-1128cc82...` active。
+- 待做：受控复现(DIAG/状态级)、对比 DPU/DSI 寄存器、查 SMMU/WiFi fault 与显示是否关联、UBWC线性测试。
