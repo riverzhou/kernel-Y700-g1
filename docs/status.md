@@ -4285,3 +4285,9 @@ SAMPLE_DONE 07:07:37
 - → **高采样也证明 DPU blocks 在 screen-on/WDT 全程正常**；排除 DPU配置/瞬态。
 - 这次也有 WDT(cnt11 FE→FD dt12)（04:16:11.222），dpu error=0；`Unhandled context fault=2`仍是之前的。
 - 下一步：DSI err state 探针（DSI_ERR_STATE_*），先看 dsi_host.c 是否已有打印/可 debugfs读。
+
+### 2026-12-27 04:17 第103轮：DSI 错误状态亦无日志
+
+- dsi_host.c 的 `dsi_err_worker` 会 `pr_err_ratelimited("status=%x")`；检查 incident-0352/0340/0404 journal_k 与当前 boot：**dsi_err_worker=0**（唯一 dsi error 是 boot 时 `dsi_get_phy: phy driver is not ready`，旧/无关）。
+- → screen-on 事件时没有 DSI 错误中断（报告到的 err state 均为空）。DPU 配置正常 + 已报告的 DSI error 无 → B 仍未定位（可能是未报告的时序/PHY，或需要更深探针）。
+- 设备 #147、y700-dpusamp active、success=11；等用户决定下一步（或可加 raw DSI 状态/PHY debugfs 探针，需改内核）。
