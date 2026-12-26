@@ -152,3 +152,30 @@
   → **active plane-0 的 state 相同**：format=XR30, modifier=0x500000000000001, 1600x2560, stage=1, sspp_8 (DMA0), multirect parallel, src0=800x2560+0+0, src1=800x2560+800+0。
 - incident dump 的 active SSPP（debugfs sspp/9）src_blk： [24000] `0a000320`(0xa00=2560,0x320=800) 与 state 的 800x2560 一致；似乎无异常（如地址 030b7000 等来自 fb；与 baseline 的差别只是 fb 地址）。
 - 注意：以上是“语义上合理 + state 正常”；**没有同时间正常 active 的 sspp/9 对照 dump**，仍需在计划中补基线/故障同采（20Hz 或事件触发）。
+
+## 9. 第126轮：覆盖矩阵 + vendor lp11 确认
+
+vendor 00.dts 的 `qcom,mdss_dsi_nt36523_panel_vid` 节点确有：
+- `qcom,mdss-dsi-lp11-init;`
+- `qcom,mdss-dsi-on-command-state = "dsi_lp_mode"` / off-command-state="dsi_hs_mode"
+- reset-sequence `<0x01 0x0a 0x00 0x0a 0x01 0x0a 0x00 0x0a 0x01 0x14>`（与我们的 reset 可能略不同！待比）
+→ pre_enable 期间 lanes 需 LP-11 是原厂约束。
+
+### 覆盖矩阵（截至06:30）
+| 层 | 状态 | 证据 |
+|---|---|---|
+| DPU 31 blocks (ctld/lmd/intfd/ppd/dscd/dsppd/wbd) | 一次故障 diff 正常 | incident-0404 etc |
+| 20Hz DPU | 只采 9 个文件（ctld0,lmd0,lmd1,intfd0-3,ppd0,ppd1），无SSPP | #147 samples |
+| SSPP(active=sspp_8→debugfs9) | 单次故障 dump（incident-0352），无正常active对照，未20Hz | §7-8 |
+| DSI host status 6 | 正常（一次 #148 故障） | #148 |
+| DSI host config 18 | 正常（#152 第12次；但为 pre-video 时刻） | #152 |
+| DSI config **video enable 后** | **未采样** | — |
+| DSI PHY status 2 | 正常 #149 第9次 | #149 |
+| DSI PHY config/timing/lane | **未采样** | — |
+| clock rates/parents | 单次快照同normal（很早）；未系统比对 | 早期 clk_summary |
+| regulator(vddio/vdd/lab/ibb)状态 | 未测（0064 rail保留） | — |
+| DPU top / vbif | 单次 drip dump（vbif部分）；无系统比对 | incident-0352 |
+| panel reset-sequence vs vendor | 未逐项比（vendor值上；我们 driver 是 GPIO sleep10/10/10/20） | 新待核 |
+| 内存/framebuffer | 未读回 | — |
+
+→ 下一步计划要优先补：**正常 active SSPP 基线、video 后 DSI config、PHY config、clock/rail、reset 时序对照**。
