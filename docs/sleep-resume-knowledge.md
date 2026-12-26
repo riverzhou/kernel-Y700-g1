@@ -236,3 +236,12 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
   → 上游对该改法持怀疑，RFC 未合入。
 - 我们树的 ShioUmiusi commit cd0333a595（2026-11-07，“drm/msm/dsi: start video mode after the panel has been initialised”）实现相同思路（移动 `msm_dsi_host_enable` 到 dsi_mgr_bridge_enable；pre_enable 只 power_on）。
 - → 这是**本地（非上游）顺序改动**，可能是 B 的可疑点：需在 #154 ORDER 里确认它实际造成的顺序（DPU encoder KICKOFF 早于 DSI video）；不过正常 boot/纯 DPMS 也用它，看是否是 s2idle 状态才放大。
+
+## 15. 第135轮：外部同类候选核对（SM6115 AHB clock / X1 Gamma LUT）
+
+- **SM6115/SM4250 patch** “MDSS register access during runtime resume — garbled compressed scanout after display power cycling，缺 DISPCC AHB clock”：
+  - 查我们 `sm8250.dtsi` mdss（4690）：`clocks = <&dispcc DISP_CC_MDSS_AHB_CLK>, <&gcc GCC_DISP_HF_AXI_CLK>, <&gcc GCC_DISP_SF_AXI_CLK>, <&dispcc DISP_CC_MDSS_MDP_CLK>`，`clock-names = "iface","bus","nrt_bus","core"`。
+  - **我们已包含 AHB clock（iface）** → 不适用。
+- **qcom X1 GAMMA_LUT corruption on DPMS wake**（2026-07，Daniel Blueman）：
+  - 现象 purple banding/right half blank after DPMS wake；在 dual-LM panel 时 DSPP_1 registers 间歇无响应；怀疑 LUT SRAM clock / dual block。
+  - 我们 state 显示 DSPP 未分配（`#`），没有 gamma LUT 使用；且我们使用 2 LM 但无 DSPP → 大概不适用。记录其“MDSS resume 后部分显示子块无响应”的相似性，留作弱提示。
