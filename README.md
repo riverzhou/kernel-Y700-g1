@@ -1,7 +1,7 @@
 # Lenovo Legion Y700 Gen1 (TB-9707F) — Linux 7.3.10-y700 / Ubuntu 26.04.1 ARM64 移植
 
 > **2026-12-26 最新状态：r17 / kernel #133（std GDM 手动登录）** — r17 = r16 + **0087**（安全止损，不是根因修复）。
-> r16 = r14 + 0086（ASoC sm8250 播放 ALSA rate 约束 44100–48000；96k 源重采样，96k 暂缓）。
+> r16 = r14 + 0086（ASoC sm8250 播放 ALSA rate 约束 44100–48000；**声音定案：正式只支持 44.1/48k，96k 需求取消**）。
 > **0087** input nt36523：移除 0076/0077 `nvt_panel_reinit_work` 的 DRM panel reinit（不再调度该 work）。
 > 原 work 在 resume/挂起竞态直接 drm_panel_disable/unprepare/prepare/enable，绕过 DRM/DSI 状态机 →
 > DSI -22/-110、clk_branch_toggle WARN、PLL bias imbalance、failed to initialize panel。
@@ -13,7 +13,8 @@
 > race 3 次 `pifail=0 dpuerr=0 success2→8`。镜像 `artifacts/boot/boot-y700-7.3.10-nvtformal2.img` sha256
 > `a163b8fd8c97b13570f7568d97d7b59c6bdf6c7d5e88b3e187208faa14d6e279`。
 > 最高原则：**禁止用非通行/非合规的自作聪明 hack 解决问题**（详见 AGENTS.md §0、docs/lessons-learned.md）。
-> 已知未解：A 型根因（NVT timeout→?）；B 型无日志横向色带（15:05/17:07）。详细见 docs/status.md 末尾。
+> **当前唯一待办**：A 型（NVT timeout/WDT 根因，未解）；B 型（无日志横向色带，未解）。调研/思路见 [docs/s2idle-ab-research.md](docs/s2idle-ab-research.md)。
+> boot i2c 挂死 / 蓝牙 hci0 timeout 列为已知问题，仅社区调研、暂不自行修复。详细见 docs/status.md 末尾。
 
 > **2026-12-24 最终状态：r6 / kernel #61（标准 GDM/GNOME）** — **r6 是文档、配置
 > 与补丁审计发布，不含新内核**：WSL 源码仍为 `a9c46c568`，16 个我方 patch
