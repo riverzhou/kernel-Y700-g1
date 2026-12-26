@@ -4314,3 +4314,12 @@ SAMPLE_DONE 07:07:37
 - UTS #149 04:28:58；04:30:18 boot OK；重启后 y700-dpusamp 又部署 active。
 - 正常值：cmn_phy_status=00000001 (REFGEN READY), pll_common_status_one=00000022。
 - 等下一次 s2idle screen-on 条纹，看 PHY_DBG 是否偏离；DPU/DSI 已排除。
+
+### 2026-12-27 04:37:37 第9轮（#149）条纹+黑屏：PHY_DBG/DSI_DBG/DPU 全正常，WDT 11帧全 FD
+
+- succ=9 fail=0；04:37:37 PM exit; sampler success9 (1.655MB, 115 samples)。
+- PHY_DBG at04:37:37：cmn_phy_status=00000001, pll_common_status_one=00000022 → 正常（同 boot baseline）。
+- DSI_DBG at04:37:37 status0=0 fifo=11111010 ack=0 timeout=0 dl0phy=00088888 clk=00000343 → 正常。
+- `DBG WDT frames cnt=11 first=fd fd fd fd fd fd last=fd fd fd fd fd fd dt_ms=12`（全FD，不像上次FE→FD）→ WDT；DBG gate TIMEOUT=0、SMMU=0、dpu error=0、WARNING=0。
+- sampler success9 blocks变化模式与正常同（ctld flush/ intf counts / lmd上电），无异常。
+- ⇒ 已排除 DPU blocks、DSI host raw status、DSI PHY status；B 根因仍不知（可能时序/panel/未捕获硬件）。 
