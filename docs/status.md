@@ -3881,3 +3881,8 @@ SAMPLE_DONE 07:07:37
 - vendor vmlinux 用 IDA MCP Hex-Rays 得 C 伪码确认（见上条 #137/#138 逆向结果）。
 - ILM: 直接 0x2FE60 写只有失败状态 9F/8F/00/8E/9E；0xA1..A3只传给 nullsub_4(ret)，不写；sub_5382 的 base=0x2FE00 -> 写2FEA0，不是 reset state。见 docs/nt36523-firmware-notes.md 末尾。
 - 下一步找 base 0x2FE00+0x60 的间接写（正常状态）。本轮无代码/设备改动。
+
+### 2026-12-26 19:50 第36轮：ILM 找到 state 写者 sub_49B6（通用状态码），0x2FE61
+
+- sub_49B6 写 2FE61；34 caller 常量多为 1..0x6F,0x82..0xD3 → 说明此字节是 fw 通用 status/event 码（boot 初期是A0-A3，之后会变）。
+- 仍未找到设 A1/A2/A3 caller；继续追。
