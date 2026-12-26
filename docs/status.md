@@ -3389,3 +3389,14 @@ SAMPLE_DONE 07:07:37
   suspend，reinit/初始化与系统 suspend 并发导致 DSI -22/SPI -108 雪崩。这是首次拿到“初始化 vs suspend”并发现场。
 - 待做：加互斥/状态门控让系统 suspend 不能在 NVT 初始化/reinit 进行中开始（或让 init 超时更宽/不被 suspend 打断）；
   否则即使单次 A1 本可在更长时间内完成，也会被下一次 suspend 打断成不可恢复链。
+
+### 2026-12-26 10:31–10:55 #102 / timeout1：NORMAL_RUN 等待 500ms→2s 后 50 次 s2idle 无 NVT timeout
+
+- 修复（0084）：`nvt_check_fw_reset_state` 的 retry_max（非 INIT）50→200（500ms→2s）。
+- #102 上 50 次 rtcwake20 s2idle：
+  `V50B_40 10:51:22 success=40 fdto=0 enc35=0 nvt=0 btto=0`；`V50B_50 10:55:18 success=50 ... nvt=0`。
+  对照 #101 同50次 nvt=39（A1 timeout→reinit→suspend并发）。
+- 本 boot 所有 dpu/drm/dsi/panel error 计数均0；`frame_pending` 日志0。用户触摸正常；
+  用户“似乎有条纹”但日志无对应 error（未确认）。
+- 结论：A1 初始化超时最可能不是卡死，而是 **500ms 等待太短**（REK/baseline 较慢时误判）→
+  reinit 与下一 suspend 并发把局部超时放大。放宽到2s后 50 次全过。**仍需更多轮/用户观察确认。**
