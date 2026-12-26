@@ -184,3 +184,7 @@ BFS(IDA CodeRefs) 最短路：
 - 若 `btst r0,r0,#4` 是“bit4→r0，非0才退出”，成功时 bit4=0 应卡住；与观察矛盾。
   → **不能断言“等0x3F07F bit4==1”**；NDS32 btst 语义/位序或读取解释待核。只保留 raw 值：success 0x3F07F=0x07。
 - 期待 timeout 的 0x3F07F/0x3F04A 对比（#145 尚未出现 timeout）。
+
+### 2026-12-27 03:25 NDS32 btst 语义核实
+- Ghidra NDS32 SLEIGH (Noelo-Lab/kuna nds32.sinc): `:btst Rt, Ra, Imm5u { Rt = (Ra >> Imm5u) & 1; }` → `btst r0,r0,#4` 确实测试 bit4。
+- 成功时 0x3F07F=0x07(bit4=0) 与 loop 不矛盾：成功 resume 可能不走 sub_99C4（sub_98D2()==8 分支/已 NORMAL_RUN），不在同一阶段。不能以成功读数否定“等bit4”；仍需 timeout 时的 0x3F07F。
