@@ -4127,3 +4127,8 @@ SAMPLE_DONE 07:07:37
 - nabu Arch Linux 休眠触摸失效博客（xusu616.gitlab.io/2026/10/04/）：resume 时 check_fw_reset_state buf[1]=0x00 → nvt_update_firmware；根因是 system-sleep post 钩子/显示解码时机过早 → 解绑/重绑固件成功。**不是**我们的 A1=0xA1 卡20s（也无 0x3F061）。
 - google-modules/touch/novatek_touch 的 commit 提到 “call nvt_ts_resume 10ms right...” / `goto update_fw_retry`（Android 厂商改动，diff 页 web_fetch 超时未核实）；可能是 resume 时机/重试改善，待查。
 - 其它搜索结果无 0x3F061 名字；A 根因仍 gate 语义未知。
+
+### 2026-12-27 01:45 第73轮：Google novatek_touch commit 取不到（镜像只有目录，objects 404）
+
+- android.googlesource.com web_fetch/curl 均超时；SUSTech AOSP mirror 列表可见 branch android-gs-akita-android16 hash ab0784a2…，但 objects/xx/…、objects/pack/… HTTP 全 404（只有目录自动索引）→ 取不到 diff。
+- 那两条 commit（10ms call nvt_ts_resume / update_fw_retry）细节仍未知；无设备改动 (#140, no loop)。
