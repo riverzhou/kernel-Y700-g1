@@ -4341,3 +4341,10 @@ SAMPLE_DONE 07:07:37
 - `drm/msm/dsi/phy: Unprepare iface clock across system suspend` (Lorenzo, 2026-12-14) 作者已撤回：msm-next 5d803e181196 AHB clock 修复（=#135 已吸收）已修。无新意。
 - `drm/msm/dsi/phy: power up the digital top before starting the 7nm PLL` (Dmitry, 2026-09-24): 针对 probe 时 clock framework 先启用 PHY PLL（DIGTOP_PWRDN_B未置）导致 lock fail/开机 stall；是 boot 路径，不是我们的 resume 现象。
 - 仍以 TDDI touch-rate末尾重同步 和 msm_mdss 回调为待验证候选。
+
+### 2026-12-27 04:55 第113轮：#150 TDDI 末尾重同步候选 已刷机
+
+- #150 = #149 诊断 + 在 y700_init_sequence 末尾（最后 0x29 + sleep10 后）加：
+  sleep120 → 0xff 0x2a → 0x23 0x0d → sleep1 → 0xff 0x10（nabu-display 同款做法）。
+- WSL 构建成功 UTS #150 04:54:32；04:55:53 刷入 boot OK；sampler 重部署 active；启动无 panel 错误；PHY_DBG/DSI_DBG 正常。
+- 验证目标：看 A(WDT/0xfd storm)/B(条纹) 是否减少/消失 → 以证明 TDDI touch-sync page 在 reset/init 后丢失的假说。
