@@ -383,3 +383,10 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
 - 原作者 Arpit Saini，Reviewed-by Dmitry Baryshkov；`git am` 原封不动（WSL commit 56c59d8a7）。
 - 修 `disp_cc_mdss_ahb_clk` prepare_count s2idle 不归零（钉 bi_tcxo）；把 prepare/unprepare 移到 suspend_late/resume_early。
 - 验证：build #135 ahbfix1，boot OK；1 轮 s2idle success1 fail0，mdss_ahb/dsi_phy/WARNING/Call trace 计数0。
+
+### 2026-12-26 19:30 0089 恢复 vendor WDT 恢复路径（#137/#138）
+
+- 基于 vendor 4.19 vmlinux 反汇编/Hex-Rays：`nvt_ts_work_func` WDT 分支是 0xFE→SWRST_N8_ADDR=0xAA+msleep(15)→`nvt_update_firmware()`；
+  0077 把它换成 panel reinit、#134 清理时漏恢复。0089 恢复该 vendor 路径（无 DRM 调用）。
+- 内容：#137 b3b67b5c8 restore nvt_update_firmware；#138 814ee6ee7 add 0xFE SW reset sequence。
+- #138 已刷 boot；s2idle 1轮 success1 fail0 err0。

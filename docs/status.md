@@ -3861,3 +3861,17 @@ SAMPLE_DONE 07:07:37
 - `/etc/gdm3/custom.conf`：WaylandEnable=true, AutomaticLoginEnable=true, AutomaticLogin=<user>（username 不入库）；原配置已备份 `custom.conf.y700-autologin-backup2`。
 - 重启 gdm3 后自动登录成功：gnome-shell --mode=ubuntu 运行，session 属于 seat0 用户会话。
 - **测试完需恢复该备份并重启 gdm3**（README 正式状态仍写“std GDM 手动登录”）；此临时状态勿发布。
+
+### 2026-12-26 19:25–19:33 第34轮：用 IDA MCP(Hex-Rays) 逆向 vendor vmlinux；发现并恢复 vendor WDT 路径 (#137/#138)
+
+- 用户建议先逆向固件/二进制。打开 vendor vmlinux `work/stock-4.19.elf`（not stripped）到 IDA headless；arm64 Hex-Rays 可用。
+- vendor 4.19 事实：
+  - `nvt_check_fw_reset_state`: retry_max = (state==0xA0)?11:51 → 普通仅 ~500ms；我们 0084 的 2s(200) 是自加。
+  - `nvt_drm_panel_notifier_callback`: `nvt_update_firmware(); if ok nvt_check_fw_reset_state(0xA1 REK);` **w0 返回值不使用**；
+    随后 enable_irq、complete、queue_work；**vendor 不等 NORMAL_RUN，也不做 panel reinit**。
+  - `nvt_ts_work_func` WDT 分支：若 point_data[1]==0xFE → `nvt_write_addr(SWRST_N8_ADDR,0xAA); msleep(15);` → `nvt_update_firmware()`。
+- 我们之前 0077 把 WDT 的 `nvt_update_firmware()` 换成了 panel reinit；#134 清理只删了 panel reinit，**连 vendor 原 WDT 恢复也丢了**，且缺 0xFE SW reset。
+  - #137 (b3b67b5c8): 恢复 WDT `nvt_update_firmware()`；#138 (814ee6ee7): 补 0xFE 的 SWRST_N8_ADDR=0xAA+msleep(15)。无 DRM 调用；导出 0089。
+  - #136 20s 诊断已 build 但未刷，reset 丢弃（先逆向再决定）。
+- #138 nvtrestore2 已刷：boot OK（19:31）；1 轮 s2idle success1 fail0 err0。
+- 另：用户要求测试便利 → GDM 临时 auto-login on（Wayland; backup2；见上条）。
