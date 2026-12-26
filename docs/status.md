@@ -4138,3 +4138,14 @@ SAMPLE_DONE 07:07:37
 - 32be3ca4 “HAL SRNG: don't deinitialize and re-initialize again”: 7.3.10 core.c:2345 已是 ath11k_hal_srng_clear(ab)，hal.c:1388 有 clear（非 deinit+init）。
 - f51e4b3b “clear shared SRNG pointer state on restart”: 本地 ath11k_hal_srng_clear() 已含 rdp.vaddr/wrp.vaddr 的 memset（HAL_SRNG_RING_ID_MAX / HAL_SRNG_NUM_LMAC_RINGS）。
 - 来源（lkml.iu.edu 2509.2/06002.html、2605.1/12151.html，Jeff/Baochen reviewed；f51e 说明是 ThinkPad P14s suspend/resume 回归修复）。两项均 in-tree，不改。
+
+### 2026-12-27 03:11:50 新现场（用户手动第12轮）：NVT timeout state=A0 + 条纹一闪→黑屏有背光；无 SMMU fault
+
+- 用户：“休眠唤醒做到第12轮，解锁又失败，一闪而过条纹屏然后黑屏有背光”。设备 #140，boot up1:36，succ=12 fail=0。
+- 时间线：03:11:50 PM suspend exit (success=12) → panel reusing retained rails → wlp1s0 associate → **03:11:53 NVT timeout retry=201 buf[1]=0xA0, 0x01,0x2B,0x23,0x20 → firmware not NORMAL_RUN**。
+  - 之前 A 都是0xA1；**这次 state=A0 (INIT)**，buf[2]=0x01。
+  - **Unhandled context fault=0**（SMMU 0条，smmu总数18是老消息？count=18 but Unhandled=0? 注意 `smmu=18` 是grep smmu含其他行; "Unhandled context fault"=0）、dpu/dsi/panel/WARNING/WDT/underrun/frame done=0。
+- 背景：03:11:41 success11 也正常；03:11:50 success12 后3s 超时；03:11:51 user helper python[1376] “resume detected(success=12); forcing screen on; screen on”。
+- 03:12:45 状态：DSI enabled, dpms=On, bl_power=0, brightness=628; gnome-shell 1677 alive, gdm active; session user LockedHint=no；6 input event nodes。→ 屏幕是背光亮但内容黑（用户描述）。
+- 已保存设备 `/tmp/incident-0312/{time,state,journal.txt,journal_all.txt}`（未拷出）；记录时设备再次不可达（可能又 suspend）。
+- 意义：B 型条纹可在 **无 SMMU fault** 时出现，且与 NVT timeout(A0) 同次 resume；与17:07条纹带NVT WDT 一起 → B 与 A/NVT或 resume公共环节相关可能性↑（非证明）。
