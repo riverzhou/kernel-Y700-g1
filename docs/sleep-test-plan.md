@@ -72,3 +72,10 @@
 - 需加 printk（#155?）在 `dpu_encoder_helper_phys_cleanup()` 入口 / reset 后 / trigger 后 / `clear_pending_flush` 后，以及 `dpu_encoder_virt_atomic_enable`/`dpu_crtc_atomic_begin` 里打印 `ctl->pending_flush_mask` 等（含 `pending_intf_flush_mask`,`pending_periph_flush_mask` 等）。
 - 判定：正常时 re-enable 前不应有 pending；若 s2idle 后残留 → 强证据。
 - 另需看 `dpu_hw_ctl_clear_pending_flush` 已在 7.3.10 含 pending_periph_mask（已核）。
+
+## T6（第138轮）：MDSS/DPU runtime PM 与 GDSC 状态
+- 在 s2idle 后 DPMS-on 前后读：
+  `/sys/bus/platform/devices/ae00000.display-subsystem/power/runtime_status`
+  `/sys/bus/platform/devices/ae01000.display-controller/power/runtime_status`
+  `/sys/kernel/debug/pm_genpd/pm_genpd_summary`（display相关/gdsc）
+- 判定：若 MDSS 在 disable→enable 间一直 active（没 collapse），Y700 gen5 split-encoder stall 模型（需 slave timing 没停）可能适用（虽我们 disable 顺序已 slave-first）。

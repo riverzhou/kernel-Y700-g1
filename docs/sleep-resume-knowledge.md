@@ -293,3 +293,14 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 查我们 7.3.10：`dpu_encoder.c:1414` 先 `cur_slave->ops.disable`，1417 再 `cur_master->ops.disable` → **已按 Dmitry 的正确顺序**（blame 整树 squash，无法知道具体 commit）。→ 该补丁不适用。
 - 但我们配置 `lm[0]=0,ctl[0]=0; lm[1]=1,ctl[1]=0` = split encoder 两 LM/两 interface **共用一个 CTL**，与这一 bug 的结构相同，所以这个失败模型记着（若以后发现 disable 顺序被改/其他路径绕开它，可回来查）。
 - 另：该例“MDSS 保持 runtime-active 时复现”提示我们查 **MDSS/DPU runtime PM 在此 s2idle 流程中是否真的 power collapse**（以及 GDSC 是否关闭）。→ 可列为后续静态/测试项。
+
+## 19. 第138轮：MDSS power collapse / GDSC（Y700 gen5 bug 的条件检查）
+
+- `dispcc-sm8250.c:1151 mdss_gdsc`：`pwrsts = PWRSTS_OFF_ON`, `flags = HW_CTRL | RETAIN_FF_ENABLE` → **可掉电**（非 always-on）。
+- 当前（#152, 屏幕 DPMS off）：
+  - `/sys/bus/platform/devices/ae00000.display-subsystem/power/runtime_status` = suspended
+  - `ae01000.display-controller` = suspended
+  - `ae90000.displayport-controller` = suspended
+  - pm_genpd_summary: `ae01000.display-controller suspended 0 SW`, `ae90000.displayport-controller suspended 0 SW`（未见 mdss gdsc 行，可能 summary 投影不含它）。
+- 含义：正常空闲时 MDSS/DPU 都 runtime-suspended → MDSS_GDSC 有机会 collapse；gen5 bug 的“MDSS 保持 runtime-active”条件未必满足。但 **s2idle 过渡瞬间**（disable→DPMS-on）它是否/何时掉电、是否有别的 MDSS user 保持它上电，还未观测。
+- 下一步（试验计划里加 T6 读数）：在 s2idle 后、DPMS-on 前后读 `runtime_status` / `pm_genpd_summary`；若 MDSS 在 disable 后仍 active（没 collapse）→ 该 split-encoder 失败模型条件成立（即使我们能修法是 slave-first）。
