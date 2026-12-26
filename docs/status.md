@@ -3592,3 +3592,26 @@ SAMPLE_DONE 07:07:37
   success 81→101，smmu20无新增，dpuerr0；写 state5/regs5 每轮。
 - 寄存器44段中仍只有 `sspp/9/src_blk` 变化（活跃源地址/计数），无配置漂移；未观察到 state 与源地址明显不一致。
 - 截至此：自动s2idle累计95次（loop1 15 + loop2 20 + loop3 20 + loop4 20 + loop5 20），除手动那次6次后条纹外，没再复现条纹/无新增DPU/DSI/SMMU错误。
+
+### 2026-12-26 15:50–15:59 屏幕目标 第5轮：#123 top-level 寄存器 dump；loop6 捕获 **NVT NORMAL_RUN 超时 → nvt_panel_reinit_work 与 DSI host 状态冲突 → panel init 失败**
+
+- 构建 #123/dispdiag1：在 #122 上只加 debugfs `dri/0/debug/blocks/{ctld*,lmd*,ppd*,intfd*,dscd*,dsppd*,wbd*}`（dpu_kms_debugfs_init→dpu_debugfs_blocks_init 调用 dpu_debugfs_create_regset32）。
+  每轮 dump 从17.8KB变~124KB（其中 DSPP 块0x56c00..0x57xxx 主要变大/不稳定）。boot success stats reset to0。
+- loop6（#123）：RTC wake→KEY_POWER→1s→鼠标移动→7s→dump ×20。
+  success 1→20，dpuerr0，但 **SMMU fault 从0→10(第7轮)…→50**（第14-16轮多），又在第6-7次左右出问题，与用户现场节奏相符。
+- **真正关键：panel/DSI 错误（之前在屏幕故障时只看 DPU/DSI，漏了 retained panel init）**：
+  - 15:53:21 `[NVT-ts-spi] nvt_ts_resume: firmware not NORMAL_RUN (ret=-1)` → `nvt_schedule_panel_reinit attempt 1`
+  - 15:53:24 workqueue `nvt_panel_reinit_work` → drm_panel_prepare → nt36523_prepare → y700_init_sequence
+    → `dsi_cmds2buf_tx: cmd dma tx failed ... -110` → `mipi-dsi ... sending dcs data ad 10 failed: -110`;
+    call trace `msm_dsi_host_xfer_restore→dsi_link_clk_disable_6g→clk_branch_toggle` WARNING，
+    `dsi_pll_disable_pll_bias: bug: imbalance in disabling PLL bias`（两块PHY）；`failed to initialize panel: -110`。
+  - 接着各次 resume: `sending dcs data ff 10 failed: -22`（EINVAL）、`failed to initialize panel: -22`；
+    `drm_panel.c: Skipping enable of already enabled panel`（5次），直到 attempts 10 exhausted；15:54:38 touch firmware reached NORMAL_RUN after 10 attempts.
+  - 根因码：`dsi_host_transfer()` `if (!msg || !msm_host->power_on) return -EINVAL;`
+    而 **0076/0077 的 nvt_panel_reinit_work 直接调 drm_panel_disable/unprepare/prepare/enable，绕开 DRM/DSI bridge 的 power_on/atomic 状态机**。
+    在 DSI host power_off 时调用就 -EINVAL；在错误时钟状态/重复操作导致 dsi_link_clk_disable 的 clk_branch_toggle WARN 与 PLL bias imbalance。
+  - 这是**我们自己以前加的 touch recovery workaround 的 bug**。它只在 NVT resume firmware `not NORMAL_RUN` 时触发（#122 95轮中未出现；#123 因为额外 dump 时序/触发 NVT 超时后出现）。
+- 对照：boot -1（15:00–15:51，15:05实际条纹）**没有任何 failed to initialize panel / NVT not NORMAL_RUN**，只有 SMMU fault20。
+  → 至少有两个不同模式：A = 报错型 NVT-panel-reinit 破坏；B = 15:05 无log条纹+SMMU fault。尚不能确认 loop6 是否用户目视条纹。
+- 下一步：a) 问用户 loop6 是否看到条纹（确认 B/C）；b) 修 nvt_panel_reinit_work 不得直接调 DRM panel API（甚至暂时禁用该 work 来隔离）；
+  c) #123 的 blocks dump 也需检查是否因读DSPP等导致 NVT 超时；正常轮次无法区分。
