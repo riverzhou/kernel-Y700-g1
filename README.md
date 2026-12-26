@@ -1,20 +1,22 @@
 # Lenovo Legion Y700 Gen1 (TB-9707F) — Linux 7.3.10-y700 / Ubuntu 26.04.1 ARM64 移植
 
-> **2026-12-26 最新状态：r17 / kernel #133（std GDM 手动登录）** — r17 = r16 + **0087**（安全止损，不是根因修复）。
+> **2026-12-26 最新状态：r18 / kernel #134（源码已构建，待刷机验证；boot 仍是 #133）** — r18 = r16 + 新 0087。
 > r16 = r14 + 0086（ASoC sm8250 播放 ALSA rate 约束 44100–48000；**声音定案：正式只支持 44.1/48k，96k 需求取消**）。
-> **0087** input nt36523：移除 0076/0077 `nvt_panel_reinit_work` 的 DRM panel reinit（不再调度该 work）。
-> 原 work 在 resume/挂起竞态直接 drm_panel_disable/unprepare/prepare/enable，绕过 DRM/DSI 状态机 →
-> DSI -22/-110、clk_branch_toggle WARN、PLL bias imbalance、failed to initialize panel。
-> 实测 #124 flush_work 死锁、#126 PM notifier 太晚、#128 panel guard 不触发、#129/#130 DSI power_on guard 仍 pifail，均撤回。
-> 0087 把 `nvt_schedule_panel_reinit()` 改为只打印，不再调度 DRM panel reinit；**这是移除不合规 hack 的安全止损**，
-> 不是 A 型根因修复（NVT timeout/WDT 根因仍未解）。代价：NVT timeout 后不再立即 panel reinit；下一次正常 resume
-> 仍会重传固件并检查 NORMAL_RUN（#131 fail_normals 测试可成功）。
-> 验证（#131 带 fail_normals）：forced fail 后 `nvtfail=2/pifail=0/disabled=1`；随后正常 resume success 1→2、nvtfail 不增；
-> race 3 次 `pifail=0 dpuerr=0 success2→8`。镜像 `artifacts/boot/boot-y700-7.3.10-nvtformal2.img` sha256
-> `a163b8fd8c97b13570f7568d97d7b59c6bdf6c7d5e88b3e187208faa14d6e279`。
-> 最高原则：**禁止用非通行/非合规的自作聪明 hack 解决问题**（详见 AGENTS.md §0、docs/lessons-learned.md）。
+> **新 0087** input nt36523：**完整删除** 0076/0077 的不合规 panel reinit 恢复代码 —— 没有
+> `nvt_schedule_panel_reinit`、`nvt_panel_reinit_work`、`reinit_work/reinit_attempts/reinit_pending`、`INIT_WORK`；
+> WDT / resume 失败只保留 NVT_ERR 日志，不再从 touch 调 DRM panel。**不是根因修复（A 仍未被修）**。
+> r17/#133 之前只是把 work 改成 no-op 的止损，留下死代码；r18 把它彻底清干净。
+> patches/ 里 0076/0077/0078/0085 已删除（撤回/不合规），旧 0087 由“完整删除”版替换。
+> 历史教训：从 workqueue 裸调 drm_panel_disable/unprepare/prepare/enable 绕过 DRM/DSI 状态机 →
+> DSI -22/-110、clk_branch_toggle WARN、PLL bias imbalance、failed to initialize panel。A 型“修法”
+> #124 flush_work / #126 PM notifier / #128 panel guard / #129/#130 DSI power_on guard 全失败且撤回。
+> #134 nvtclean1 镜像 `artifacts/boot/boot-y700-7.3.10-nvtclean1.img` sha256
+> `b5cb8d1bbda89fbd95652105b6a5656aefd08e9fc96501c1c2ecaf2d384bf0cc`（已 build，未刷；设备当时 SSH 不可达）。
+> 最高原则：**禁止非通行/非合规 hack；不要把精力浪费在瞎折腾上，优先给社区/上游做可贡献的修复**
+> （详见 AGENTS.md §0、docs/lessons-learned.md、docs/fix-inventory.md §E）。
 > **当前唯一待办**：A 型（NVT timeout/WDT 根因，未解）；B 型（无日志横向色带，未解）。调研/思路见 [docs/s2idle-ab-research.md](docs/s2idle-ab-research.md)。
-> boot i2c 挂死 / 蓝牙 hci0 timeout 列为已知问题，仅社区调研、暂不自行修复。详细见 docs/status.md 末尾。
+> 社区 SM8250 修复见 [docs/sm8250-community-fixes.md](sm8250-community-fixes.md)。boot i2c 挂死 / 蓝牙 hci0 timeout 列为已知问题，仅社区调研。
+> 详细见 docs/status.md 末尾。
 
 > **2026-12-24 最终状态：r6 / kernel #61（标准 GDM/GNOME）** — **r6 是文档、配置
 > 与补丁审计发布，不含新内核**：WSL 源码仍为 `a9c46c568`，16 个我方 patch

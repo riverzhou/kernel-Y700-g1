@@ -373,3 +373,7 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
     `a163b8fd8c97b13570f7568d97d7b59c6bdf6c7d5e88b3e187208faa14d6e279`。已被 #133 取代 #132 的 TEST comment 版本。
 
 **2026-12-26 18:25 用户定案**：声音正式只支持 44.1/48kHz；96k 需求取消。当前唯一待办为 A 型 NVT timeout/WDT 根因 + B 型无日志横向色带（见 docs/s2idle-ab-research.md）；boot i2c/蓝牙 hci0 列已知问题仅调研。
+
+**2026-12-26 19:07 清理（用户要求）**：0076/0077/0078/0085 的 patch 文件已删除；旧 0087(no-op) 由
+`0087-input-touchscreen-nt36523-remove-noncompliant-panel-reinit-recovery.patch`（基于 #122 的完整删除：#134）替换。
+0080/0084 保留但仍是“未证实/缓解”，不是根因。AGENTS.md §0 新增最高原则“不瞎折腾，优先社区贡献”。
