@@ -3649,3 +3649,11 @@ SAMPLE_DONE 07:07:37
   `if (!state->color_mgmt_changed && !drm_atomic_crtc_needs_modeset(state)) return;` 然后 setup PCC/GC 并 flush。
   → 若 s2idle resume 的 commit 带 needs_modeset 则会重写，简单“LUT没重写”不成立；但 resume 的 commit 是否真的 needs_modeset、
   DSPP flush 次序是否安全还需确认。可测：在条纹时读 DSPP/PCC/GC 寄存器对比正常态（loop6 的 dsppd dump 每轮乱变，可能因读时未供电，不能直接用）。
+
+### 2026-12-26 16:35 屏幕目标 第10轮：gamma LUT “未重写”简单假说被 DRM helper 语义否定
+
+- `drm_atomic_helper_suspend()` duplicate state 并 disable-all（crtc active=false）；
+  `drm_atomic_helper_resume()` 用 `drm_atomic_helper_commit_duplicated_state()` 把 active 恢复 true。
+  → active_changed=true → `drm_atomic_crtc_needs_modeset()` 为 true → `_dpu_crtc_setup_cp_blocks()` 会重写 PCC/GC LUT。
+  所以“resume 后 color_mgmt_changed=false 就完全没写 gamma”的简单 B 假说不成立（仍可能有 DSPP flush/供电时序问题，但无证据）。
+- 现状：#122/r16、GDM manual；A型（nvt panel reinit 直接 DRM API）未修，B型仍未找到具体错误状态。
