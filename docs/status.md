@@ -3692,3 +3692,13 @@ SAMPLE_DONE 07:07:37
      → 21.835 才 `PM: suspend entry (s2idle)`（第二次 suspend 进内核）→ 28 resume→attempt2/3→17:22:40.407 NORMAL_RUN after 3 attempts。
 - **结论：#126 的 PM notifier rwsem 没防住并发*。原因：systemctl suspend 从请求到内核 PM_SUSPEND_PREPARE 有约1.5s，而 NVT work 在 schedule 后~0.4s 就执行并撞上 DCI/DSI -22（等 notifier 拿写锁时 work 早已失败）。
 - 已刷回 **#122** 正式（17:24 up0）；#126/#127 撤回，未 export。A型仍需新方案（不能用 PM notifier/ flush_work 这类）。
+
+### 2026-12-26 17:27–17:34 A型 第21轮：#128 加 panel enabled/prepared guard 也失败（状态不一致，guard没触发）
+
+- #128 = #122 + fail_normals + work开头：`if (!panel->prepared || !panel->enabled) { NVT_ERR("skip reinit for now"); pending=false; return; }`。
+- 简单 forced fail测试仍正常（success1 pifail0 → attempt1 → NORMAL_RUN）。
+- race 循环（5次）：RUN_1 pifail2→RUN_2 pifail4→RUN_3 pifail6，**skip=0**，guard 从未触发。
+- 时间线（RUN_1）：17:30:48.918 suspend entry → 17:30:56.600 强制fail→schedule attempt1→work 17:30:56.604 → 56.607 `sending dcs data ff 10 failed: -22` → 56.608 init fail →56.623 PM suspend exit。
+  → 在 resume 完成前，work 已跑；`panel->enabled/prepared` 仍为 true，但 `msm_host->power_on` 为 false（DRM 与 DSI host 状态不同步）。
+  → 仅看 panel enabled/prepared guard **无效**（假设错误）。已停 loop、flash 回 #122（17:34 up0）。
+- 结论：A 型不是单靠“等/跳过 suspend”或“看 panel 状态”能修；需要结构与 DRM/DSI 状态机一致的重初始化路径（或完全不直接调 drm_panel_*）。
