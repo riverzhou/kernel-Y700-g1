@@ -4348,3 +4348,12 @@ SAMPLE_DONE 07:07:37
   sleep120 → 0xff 0x2a → 0x23 0x0d → sleep1 → 0xff 0x10（nabu-display 同款做法）。
 - WSL 构建成功 UTS #150 04:54:32；04:55:53 刷入 boot OK；sampler 重部署 active；启动无 panel 错误；PHY_DBG/DSI_DBG 正常。
 - 验证目标：看 A(WDT/0xfd storm)/B(条纹) 是否减少/消失 → 以证明 TDDI touch-sync page 在 reset/init 后丢失的假说。
+
+### 2026-12-27 04:57:18 #150 第4轮：条纹持续但**没有黑屏、也没有 WDT/timeout**（新形态）
+
+- 用户：“条纹了，但是这次没黑屏，一直条纹，和之前不一样”。
+- 04:57:18 PM exit，succ=4 fail=0；04:57:48 查 count：DBG gate TIMEOUT=0、DBG WDT frames=0、WDT=0、SMMU=0、dpu error=0、WARNING=0。
+- PHY_DBG 00000001/00000022 正常；DSI_DBG 六项同正常；dpms On/bl_power0。sampler success4 在（约1.66MB）。
+- ⇒ 应用 TDDI 末尾同步后，这次 B 仍出现（持续条纹），但 **A 的 WDT/黑屏没出现**（之前 #148/#149 同轮曾 WDT→黑）。**
+  - 可能：TDDI resync 阻止了 watchdog（A），但条纹 B 未解决/被暴露；或本次恰是纯 B。
+  - 至少说明 B 不依赖 WDT/黑屏；A/B 更可能分开。
