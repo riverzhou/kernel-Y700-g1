@@ -4541,3 +4541,8 @@ SAMPLE_DONE 07:07:37
 - #156 order4 (UTS 06:55:30) = #155 + T7_CRTC_PRE/POST + T7_PLANE print（state->duplicated, mc/cc/ac/cmc, en/act, num_mixers, mixer0 hw_lm/lm_ctl, pstate->pipe[0/1].sspp）。
 - knowledge §24 加 H1–H8 ↔ T0–T7 映射。
 - 用户指出“前台总停”：查为 active goal，但我每回合只做一步就 final 结束；改为同回合连续做多步，直至 genuinely 要用户/等子代理。
+
+### 2026-12-27 07:00 第144轮：#157 order5 built（#156 T7 + #155 + T5 pending masks）
+
+- #156 06:55:30：T7_CRTC_PRE/POST/T7_PLANE；#157 06:59:20：加 T5_CLEANUP_IN/RESET/PRE_TRIGGER/AFTER_CLEAR + T5_ENABLE_IN_MASTER/END_MASTER。未刷（设备#152）。
+- 同回合内连续做了 get_goal→#156 build→docs→list_agents→T5 read/build→docs。

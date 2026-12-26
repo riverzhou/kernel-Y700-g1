@@ -373,3 +373,13 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 
 - **#156 order4**（UTS 06:55:30）：= #155 + T7 print（`dpu_crtc_atomic_check` 的 T7_CRTC_PRE/POST + 每个visible plane 的 T7_PLANE id/vis/p0/p1；只在 dup||mc||cc||ac||cmc 时打）。未刷。
 - 等第二波元宝子代理结果后，把新线索再加进来。
+
+## 25. #156/#157 诊断 build 汇总（2026-12-27 07:00）
+- **#156 order4**（06:55:30）= #155（ORDER + DSI_CFG2 + PHY_CFG + PHY_CFG2）+ **T7**：
+  - `dpu_crtc_atomic_check`: T7_CRTC_PRE/POST（dup、mc/cc/ac/cmc、enable/active、num_mixers、mixer0 hw_lm idx/lm_ctl idx）；
+  - visible plane loop: `T7_PLANE id=%d vis=%d p0=%px p1=%px`（pipe[0/1].sspp 指针）。
+- **#157 order5**（06:59:20）= #156 + **T5**：
+  - `dpu_encoder_helper_phys_cleanup`: T5_CLEANUP_IN → T5_CLEANUP_RESET → T5_CLEANUP_PRE_TRIGGER → T5_CLEANUP_AFTER_CLEAR，打印
+    pending_flush_mask、pending_intf_flush_mask、pending_wb_flush_mask、pending_cwb_flush_mask、pending_periph_flush_mask、pending_merge_3d_flush_mask、pending_dsc_flush_mask、pending_cdm_flush_mask。
+  - `dpu_encoder_virt_atomic_enable`: T5_ENABLE_IN_MASTER（mutex_lock 后）、T5_ENABLE_END_MASTER（enabled=true 后），打印 master ctl 的上述 masks。
+- 全部**未刷**；设备 #152。计划集中试验时刷最新 #157（包含以上全部）。
