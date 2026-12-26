@@ -123,3 +123,11 @@
 - 疑点23答案：`dpu_encoder_virt_atomic_disable` 在 dpu_encoder.c:1405 置 `dpu_enc->enabled=false`，所以 suspend disable 后 runtime_resume 的 `if (!enabled) goto out` 会跳过 restore。→ 排除。
 - 读 `dpu_encoder_virt_runtime_resume`（dpu_encoder.c:1316）：如果 `dpu_enc->enabled`，会 `cur_slave/master->ops.restore()` + `_dpu_encoder_virt_enable_helper`。DPU system resume 的 `dpu_runtime_resume` → `dpu_encoder_virt_runtime_resume` 会对**尚 enabled 的 encoder** 做 restore（与 normal DPMS 可能不同！因为 suspend 时 encoder被 disable 吗？需确认）。
   → 新疑点23：如果 suspend disable 之后 `dpu_enc->enabled` 仍为 true，resume 时 runtime_resume 会提前 restore/KICKOFF；需看 disable 是否清 enabled 以及何时。
+
+## 6. 第123轮：duplicated resume state 的进一步阅读
+
+- `drm_atomic_helper_duplicate_state`（drm_atomic_helper.c:3725）：`state->duplicated=true`，然后对每个 crtc/plane/connector 调 `drm_atomic_get_*_state` —— 走到驱动的 atomic_duplicate_state（DPU crtc/plane duplicate 是 kmemdup 整个 driver state 再 base helper duplicate），所以驱动私有字段也复制。
+- `drm_atomic_helper_commit_duplicated_state`（3866）：只把每个 new_*_state 的 `old_state` 改为当前对象 state，然后 `drm_atomic_commit(state)`。没有看到重算 `mode_changed` 等 flags 的动作。`state->duplicated` 特殊处理只有：
+  - helper `connector_best_encoder` 里，duplicated 且 crtc NULL 时允许 best_encoder NULL（:234-235）
+  - check_modeset 里 `!state->duplicated` 才用 unregistered connector 条件（:352）
+- ⇒ 目前没找到 “duplicated state 丢字段/flag” 的直接证据；但要确认 `drm_atomic_crtc_needs_modeset(new_state)` 为真（实际 bridge pre_enable/enable 确实被调用了）以及字段是否与正常 commit 等同，需要 dump/比较 state flag（列为待核，非结论）。
