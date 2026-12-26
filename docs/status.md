@@ -4032,3 +4032,10 @@ SAMPLE_DONE 07:07:37
   末尾 `error, retry=2001, buf[1]=0xA1...` → `firmware not NORMAL_RUN(ret=-1)`。
   → **A1 不是等得不够久；固件真的卡在 REK（gate死等）**。等待20s无效（比2s多10倍也不动）。
 - 当前设备 #141 (诊断版)，waitloop 已停；没有测试 loop 在跑。
+
+### 2026-12-27 01:03 切回 #140（无诊断）; A 结论：A1 20s 不动=真卡 REK
+
+- 01:02 确认 waitloop inactive, wakealarm空, alarm_IRQ no; 无残留定时器。
+- 01:03:41 刷回 `boot-y700-7.3.10-no0069.img` (#140, 去0069, 无20s诊断) 并 boot。
+- A 型下一步：不是延长等待；要查 firmware REK gate 为什么死等（已定位到 sub_9176 等 gp-13C4==0xA，前置 gate=gp-159E/sub_DF1C(0x3F061)/0x38D31）。
+- B 型：19:50:47 条纹伴随10条WiFi SMMU fault，但 display/WiFi 不同 IOMMU group，且多次fault无条纹报告 → 未证因果；snaploop snapshot已停（/tmp/snaps还在？reboot后可能清）。
