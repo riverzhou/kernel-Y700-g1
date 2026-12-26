@@ -3299,3 +3299,41 @@ SAMPLE_DONE 07:07:37
   过去 5 次600s DPMS 测试我们没验证过触摸，不能排除短 DPMS 也会；下一步重启恢复后做**短 DPMS off→on** 触摸测试来确认。
 - CS35L45 本次（08:29:25）重放声音完全正常：runtime_resume allow_hibernate=0 running=1 booted=1 preloaded=1，
   preload/audio/mbox cmd2/1 全序列无错；所以音频杂音不是每次长 idle 必现。
+
+### 2026-12-26 08:50–09:06 证实 0078 跳过上传在 s2idle 也导致触摸死；#99 恢复“每次上传”并清掉诊断实验
+
+- #96（diagfix1，pm_target_state 门控）：2 秒 DPMS 后触摸恢复（need_fw_reload=1，强制上传）→ 证明 DPMS 路径上传可修复。
+- #96 上 rtcwake20 s2idle：panel_disabling 先于 `PM: suspend entry` 2s 发生；当时 pm_suspend_target_state 仍 ON，
+  所以门控误判 need_fw_reload=1（强制上传）。该次 s2idle 后触摸正常（但实际走了上传路径）。
+- #97（diagfix2，改 `nvt_pm_suspend` 置 system_suspend_pending）：DPMS 2s → system_pending=0 → 强制上传 → 触摸正常。
+  rtcwake20 s2idle → DIAG system_pending=1 → 跳过上传 → **用户确认触摸无反应**（IRQ 374 不增长）。
+  → **s2idle 不重新上传也有问题！** 0078 的跳过优化在两条路径都是错误的；之前“30/50次 s2idle 无 NVT error”
+  不能说明触摸正常（没有测试触摸）——这是验证盲区。
+- 结论：**每次 resume（s2idle 与 DPMS）都必须 nvt_update_firmware() 重新初始化 TDDI touch**，不能跳过。
+- 09:03 清掉所有实验：`git reset 49567367a`，`git revert f8fabca5f`（0078），新提交 `8a24db266`
+  “always re-upload firmware on resume (revert 0078 skip)”；DIAG 打点 0 处；build **#99**，
+  `artifacts/boot/boot-y700-7.3.10-cleanfix1.img` sha256 `885248711f95eb717370fb2fba0b867ed736741c0ccb7ab57081e97c215bfd7e`。
+  已刷 #99 并登录，回到干净 always-upload 版本。
+
+### 2026-12-26 09:07 固件初始化（反汇编）与驱动竞态分析（进行中）
+
+- 固件初始化状态机：驱动 `nvt_check_fw_reset_state` 读 0x2FE60，要求 ≥0xA3 等 50×10ms。
+  IDA 找两条初始化序列 fcn 0x9ad6（由 fcn 0x15ac@0x161e 调用）和 fcn 0xb494（由 fcn 0x16e8@0x16f0 调用，
+  fcn 0x15ac 主循环通过多处分支选择；0x16e8 先设 A2 再调 b494）。
+  - 0x9ad6: 调 sub_867E→sub_E630；sub_49B6(0xC)；0xA1→sub_884E→0xA2→sub_5382→0xA3；
+    然后读 0x2FE50 等事件/状态、判 0xA4→0xA5 等。
+  - 0xb494: 类似 A1→sub_884E→A2→检查→A3→(配置分支)→0xA4→读 0x2FEF2/0x2FE50→0xA5→调 sub_4638→…→0xA6→0xA7。
+  - `nullsub_4` 是 ret 空函数，所以 A1/A2/A3 的 movi+call 更像被编译掉的调试/埋点，不一定直接写状态；
+    实际写 0x2FE60 的指令尚未找到：const 0x2FE60 明确写入的只有 0x56e/0x698/0x758/0x88fe 的 0x9F/0x8F/0/0x8E/0x9E
+    （non-A0-A3），也查了 ILM/DLM 无 0x2FE60 32-bit 字面量 → 可能是运行时指针/间接写或硬件阶段设置。
+    下一步继续追访/写者。
+  - sub_5382 写一段事件/信息结构（r0+0xA0..0xB8）内容，来自全局 buffer；sub_884E 走 global/flags→sub_11E44。
+- 驱动 SPI 竞态（重要具体发现）：`nvt_ts_resume` 在 `mutex_unlock(&ts->lock)` 之后才调用
+  `disable_pen_input_device(false)`；该函数 sleep35ms → `nvt_set_page(EVENT_BUF|HOST_CMD)` → `CTP_SPI_WRITE(0x7B…)`。
+  此时 IRQ 已经使能（nvt_irq_enable(true) 在 unlock 前），`nvt_ts_work_func` 可取 ts->lock 并发做
+  `nvt_set_page(EVENT_BUF)` + `CTP_SPI_READ(...)`。`xbuf_lock` 只保护单次传输，不保护 set_page→read/write 的序列
+  → SPI page 指针可能被插断，写到错误页/读错状态。suspend 路径的 disable_pen(true) 是在 lock 内，resume 这里是锁外。
+  → 候选修复：resume 把 disable_pen 调用移进 ts->lock 内（与 suspend 对称）。
+- 其他竞态：reinit_work 在 system_wq 调 drm_panel_disable/unprepare/prepare/enable，与 panel follower 回调/
+  event_wq 的 resume/suspend 无统一锁；bTouchIsAwake/irq_enabled 在 suspend 拿 ts->lock 前读/改；
+  reinit_pending/reinit_attempts 无锁。
