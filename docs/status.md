@@ -4395,3 +4395,12 @@ SAMPLE_DONE 07:07:37
 - 干净基线 **#151 cleanaudio1**：WSL commit 504871665，tree=`edda7648b`（#140 音频0086），`git restore --source=edda` 去掉 #141–#150 全部 diag 与 TDDI 候选；UTS #151 05:25:57；05:27:19 刷入。
 - 全系统复查（#151）：pw-metadata rate48000 / allowed[44100 48000]；play 44100→S32_LE/44100；play48000→S32_LE/48000；capture48000→S32_LE/48000 (1.47MB)；dmesg ASoC/DSP/AFE error 0、WARNING0；DSI_DBG/PHY_DBG/DBG.WDT=0（干净）。
 - 结论：音频设计目标全部达成（44.1采集不在目标内；真32bit不支持）。声音问题结案。接下来继续休眠问题。
+
+### 2026-12-27 05:36–05:41 #151 音频全面回归（用户听感 + 麦克风）
+
+- 网络素材：filesamples.com/samples/audio/wav/sample1..4.wav（44.1k/16bit stereo 2–4min），files-sample.com/files/audio/sample_48khz.wav（48k/16bit stereo 9.2s）。均 16-bit PCM 源；我们裁剪 4 段 15s 44.1（10ms淡入淡出）与 48k全段，避免自己的剪切爆音。
+- playlist: p1_441→p5_480→p2_441→p5_480→p3_441→p5_480→p4_441→p5_480 ×3；**24 plays / 24 ends**，DONE 05:41:33。
+- 验证：p1_441 hw S32_LE rate44100；p5_480 hw S32_LE 48000；p2_441/p4_441 hw44100。本 boot `journalctl --user -b -u pipewire` error/xrun/fail=0；结束后 hw closed。
+- **坑**：通过 `systemd-run --user` 服务启动 playlist 时 p1_441 全程 hw48000（被重采样）；直接 `runuser ... sh playlist.sh` 才 hw44100。以后此测试不要用 systemd-run 包装 pw-play。
+- **麦克风**：`pw-record --format s32 --rate48000 --channels2`（录7s，播放进行中）；hw S32_LE/48000；2.63MB，peak 841285632（≈39% FS），RMS≈109M，99.53% nonzero → 有强信号（录到扬声器/环境），麦克风路径正常。
+- 等用户听完确认音质/切换爆音，然后音频 PASS。
