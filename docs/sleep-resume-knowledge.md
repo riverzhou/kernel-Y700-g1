@@ -213,3 +213,10 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - **统一后的理解**：两次（可能所有）s2idle 的 screen-on 都是 **s2idle 后 userspace DPMS-on**，不是 DRM resume commit 自动点亮；“DRM resume 自动点亮也会条纹”的推测撤回。
 - 下次试验需记录：**s2idle 前屏幕是否 idle 熄灭 / saved state active or not**；以及在 DSI_CFG 打印 `current->comm` 等 actor 信息（可选）。
 - B 的触发条件因此是：**DPMS-on after s2idle**（纯 DPMS-on without s2idle 不出条纹）——是 s2idle 留下的状态。
+
+## 12. 第132轮：DSI PLL save/restore 状态（读码，未发现 s2idle 特有差异）
+
+- `dsi_mgr_bridge_post_disable`（每次 DPMS off）→ `msm_dsi_phy_pll_save_state(phy)` → `dsi_7nm_pll_save_state`：enable_pll_bias → 读 `PLL_OUTDIV_RATE` 低2位、`CMN_CLK_CFG0` bit/pix div、`CMN_CLK_CFG1` DSICLK_SEL → disable_pll_bias；`state_saved=true`。
+- `msm_dsi_phy_enable` 成功后（非 slave）→ `msm_dsi_phy_pll_restore_state`（仅 state_saved）→ 写回 outdiv/clk_cfg0/mux → `dsi_pll_7nm_vco_set_rate(vco_current_rate)` → `state_saved=false`。
+- s2idle 的顺序（屏幕已 DPMS off 时）：off 时已 save（state_saved=true）→ system suspend（`pm_runtime_force_*`, AHB unprepare）→ resume `.complete` 恢复 inactive state（不 enable PHY）→ 用户 DPMS on → phy enable → restore。
+- ⇒ 与普通 DPMS on 的 restore 路径相同，暂未发现 s2idle 特有差异。需在基线/故障中比较 PLL 相关寄存器/状态（PHY_CFG 已含 FPLL muxes等）。
