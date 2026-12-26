@@ -3459,3 +3459,13 @@ SAMPLE_DONE 07:07:37
   差异缩小到 **GNOME 音量键（gsd-media-keys → GVC + libcanberra）这条路径**；同为 libcanberra 的
   canberra-gtk-play 单独/配 wpctl volume 都成功。还需比较 gsd-media-keys 音量键与我们的替代
   （可能是音量变化与提示音并发时序/属性差异）。
+
+### 2026-12-26 13:02–13:05 音量键路径 vs canberra 流属性对比（继续追根因）
+
+- 48kHz 短 tone（pw-play，/tmp/tone48k.wav）在干净 boot 上同样成功（event2 13:03:08→event4 13:03:13）。
+- 完整 pw-mon 属性对比 GSD 音量键流 vs canberra-gtk-play 流（均 pipewire-pulse、Notification、同 Yaru 文件）：
+  - GSD：`event.description="volume changed through key press"`, `target.object="52"`, `node.name="libcanberra"`,
+    application.name="libcanberra"/binary gsd-media-keys; **没有 node.rate / node.latency / pulse.corked**
+  - canberra-gtk-play：`node.rate="1/44100"`, `node.latency="8192/44100"`, `pulse.corked=false`, node.name canberra-gtk-play; 无 target.object
+- WirePlumber/PipeWire 系统配置没有专门 libcanberra 规则；只有 Notification 的通用 state-stream volume 恢复。
+- 下一步：逐个注入 GSD 流的差异（target.object / 缺省 node.rate+latency / 特定 props）复现，找触发失败的最小差异。
