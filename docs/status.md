@@ -4492,3 +4492,9 @@ SAMPLE_DONE 07:07:37
 - RFC "drm/msm/dsi: separate host link enable from video stream enable" (Yigitcan, 2026-09-11) propose pre_enable command mode + atomic_enable video；理由 DMA -110。
 - Dmitry Baryshkov 回复“没见过这种问题，需细节/downstream reference；sounds plausible but check”。
 - 我们树 Shio cd0333a595 (11-07) 是本地同思路改动，非上游合入 → 列为可疑顺序改动，等 #154 ORDER。
+
+### 2026-12-27 06:45 第136轮：查 2026 DPU 带宽修复 — calc_bw 已在树，但 calc_clk 仍用 committed plane（新疑点）
+
+- «compute the CRTC bandwidth from the state being checked» (480ba24aa340, applied msm-next 2026-10): 我们 calc_bw 已用 drm_atomic_crtc_state_for_each_plane_state → 已有。
+- 但 _dpu_core_perf_calc_clk 仍用 drm_atomic_crtc_for_each_plane(plane,crtc)/plane->state → resume/DPMS-on committed plane 可能旧/无 → 只 mode_clk，可能低估 core_clk（新疑点）。
+- «fix mismatch between power and frequency»: 我们 dpu_runtime_suspend 无 dev_pm_opp_set_rate(0) → 不适用。
