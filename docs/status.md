@@ -4479,3 +4479,10 @@ SAMPLE_DONE 07:07:37
 - 04:16 (boot -5): helper resume detected09.656→SetActive(false)→sample12 09.687 DPU上电→screen on09.693；20Hz sample0-11全0→无DRM resume auto-on（saved state inactive）→helper 普通DPMS on 仍条纹。
 - 05:53: DSI_CFG25.831 < helper resume detected25.880 → DRM resume commit（saved state active）点亮。→ 两条路径都条纹。
 - 结论：不是userspace DPMS on本身，是s2idle后的状态；记录下次测试前屏幕是否已idle熄灭、区分路径。
+
+### 2026-12-27 06:20 更正：05:53 DSI_CFG 不是 DRM resume commit
+
+- PM core: dpm_resume_end(dpm_resume→dpm_complete) → console_resume_all → platform_resume_end → enter_state return → pm_suspend 打印 suspend exit。.complete 必在 PM exit 前。
+- 05:53 在25.386 PM exit 前无DSI_CFG；25.831 DSI_CFG 在其后 → userspace DPMS-on（GNOME auto-unblank/helper，actor未知），非 DRM resume。
+- .complete 恢复的是 inactive state（suspend前已熄屏）→没自动点亮。04:16也是helper SetActive(false) DPMS-on。
+- 统一：s2idle后 userspace DPMS-on 是触发点；非纯DPMS-on（无s2idle）；s2idle留下状态。
