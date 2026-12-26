@@ -3353,3 +3353,21 @@ SAMPLE_DONE 07:07:37
   且不等 NORMAL_RUN；但本 boot 日志 `do ESD recovery` 0次，暂未见其实际触发。
 - 关于固件：firmware init 的 A1→A2→A3 步骤确实运行（sub_884E/sub_5382）；
   状态字节写者尚未定位（0x2FE60 直接写只有 0x9F/0x8F/0/0x8E/0x9E，无0xA0-A3；A1/A2/A3 的 movi 传递到 ret 空函数）。
+
+### 2026-12-26 09:35 (#100 50次 s2idle期间) 抓到真正剩余的 DPU 错误：`frame done wait timed out;frame_pending1`
+
+- 用户中途按电源时“条纹闪一下”；日志在 09:35:07 有：
+  `[drm:dpu_crtc_disable] *ERROR* frame done wait timed out, ret:0`
+  `[drm:dpu_crtc_disable:1240] [dpu error]crtc95 wait for frame done failed;frame_pending1`
+- 本 boot #100 共1次（之前测试只统计 enc35 没统计这个）；近期 boot 里 boot -13 有3次；
+  它一直存在，不是 #100 新引入。可能正是条纹闪一下的直接信号。
+- 根因（上游 2026-10-13 Michael Burch “drm/msm/dpu: count the pending frame before kicking it off”）：
+  dpu_crtc_commit_kickoff() 在 dpu_encoder_kickoff() 之后才 atomic_inc(frame_pending)+reinit_completion。
+  若 frame-done 早到，frame_event_work 见 pending==0 忽略；随后 inc 留下的1永远没人清；crtc_disable 等60ms超时。
+- 已应用适配（WSL commit见下）：`frame_pending` 的 atomic_inc 移到 kickoff 之前，clone-mode kickoff 失败则 atomic_dec 回退；
+  其余顺序不变。build **#101** / `boot-y700-7.3.10-dpu2.img` sha256
+  `a87f0e8a79894a74e855793917cef746add9010b31708328d1d42db57dcac290`。
+- 刷 #101 后第一次启动挂起：屏幕有 kernel log、i2c timeout，SSH 不通（journal 只到 09:50:55）；
+  用户长按电源强制重启后进入系统（#101），当前 boot 无 i2c/DPU 错误。i2c timeout 早期挂起原因未查（可能偶发）。
+- 用高频 DPMS 测试被 GNOME ScreenSaver 状态机卡在 dpms Off（HF10之后无效），已停脚本、恢复 daemon+屏幕。
+  改为再跑50次 rtcwake20 s2idle 验证 #101（上一轮 #100 50次中 fdto=1）。
