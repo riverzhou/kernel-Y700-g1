@@ -4438,3 +4438,10 @@ SAMPLE_DONE 07:07:37
 
 - 新建 docs/sleep-resume-full-research.md：suspend 侧（DRM helper→disable_all→panel disable/unprepare→PM回调）、resume 侧（complete→drm_atomic_helper_resume→drm_mode_config_reset+commit_duplicated_state→commit_tail→bridge/panel/DSI）+ touch follower + 22 条疑点。
 - #153 ORDER 探针已 build（UTS#153 06:00:58，order1）但**未刷**；按用户要求：先完成全部研究 + 统一试验计划再试验。
+
+### 2026-12-27 06:12 第121轮：继续读 reset/DPU enable 顺序
+
+- drm_mode_config_reset→DPU crtc/plane reset（新 state）；dpu_crtc_enable 只 vblank_on，不启 video。
+- commit_encoder_bridge_enable 先 DPU encoder atomic_enable(KICKOFF/_helper) 后 bridge enable→DSI host enable/DSI_CFG。
+- Shio delayed-video patch 后顺序变成 panel prepare→DSI pre_enable(no video)→DPU encoder KICKOFF→DSI host enable(video)→panel enable。新疑点：DPU KICKOFF 早于 DSI video enable。
+- dpu_encoder_virt_runtime_resume: if dpu_enc->enabled 则 ops.restore+_dpu_encoder_virt_enable_helper（resume 可能提前 restore；待查 disable 后 enabled 状态）。
