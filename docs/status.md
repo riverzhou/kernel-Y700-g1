@@ -3955,3 +3955,11 @@ SAMPLE_DONE 07:07:37
 - /sys/kernel/iommu_groups: **13 = ae00000.display-subsystem**；**30 = 0000:00:00.0 + 0000:01:00.0 (WiFi pcie)**；14 = a600000.usb。
 - 不同 iommu group/domain/context bank；arm-smmu fault handler 只清该 CB → WiFi fault 不应直接影响 display 映射。
 - 目前 SMMU fault 与 B 型条纹更像是同一 resume 同时发生（或相关）而非因果；需用户确认20:07:11/20:08:29是否看到条纹。
+
+### 2026-12-26 20:12 第47轮：改 snaploop，每轮 resume 后存 state+DPU regs；第三组 fault 20:11:31
+
+- 20:12 停 y700-noloop，启 y700-snaploop（100轮，resume后 sleep5，stopfile /tmp/loopstop2）：
+  每轮存 `/tmp/snaps/s<i>.txt` 22,013B，含 state + 48 个 debugfs 文件（sspp/*、vbif/*、DSI-1/*；单文件 cat 加 timeout1 防挂）。
+  已有 s1..s4 (20:12:09..20:12:49)，md5 不同（动态字段），size同。
+- 第三组 SMMU fault 时间 **20:11:31**（old loop success22，停loop前）；fault 批次 20:07:11/20:08:29/20:11:31 不规律。
+- 仍无用户新条纹报告；snapshot loop 继续。
