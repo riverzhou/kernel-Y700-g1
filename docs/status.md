@@ -4433,3 +4433,8 @@ SAMPLE_DONE 07:07:37
 - 读码：`drm_atomic_helper_commit_modeset_enables` = crtc_enable → bridge pre_enable(逆序,panel prepare) → bridge enable(顺序, DSI host enable→panel enable)；
   - ShioUmiusi cd0333a595 让 pre_enable 不启 video（LP-11 for panel init），video 在 dsi_mgr_bridge_enable→msm_dsi_host_enable→dsi_ctrl_enable(DSI_CFG) 才启。
   - 发现日志顺序矛盾：DSI_CFG 出现在 panel prepare(log) 之前；需 ftrace 抓调用顺序验证，并与纯 DPMS off→on 对照（不是盲测）。
+
+### 2026-12-27 06:05 休眠研究：完整 suspend/resume 链路 + 22 条疑点清单
+
+- 新建 docs/sleep-resume-full-research.md：suspend 侧（DRM helper→disable_all→panel disable/unprepare→PM回调）、resume 侧（complete→drm_atomic_helper_resume→drm_mode_config_reset+commit_duplicated_state→commit_tail→bridge/panel/DSI）+ touch follower + 22 条疑点。
+- #153 ORDER 探针已 build（UTS#153 06:00:58，order1）但**未刷**；按用户要求：先完成全部研究 + 统一试验计划再试验。

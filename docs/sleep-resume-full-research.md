@@ -1,0 +1,106 @@
+# 休眠/恢复全链路研究 + 疑点清单（2026-12-27，进行中）
+
+> 原则：先把代码读透、疑点列全；**未完成研究前不试验**。试验要等整体计划。
+
+## 0. 已实的结论（有时间证据，不再重复测）
+
+- #147 20Hz DPU blocks（ctld0/lmd0/lmd1/intfd0–3/ppd0/ppd1）：screen-on 前后 3s 正常、无瞬态；`state` 正常。
+- #148 DSI host 6 个 raw 状态（STATUS0/FIFO/ACK_ERR/TIMEOUT/DLN0_PHY/CLK）正常；无 dsi_err_worker。
+- #149 DSI 7nm PHY 两个 status（CMN_PHY_STATUS=1 REFGEN ready；PLL_COMMON_STATUS_ONE=0x22）正常。
+- #152 DSI host 18 个配置/时序寄存器（CTRL/VID_CFG0/1/ACTIVE_H/V/TOTAL/HSYNC/VSYNC_*/LANE_CTRL/SWAP/TRIG/CLKOUT/CLK_CTRL/CPHY/T_CLK_PRE_EXTEND/LP/HS_TIMER/EOT）在故障时与 boot 基线**逐字一致**。
+- **时序**：screen-on（DSI_CTRL_ENABLE 完成）即出现条纹；WDT（NVT 0xFE→Recover for fw reset FD）在约 **1.68s 后**。→ WDT 不是瞬时条纹的原因。
+- 纯 B 存在（没有 NVT/WDT/SMMU/DPU error 的条纹），所以 B 不依赖 A。
+- SMMU 的 21 条 context fault 出现在 05:53:01，早于 05:53:25 的事件窗口；非每次同现。
+- 纯 DPMS off→on 以前实测不条纹；以前日志显示它也会触发 panel prepare（docs/status.md:3250）。
+
+## 1. 休眠时发生了什么（suspend 侧）
+
+### 1.1 DRM 顶层：DPU 的 `.prepare = msm_kms_pm_prepare`
+`msm_kms_pm_prepare()`（msm_kms.c:342）→ `drm_mode_config_helper_suspend()`：
+1. `drm_kms_helper_poll_disable` + `drm_client_dev_suspend`
+2. `drm_atomic_helper_suspend()`：
+   - `state = drm_atomic_helper_duplicate_state()` 保存当时完整 atomic state
+   - `drm_atomic_helper_disable_all()`：以 disable 提交关掉输出 → commit_tail → modeset_disables → bridge/panel disable
+3. `dev->mode_config.suspend_state = state` 留着 resume 恢复
+
+### 1.2 suspend 时 panel/DSI 做什么
+- `nt36523_disable()`：两路 `mipi_dsi_dcs_set_display_off_multi`（0x28）→ `enter_sleep_mode`（0x10）→ msleep(70)。
+- `nt36523_unprepare()`：`reset_gpio = 1`；**rails_kept=true 时直接返回**（vddio/vdd/lab/ibb 保留原样，6.4 patch 0064）。
+- DSI `/sys` 对应 platform dev 的系统睡眠回调 = `pm_runtime_force_suspend`（dsi.c:205）。
+- DSI PHY：`LATE_SYSTEM_SLEEP_PM_OPS(dsi_phy_suspend_late, dsi_phy_resume_early)`（dsi_phy.c:828）：
+  - suspend：`pm_runtime_force_suspend` + `dsi_phy_unprepare_ahb_clk`（#0088 / msm-next 5d803e18）
+  - resume：`dsi_phy_prepare_ahb_clk` + `pm_runtime_force_resume`
+- DSI host 的 runtime suspend（dsi_host.c:355）只 `clk_bulk_disable_unprepare(bus_clks)`。
+- DPU platform dev：`SET_SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)`；runtime suspend/resume 管 `dpu_kms->clocks` 的 prepare_enable、`dpu_vbif_init_memtypes`、`dpu_encoder_virt_runtime_resume`。
+- MSM_MDSS 是**手写**回调（msm_mdss.c:453-468）：
+  - `mdss_pm_suspend`: if (pm_runtime_suspended) return 0; else `mdss_runtime_suspend` → `msm_mdss_disable`（clk_bulk_disable_unprepare + icc bw=0）
+  - `mdss_pm_resume`: 同样 if suspended return 0 else runtime_resume → `msm_mdss_enable`（icc min bw、clk enable、UBWC 初始化）
+  - 注意：nabu 的 KNOWN-ISSUES 说他们曾 overlay 成 force_suspend 才出错，后来回上游（手写版）正常 → 该手写版是上游。
+- DSI bridge 的 `dsi_mgr_bridge_power_on`（pre_enable 里）：`dsi_mgr_phy_enable`→`msm_dsi_host_power_on`（master+slave）→`msm_dsi_phy_toggle_resync_fifo`→`msm_dsi_host_enable_irq`。
+
+## 2. 恢复时发生了什么（resume 侧）
+
+### 2.1 DPU `.complete = msm_kms_pm_complete`
+`msm_kms_pm_complete` → `drm_mode_config_helper_resume` → `drm_atomic_helper_resume(dev, state)`：
+1. **`drm_mode_config_reset(dev)`** ← 先把所有 modeset 状态软件 reset
+2. `drm_atomic_helper_commit_duplicated_state(state, ctx)`：
+   - 把 saved `new_*_state` 的 old_state 指向当前 state，然后 `drm_atomic_commit(state)`
+   - → `msm_atomic_commit_tail`（msm_atomic.c:213）→ `drm_atomic_helper_commit_modeset_disables` → `commit_planes` → `drm_atomic_helper_commit_modeset_enables`
+3. `commit_modeset_enables()`（drm_atomic_helper.c:1765）顺序：
+   - `drm_atomic_helper_commit_crtc_enable(dev,state)`（DPU CRTC enable）
+   - `drm_atomic_helper_commit_encoder_bridge_pre_enable` → `drm_atomic_bridge_chain_pre_enable`（**逆序**）
+   - `drm_atomic_helper_commit_encoder_bridge_enable` → `drm_atomic_bridge_chain_enable`（**顺序**）
+4. bridge chain（由 `drm_bridge_attach` list_add 得到）：`dsi bridge → panel bridge`
+   - 逆序 pre_enable ⇒ **应 panel 先**：panel bridge → `drm_panel_prepare` → `nt36523_prepare`（registors if !kept；`nt36523_reset`；init_sequence）
+   - 逆序接着 dsi bridge → `dsi_mgr_bridge_pre_enable`（PHY/host power on、resync FIFO、irq；**此处故意不启 video**，ShioUmiusi commit cd0333a595）
+   - 顺序 enable ⇒ dsi bridge → `dsi_mgr_bridge_enable` → `msm_dsi_host_enable` → `dsi_ctrl_enable`（**DSI_CFG 的打印点**，video mode 打开）
+   - 然后 panel bridge → `drm_panel_enable`（nt36523 的 funcs 没有 .enable；只负责让 follower 回 call）
+5. `drm_atomic_helper_resume` 结束后才 `drm_mode_config_helper_resume` 做 `drm_client_dev_resume` / poll enable。
+
+### 2.2 touch 的 follower
+- `drm_panel_enable`：panel->enabled=true → 逐个 follower `panel_enabled`。
+- `nt36xxx_panel_enabled`（nt36xxx.c:2096）：`ts->panel_on=true`；`flush_workqueue(event_wq)`；`queue_work(resume_work)`。
+- `nvt_ts_resume`（nt36xxx.c:1965 左右）:
+  - if bTouchIsAwake return 0；mutex_lock
+  - 注释：“please make sure display reset(RESX) sequence and mipi dsi cmds sent before this”
+  - `nvt_update_firmware(ts->fw_name)`（无条件）
+  - `nvt_check_fw_reset_state(RESET_STATE_NORMAL_RUN)` 可能等 ~若干秒（watchdog / timeout 消息）
+  - `nvt_irq_enable`、bTouchIsAwake=1 …
+- `nt36xxx_panel_disabling` → `nvt_ts_suspend`。
+- 观察到 0xFE frame 和 WDT 在 screen-on 后 1.68s → 时间上吻合 nvt_update_firmware+check 的超时。
+
+## 3. 疑点清单（待研究 / 待验证）
+
+### 高优先（可能与 B 直接相关）
+1. **调用顺序矛盾**：按源码应 panel_prepare(有 `reusing...` 日志) 先于 dsi bridge enable（DSI_CFG），但实测日志 DSI_CFG 在 `reusing...` 之前 ~0.34ms。
+   - 可能：`commit_crtc_enable` 先导致部分 DPU 逻辑；CPU 时钟 skew 让日志有时序错觉；或**实际 chain 顺序/DRM helper 行为与认为的不同**；或发生了额外 commit。
+   - 若实际真的是“DSI video 先于 panel init”，**这是 resume 特有的方向性线索**（vendor 要求 LP-11 后才 0x11/0x29）。
+   - 需要：ORDER printk（#153 已 build 未刷）确认 resume、纯 DPMS 两种路径次序。
+2. **`drm_atomic_helper_resume` 调 `drm_mode_config_reset(dev)` 后再 commit duplicated state**：normal DPMS off→on 不经过这个“software reset all states + duplicated state”的路径。需要看各个 `atomic_reset`（DPU CRTC/plane/connector encoder）是否留下与普通状态不同的东西（例如 encoder's `crtc` / split / `pending` 字段、DPU catalog fields）。
+3. **`commit_duplicated_state` 的 state 是否完整**：它把 saved `new_*` 的 old_state 改指向当前，但 duplicated state 里的 `self_refresh_active`、`async_flip`、`commit`、`connectors_changed` 等 flags 是否等于正常？某些 buffer/plane 状态或 `fb` 是否 stale？（duplicated state 复制于 disable 之前，应该对，但需逐字段）。
+4. **DPU/DSI/PHY/MDSS 系统睡眠 PM 与 runtime PM 的交互/顺序**：DPU & DSI 用 force_suspend/resume；MDSS 用手写 `pm_runtime_suspended` 判断；DSI PHY 有 late/early。**不同驱动的 resume 顺序**（device tree/子父关系）可能使某时钟/电源与普通 DPMS 不同；具体顺序还没打印过。
+5. **vendor 是否在 s2idle 重新跑完整 panel reset+init**？我们的 mainline 每次 resume `nt36523_prepare` 都 `reset_gpio` + 全套 init sequence（含 0x11/0x29）；vendor 状态机可能只做 panel-on/息屏点亮。若如此，resume 特有的“完整 init_sequence”可能就是触发条件；需要对照 vendor 驱动/源码（我们只有 vmlinux）。
+6. **PHY 配置寄存器**（timing/lane/PLL settings）从未比对过，只比过 2个 PHY status。需要 dump `dsi_7nm_phy_enable` 后的 `CMN_TIMING_CTRL_*`/lane 寄存器。
+7. **屏幕亮后（sleep>0）的 DSI/PHY 状态没有采样**：DSI_CFG 是 enable 瞬间读出的，DPU blocks 是20Hz采的是 DPU；DSI host config 可能在之后被改/被某些路径覆盖。需要延迟采样/20Hz debugfs。
+8. **`dsi_mgr_bridge_power_on` 里 `msm_dsi_phy_toggle_resync_fifo` 每次 enable 都 toggle** —— 在 resume 反复 toggle 是否可能使 FIFO 不对齐？正常 DPMS 也 toggle；需看状态机和 vendor。
+9. **panel 的 48M 时钟/rail 保留**：0064 让 vddio/vdd/lab/ibb 跨 suspend 一直开着；`nt36523_prepare` 不重新 enable。若 suspend 期间某个供电/电流发生变化（掉压）或者寄存器因没断电而保留旧状态，是否存在区别？（是否要对比 regulator voltage/status；但不要乱设置）。
+10. **`msm_mdss` 的 UBWCs setup**：resume mdss_enable 会重新 `msm_mdss_6x_setup_ubwc`；normal DPMS 是否也会？如果有差异影响data path?
+11. **DPU `dpu_encoder_virt_runtime_resume`** 在 dpu_runtime_resume 会做什么、是否与 normal modeset 有不同的 encoder 状态（frame_done/irq）？
+12. **`msm_atomic_commit_tail` 的 async path**：resume commit 的 `can_do_async(state)` 会选择 async 吗？如果 resume commit 走 async/vblank 定时器，可能与正常路径不同。`drm_atomic_helper_resume` 的 duplicated state flags 可能让 async=false? 需要确认。
+13. **`commit_modeset_enables` 先 `crtc_enable` 再 bridge pre_enable**：新 DRM 顺序使 DPU CRTC 在 panel prepare 之前就“enable”。DPU的 `dpu_crtc_atomic_enable` 会启 CTL/INTF？若它在 panel init 前启视频，可能和“LP-11”要求冲突。要读 DPU `atomic_enable` 具体做什么（哪些寄存器）。
+### 中/低优先
+14. **`nt36523_prepare` 的 init sequence 是否与 vendor 完全一致**（我们由 vendor 转录，但版本/延时有差异）；每次 resume 完整跑一遍是否安全。
+15. **`nvt_ts_resume` 总是无条件 re-download firmware**（我们#99 revert 0078 后）；一直在 resume 时重下。重下期间是否会干扰共享 TDDI 的显示？但条纹在下载开始前已经出现（时间上 WDT晚1.68s）。
+16. **WDT 与禁用 sequence**：稍微 WDT 晚于条纹；或许两者共用同一错因（TDDI/LP11/Dsi sync）但不是因果。
+17. **SMMU fault**：是否真是无关 WiFi 静默？05:53:01 早于事件 24s。之前也有同秒。未证明是 cause。
+18. **显示时钟 rates/父时钟**：以前比对过一次 clk_summary 与 normal 相同；但需系统化在正常 DPMS vs resume 对比（dispcc core/PLL、DSI byte/pixel）。
+19. **PHY 的 PLL lock/status** 已正常（1/0x22）；但 PLL 配置值（M/N/分频）未对比。
+20. **DPU UBWC 压缩参数 / 内存**：DPU blocks 值正常，但读的 fb 地址/内存内容是否正常？可能 framebuffer 内容/内存一致性（dma-buf cache）。后期可读回 fb 或截图比对。
+21. **crtc state 里 `self_refresh_active` / PSR** 等是否参与。
+22. **背光/面板自身**：背光独立且亮；WDT/DDIC 内部可能因 TDDI 状态导致。
+
+## 4. 下一步（研究阶段，不试验）
+- 继续读源码：`atomic_reset` 的 DPU/DSI 实现；`commit_duplicated_state` 与正常 modeset state 差异；DPU `crtc_atomic_enable` 内容；`dpu_encoder_virt_runtime_resume`；`msm_dsi_host_power_on/off` 与 dsi bridge enable 的寄存器序列。
+- 对照 vendor：mainline resume 时 panel 完整 reset+init 与 vendor 是否一致（vendor vmlinux/DTBO 反编译）。
+- 清单收敛后写 **整体试验计划**（一次集中的测试，含对照、测点、判定标准）。
+- #153 ORDER 探针已 build（UTS 06:00:58）但**未刷**；设备仍 #152。
