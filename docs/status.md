@@ -3662,3 +3662,12 @@ SAMPLE_DONE 07:07:37
 
 - panel-novatek-nt36523.c 无 PSR/DSC 实现（仅一句注释）；dsi_host/dpu_crtc 无相关启用路径；journal 无 PSR/DSC 日志。
   → B 型色带不是 PSR 自刷新残帧或 DSC 配置丢失。
+
+### 2026-12-26 16:27–16:35 屏幕目标 第12轮：#125 禁用 nvt_panel_reinit_work 后的20轮 —— NVT timeout 没再出现，实验 inconclusive
+
+- #125 = #123 diag（含 blocks dump） + 将 nvt_panel_reinit_work 改为只日志不调 DRM（测试“没有它也能不能自恢复”）。
+- loop8（同 loop6 的 20轮 RTC+KEY_POWER+鼠标+dump）：**success 0→20，smmu=0、dpuerr0、nvtfail=0、pifail=0**。
+  → 没触发 NVT timeout（和 #123 的 loop6 对照），因此无法验证无 panel reinit 时 NVT 是否能自愈；
+  #123 loop6 的 NVT timeout 是偶发/时序性（同代码不同次就不出现），不单是 dump 必然导致。
+- 已恢复 GDM config，刷回 **#122/r16**，重启 gdm active、river seat0=0（手动登录）。
+- 当前正式 #122；#123/#124/#125 均实验未 export。仍未解 A型/B型。
