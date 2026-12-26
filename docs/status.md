@@ -4039,3 +4039,10 @@ SAMPLE_DONE 07:07:37
 - 01:03:41 刷回 `boot-y700-7.3.10-no0069.img` (#140, 去0069, 无20s诊断) 并 boot。
 - A 型下一步：不是延长等待；要查 firmware REK gate 为什么死等（已定位到 sub_9176 等 gp-13C4==0xA，前置 gate=gp-159E/sub_DF1C(0x3F061)/0x38D31）。
 - B 型：19:50:47 条纹伴随10条WiFi SMMU fault，但 display/WiFi 不同 IOMMU group，且多次fault无条纹报告 → 未证因果；snaploop snapshot已停（/tmp/snaps还在？reboot后可能清）。
+
+### 2026-12-27 01:08–01:09 第61轮：gp 找到；#142 加 gate 变量读取诊断
+
+- 启动代码 0x39c `movi gp,#0x2D698` → 计算 gate 变量地址: gp-0x13C4=0x2C2D4, gp-0x159E=0x2C0FA, gp-0x1410=0x2C288, gp-0x13BC=0x2C2DC, gp-0x1131=0x2C567；另 0x3F061。
+- #142 = #141(20s wait diag) + 在 timeout 分支通过 nvt_set_page/CTP_SPI_READ 读上述6个地址并打印 `DBG gate 0x%x: xx..`。build `nvtgate2` 57bea5a55；01:09:20 刷入。
+- 启动 y700-gateloop（150轮，resume 后 **sleep25** 让 NVT 20s wait 完成，避免再发生 rtcwake 过期；stopfile /tmp/gatestop），iter1 01:09:35。
+- 目的：timeout 时看哪个 gate（gp-159E / sub_DF1C=0x3F061 bits / 0x38D31 / gp-13C4 等）不符合。
