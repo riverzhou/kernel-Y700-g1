@@ -383,3 +383,21 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
     pending_flush_mask、pending_intf_flush_mask、pending_wb_flush_mask、pending_cwb_flush_mask、pending_periph_flush_mask、pending_merge_3d_flush_mask、pending_dsc_flush_mask、pending_cdm_flush_mask。
   - `dpu_encoder_virt_atomic_enable`: T5_ENABLE_IN_MASTER（mutex_lock 后）、T5_ENABLE_END_MASTER（enabled=true 后），打印 master ctl 的上述 masks。
 - 全部**未刷**；设备 #152。计划集中试验时刷最新 #157（包含以上全部）。
+
+## 26. 第二波元宝子代理（已核一手源）结果整合（2026-12-27 07:05）
+
+- **没有任何已证实的、针对 SM8250 bonded DSI s2idle 后首次 DPMS-on 色带的修复**。
+- 仍然最高优先：**DPU saved duplicated state vs dpu_global_state ownership**（MDP5 同类），及 ys 的 `drm_mode_config_reset` 后 flags/handles。
+- 新发现相关（DPU stale hardware block pointers 确有其事）：
+  - `drm/msm/dpu: clear the DSPP pointer when no DSPP is assigned`（Dmitry, v5 2026-10-24，未合）：`dpu_crtc_assign_resources()` 只在 i<num_dspp 才写 `mixers[i].hw_dspp`；`duplicate_state` kmemdup → 曾用 DSPP 的 CRTC 保留旧 pointer。→ 查我们：`dpu_crtc.c:1488` 也仅 i<num_dspp 赋值，不回 NULL（树无此 patch）；但 **baseline state 未显示已分配 dspp（`dspp=#` 行），当前 mixer[].hw_dspp 未打印** → 这条暂不适用（需 T7 看 mkxer hw_dspp 是否非空）。**这说明 DPU 确有 stale block pointer 类 bug**，支持 H1。
+  - `drm/msm/dpu: only reassign resources when the encoder is reprogrammed`（Dmitry v5 10-24，未合）：`color_mgmt_changed` 会 re-reserve 资源，但 `crtc_set_mode()` 仅在 mode/connectors changed 时调 atomic_mode_set → 得到新 CTL 但 `phys->hw_ctl` 仍旧 → flush mask写 old、trigger new，CTL_FLUSH=0 → pipe 不再重编程。我们 B 无 color-mgmt 场景，暂低。
+  - `drm/msm/dpu: clear pending flush...` 状态：Patchwork “Under Review” 非正式 Rejected；Dmitry 报 sc7180 4 IGT 回归，无有效 v2 → 未合。
+  - `drm/msm/dpu: [...] sc8180x: restore dp_phy_intf_sel on runtime resume`（2026-12-12 msm-next 已收）→ 证明 DPU runtime resume 会漏“hw_init 写一次的寄存器”。我们已查 runtime_resume=clk+VBIF memtypes+encoder restore；对 SM8250 DSI 是类比（可查是否有类似 one-time 寄存器没恢复；但 31 blocks 故障正常，基本排除）。
+  - v15 DRM_MODE_ATOMIC_RESET 系列（Maxime，仍未合）：created state num_mixers=0；**patch 原文也承认 disabled CRTC 在 dpu_rm_release 后会把刚释放的 mixers 留在 state 里** → 支持 H1/H7。
+  - `drm/msm/dpu: round up the compressed INTF width`（6b93e8b453fa, v7.3.10 已含）只 DSC 相关；compressed INTF width 已 DIV_ROUND_UP。
+- 确认：`calc_bw` 480ba24 在树；slave-before-master 在树；AHB 5d803e18 在我们的分支（r6 没有）——**注意 7.3.10 vanilla 没有 AHB/PLL_SYSTEM_MUXES**，我们是本地 backport（0088/0005..）。
+- 修订：子代理称 7nm PHY 无 save_pll_state/restore_pll_state，但我们源码 `dsi_phy_7nm.c:1337` 有 `.save_pll_state = dsi_7nm_pll_save_state`（已在读码中读到）→ 以本地源码为准。
+- 中文社区：无 TB-9707F 可核实一手报告。
+- 新弱线索：`serialize cross-CRTC SSPP reassignment`、`don't reuse an SSPP...`（多 CRTC/virtual plane；我们单 CRTC 不符）。
+- 建议 diagnostic dump 还包括 `dpu_global_state` maps：sspp_to_crtc_id / mixer_to_crtc_id / ctl_to_crtc_id / pingpong...；`plane_state.pipe[i].sspp->idx`；`mixers[i].lm_ctl->idx`；`phys->hw_ctl->idx`；`new_perf.bw_ctl/cur_perf.bw_ctl`；`plane_fetch_bw`。
+- SSPP 寄存器（SM8250 DPU6，dpu_hw_sspp.c，别用 v13 的 CMN_STATUS）：FETCH_CONFIG 0x48, SRC0..3_ADDR 0x14..0x20, SRC_SIZE 0, OUT_SIZE 0xc, MULTIRECT_OPMODE 0x170, CLK_CTRL 0x330, UBWC_ERROR_STATUS 0x138。**不要用 SM8850 的 SSPP_CMN_STATUS 0x10030/0x10003**。

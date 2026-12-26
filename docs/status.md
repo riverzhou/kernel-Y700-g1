@@ -4546,3 +4546,11 @@ SAMPLE_DONE 07:07:37
 
 - #156 06:55:30：T7_CRTC_PRE/POST/T7_PLANE；#157 06:59:20：加 T5_CLEANUP_IN/RESET/PRE_TRIGGER/AFTER_CLEAR + T5_ENABLE_IN_MASTER/END_MASTER。未刷（设备#152）。
 - 同回合内连续做了 get_goal→#156 build→docs→list_agents→T5 read/build→docs。
+
+### 2026-12-27 07:05 第145轮：第二波元宝子代理结果整合
+
+- 没已证实修复；H1(DPU stale handles)仍最高。
+- 新 patch 核实：clear DSPP pointer (未合, 我们 only i<num_dspp, 不回NULL；但baseline无dspp分配→暂不适用); only reassign when encoder reprogrammed(未合, color_mgmt触发,低); sc8180x runtime resume one-time reg (镜像类).
+- 确认清单：calc_bw/slave-first/compressed INTF width 在; AHB/PLL_SYSTEM_MUXES 在我们branch非vanilla.
+- 新弱线索：cross-CRTC SSPP handoff.
+- 记全 in knowledge §26.
