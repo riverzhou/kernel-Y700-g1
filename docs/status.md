@@ -4176,3 +4176,14 @@ SAMPLE_DONE 07:07:37
 - 03:23:50 再一次 Power key → PM suspend exit → 03:23:51 helper “resume detected(success=1)” “screen on”。
 - succ=1 fail=0；to=0、nvtfail=0、wdt=0、smmu=0；无 timeout、无条纹。→ “按2-3次才醒” = 第一次太早在entry窗口被 ignore，并非唤醒失败。
 - #145 成功时新读数：0x3F07F raw `7f 07 e0 ff ff ff`（buf[1]=0x07）；0x3F04A PRE `4a 00 ff 00 00 01`，OK `4a 00 ff bf c4 01`（值随状态变）；无 timeout 样本。
+
+### 2026-12-27 03:39–03:42 第89–90轮现场（#145，充电后第3轮）：WDT FD 型 + 条纹→黑屏，无 timeout、无 SMMU
+
+- 用户：40轮不插电都正常；插电后3轮出现条纹屏然后黑屏（他数第43轮）。设备 #145，succ=41/exit=41（计数差2，可能用户含更早轮次）。
+- 03:39:52 charger stock-policy（adapter_allow0x02 vbus9V）→ 插电。之后 **3次 resume：03:40:03、03:40:12、03:40:22**（临场 PM exits 03:40:03/12/22）。
+- 03:40:23 **`DBG gate OK`**（NVT NORMAL_RUN 成功，非 timeout）→ 0.7s后 `Recover for fw reset, FD` → `Dump FW history` → **`WDT all-0xFD/0xFE frame; reloading firmware`**。
+- **`DBG gate TIMEOUT=0`、`firmware not NORMAL_RUN=0`**；`WDT=1`。`Unhandled context fault=20` 但都在 **03:26:18、03:27:20**（充电前、用户说40轮正常时 → SMMU fault 无条纹，再次说明非充分条件），03:40事件无 SMMU fault。
+- display：DSI enabled/dpms On/bl_power0/brightness628；state active1 mode1600x2560 color_mgmt_changed0（same as normal）→ 黑屏背光还是显示层无内容，不是DPMS off。
+- 03:40:23后至03:41:37无后续NVT日志（reload结果没日志/无法确认成功）；日志已存 work/incident-0340/{journal_k,journal_all,state,time}；设备 /tmp/incident-0340 也存。
+- Gate OK值：0x3F061=04..；0x3F07F=07；0x3F04A=...bfbf（与正常同）；仅 0x2c0fc(buf3 of 0x2c0fa)=01→02（可能是 gp-0x159C 计数器，未知）。未取到 timeout 的 0x3F07F 对照。
+- 线索：这次 A 的路径不是 timeout(A0/A1)，而是 **NVT check 成功→work_func WDT all-FD**；且插电后3轮才出现（时间相关，非证明）。
