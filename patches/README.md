@@ -371,3 +371,5 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
   - 验证（#131 带 fail_normals）：forced fail 后 nvtfail=2 pifail0 disabled1；随后正常 resume success1→2 nvtfail不增；
     race 3次 pifail0 dpuerr0 success2→8。镜像 #133 sha256
     `a163b8fd8c97b13570f7568d97d7b59c6bdf6c7d5e88b3e187208faa14d6e279`。已被 #133 取代 #132 的 TEST comment 版本。
+
+**2026-12-26 18:25 用户定案**：声音正式只支持 44.1/48kHz；96k 需求取消。当前唯一待办为 A 型 NVT timeout/WDT 根因 + B 型无日志横向色带（见 docs/s2idle-ab-research.md）；boot i2c/蓝牙 hci0 列已知问题仅调研。

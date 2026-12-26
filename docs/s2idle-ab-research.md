@@ -1,0 +1,128 @@
+# s2idle A/B 两个休眠问题 — 调研与思路（2026-12-26）
+
+> **状态**：仅文档/调研，本篇不含新代码或新测试。
+> 当前正式机：**r17 / kernel #133**（含 0086 声音 44.1/48k 约束、0087 移除 NVT 不合规 DRM reinit，后者只是安全止损）。
+> **最高原则（AGENTS.md §0）**：禁止非通行、非合规的“自作聪明 hack”；修复须遵循子系统标准 API/状态机/上游做法；根因未明保持未解决/blocked。
+
+## 0. 已定案 / 不做的事
+
+- **声音**：正式只支持 **44.1/48 kHz**。96 k 需求取消（之前 r16/0086 的 ALSA rate constraint 保留为正式支持边界）。
+  - 证据仅能说明 Linux 下本机 >48k 的 CS35L45 protection 固件 `L_SAMPLE_RATE_HW` 不更新 → 会出杂音；**不能证明原厂支持或不支持 96k**（未实测原版）。
+- **启动期 `geni_i2c 990000.i2c: Timeout abort_m_cmd`** 与 **蓝牙 hci0 tx timeout**：列为已知问题，**我们自己暂不处理**；只做社区调研（见 §4）。
+- **唯一当前待办 = A、B 两个 s2idle 休眠相关问题**；解决后出最终正式版方案。
+
+## 1. 问题定义与当前状态
+
+### A 型 — NVT nt36523 触摸 resume 异常（根因未解）
+- 现象日志（偶发，多与 s2idle/resume 及连续快速挂起相关）：
+  - `nvt_check_fw_reset_state` 等不到 `NORMAL_RUN` → `firmware not NORMAL_RUN (ret=-1)`；
+  - 或 `nvt_ts_work_func: Unknown pen format id 0xFE` → `Recover for fw reset, FD` → `WDT all-0xFD/0xFE frame`。
+- 过去的 **不合规 workaround**（0076/0077，已由 0087 拆除）：
+  `nvt_schedule_panel_reinit` → `nvt_panel_reinit_work` 直接调 `drm_panel_disable/unprepare/prepare/enable`。
+  在 resume/suspend 竞态时序下出现 DSI `sending dcs data ff 10 failed: -22`（或 -110）、
+  `clk_branch_toggle` WARN、`dsi_pll_disable_pll_bias: imbalance`、`failed to initialize panel`。
+- #123 loop6 / 17:07 都伴随 NVT 失败/WDT 路径。
+- **已试且失败的“非合规修法”**（已全部撤回）：#124 `nvt_ts_suspend` 里 flush_work → DRM modeset 锁死锁；#126 PM notifier rwsem → 到得太晚（systemctl→PM ~1.5s，work ~0.4s 已运行）；#128 `panel->enabled/prepared` guard → 与 DSI power_on 不同步；#129/#130 DSI host `power_on` guard（DSI0→DSI0+1）→ 仍 pifail（TOCTOU/状态不同步）。
+- 0087 只是**安全止损**：停掉 work、只打印 `leaving panel recovery to the next resume`。**NVT timeout/WDT 根因未找**；下一次正常 resume 会重传固件并检查（`fail_normals` 注入下可成功）。
+
+### B 型 — 无日志横向色带（根因未解）
+- s2idle resume（偶发；历史长 DPMS off→亮屏也出现过）后屏幕出现横向大色带（照片：上灰紫/中暗/下蓝）。
+- **GNOME PrintScreen 截图与正常桌面一致** → UI 合成内容正确，故障在 scanout→DSI→panel 链路。
+- 屏幕灭再亮（重新 modeset）恢复。
+- 典型现场（15:05）：DPU/DSI/panel error 计数全 0（无 `frame done timeout`、无 `enc35 timeout`、无 underrun），仅 `arm-smmu 15000000.iommu` 的 WiFi SID0x1c01 context fault ×20。
+  17:07 那次条纹伴随 NVT WDT→panel reinit。
+- 已排除：DPU frame-done timeout/enc35；UBWC HBB/配置；apps_smmu stale-TLB（device_reset 有 TLBI）；gamma/PCC LUT 未重写（resume 的 needs_modeset 会重写）；PSR/DSC 未启用；DPU runtime_resume 范围；等。
+- 自动化 120+ 次 s2idle（RTC、电源键模拟、鼠标重绘）未再复现；缺条纹发生时的状态。
+
+## 2. 社区/上游调研 — A 型（NVT touch）
+
+### 2.1 上游主线现状
+- 主线 `drivers/input/touchscreen/novatek-nvt-ts.c` 存在（Hans de Goede），支持 `novatek,nt11205-ts`、`novatek,nt36672a-ts`；**没有** `novatek,nt36523-ts`。
+- 2020/2023/2024 三套独立 `nt36xxx` 驱动均仍未合入；2026-12 有 Qianhui Xu 的 **[v5, 0/7] novatek-nvt-ts** 在审系列：
+  transport ops 抽象、拆 core、SPI 总线、NT36536 解码、no-flash firmware download。
+  （[v5 series](https://patchwork.kernel.org/series/1229165)、[v4 2/7](https://lkml.iu.edu/2612.0/03984.html)、[v5 7/7 no-flash](https://lkml.iu.edu/2612.0/04527.html)）
+- 注意：`drivers/gpu/drm/panel/panel-novatek-nt36523.c` 是 **panel** 驱动，不是触摸。
+
+### 2.2 上游怎么做 resume / reset / 固件（已确认/在审）
+- 已合入 mainline `novatek-nvt-ts`：`nvt_ts_suspend()/resume()` 是空桩；电源/复位放 `open/close`（regulator + 可选 `reset-gpios`），**不碰 DRM**。
+- 在审 RFC `novatek-nt36672a-spi`（2026-09）：
+  - `drm_panel_follower`：`panel_prepared` → 排队 1500 ms `fw_reload_work`；`panel_unpreparing` → cancel；
+  - 轮询 reset state 20×10 ms，`buf[1]` 在 0xA0–0xAF 才算 fw running；状态不合法则“firmware boot timeout”；
+  - 触摸只走 SPI + panel follower，不调用 DRM panel API。
+  - 来源：[RFC 06/10](https://lists.freedesktop.org/archives/dri-devel/2026-September/595821.html)、[LKML 版](https://lkml.iu.edu/2609.1/09981.html)
+- 上游硬规则：
+  - DRM panel 的 prepare/enable/disable/unprepare 只能由 DRM modeset（pre_enable/atomic 链）调用；**panel 驱动不得自己调 drm_panel_***：
+    commit `c8f67cd1d931f2e61a3456d0122ffdeb90b699f7` 的 message 原文 "Panel drivers shouldn't be calling these functions themselves."
+  - `drm_panel_prepare()...` 现返回 void（Dmitry Baryshkov, 2025-04），因为它们本来只能从 atomic 回调链里调用。
+  - `drm_panel_follower`（Douglas Anderson, 2023-05）：触摸做 follower，在 panel prepare 之后/unprepare 之前被通知：[link](https://lore.kernel.org/all/20230523122802.3.Icd5f96342d2242051c754364f4bee13ef2b986d4@changeid/)
+
+### 2.3 同类社区报告
+- Xiaomi Pad 5 (nabu) `NVT-ts-spi`：resume 后同样 `nvt_check_fw_reset_state ... err retry=11 buf[1]=0x00`，随后 `nvt_update_firmware` 成功；
+  作者的规避是 **systemd system-sleep hook：休眠前 modprobe -r nvt_ts_spi，唤醒后重新加载**（等价于 unbind/rebind 触摸设备），而不是动 panel/DSI。
+  [link](https://www.cnblogs.com/xvsu/p/19764162)
+- 未找到任何上游 commit/issue 把 `NORMAL_RUN` timeout 或 all-0xFD/0xFE 帧定性为“已知固件 bug”。
+
+### 2.4 合规思路（待进一步验证，不是已定方案）
+1. 查清 `nvt_check_fw_reset_state` 失败/WDT 的根因：固件状态机？SPI 事务竞态？resume 后上电/复位时序？IRQ 使能时机？——看 mainline / 在审驱动如何做 0xA0–0xAF 轮询与重下。
+2. 触摸恢复只在触摸子系统内：reset GPIO/SPI 命令 + 重下固件 + 再检查 NORMAL_RUN；**不再调用 drm_panel_***。
+3. 用 `drm_panel_follower`（本机驱动已有）在 panel ready 后重新初始化触摸；可参考 NT36672A RFC 的 `fw_reload_work` 模式。
+4. 只有在确实需要重初始化 panel 时，才让 DRM 核心按标准 atomic/DPMS 流程做，不能从 workqueue 裸调。
+5. 验收（未来）：故障注入 NVT timeout → 触摸恢复、零 DRM/DSI 错误；不引入超时 hack/guard 碰运气。
+
+## 3. 社区/上游调研 — B 型（无日志色带）
+
+### 3.1 最强候选：C-PHY dual-DSI 两链路相位差（在审补丁，同平台）
+- 作者 Jiekai He，**drm/msm/dpu: start only the master INTF timing engine for C-PHY dual-DSI**（v2/v3/v4，2026-12-07/08；**未检索到已合入**，v4 最新）。
+- v4 链接：https://lkml.iu.edu/2612.1/00165.html
+- 论点：
+  - bonded dual-DSI 下，DPU 在 `dpu_encoder_kickoff()` 之后为每个物理 encoder 调 `enable_timing(phys,1)`；
+  - C-PHY 没有转发时钟 lane，每条链路各自从数据流恢复时钟，共享 PLL 只锁频率、不锁相位；两个 INTF 各自 start 会随机产生链路间相位差；
+  - 症状：一侧垂直模糊但仍 live、另一侧卡旧帧（相位错位）；
+  - 补丁仅对 **C-PHY bonded dual-DSI + video mode**：只在 master 启 INTF timing engine（slave 不启）；D-PHY/single 保持原样。
+- 作者自述测试平台：**Lenovo TB-9707F (SM8250) + Novatek NT36523 C-PHY bonded dual-DSI video mode**；
+  改后 halves 正常、crtc 两个 800×2560 mixer、frame count rising、dmesg 无 DPU error、trace 显示每周期只 master 一次 timing-enable。
+- **重要限定**：作者明说 “The intermittent corruption that motivated this change did not reproduce during the test window.” → 没有证明能消除间歇症状；patch 未合入。
+- 本机核对（只读）：DTS `mdss_dsi{0,1}_phy { phy-type = <PHY_TYPE_CPHY>; }`、`qcom,dual-dsi-mode; qcom,sync-dual-dsi;`；
+  当前树没有该补丁的 `msm_dsi_host_is_cphy`/`dpu_encoder_is_cphy`/`single_start`，`dpu_encoder_phys_vid_handle_post_kickoff` 仍无条件 `enable_timing(phys_enc->hw_intf,1)`。
+- 适配性判断：**同 SoC/同板/同 panel/同 dual C-PHY 形态、症状无日志+截图正常+灭屏再亮恢复也一致** → B 型最优先的调研对象。
+  需要后续（不是现在）：评估 7.3.10 的回移植接口差异（`msm_host->cphy_mode`/cphy accessor），再决定按上游系列完整回移还是等其合入。
+
+### 3.2 其他相关线索（较弱）
+- `drm/msm/dsi/phy: Unprepare iface clock across system suspend`（2026-12-13，`Fixes` 0b3ccb76b95b）：suspend 时 iface clock 仍 prepared → XO 无法关机/深睡；
+  与 s2idle 相关但非直接色带（[link](https://lists.freedesktop.org/archives/dri-devel/2026-December/626037.html)）。
+- DP/MST 的 s2idle：suspend 未拆链、resume 跳过 link training → hang（[lp515](https://lkml.iu.edu/2611.0/22301.html)）；现象不同，仅供机制类比。
+- 已合入 DSPP 相关宽度取整修复（DSC 场景）等，只作参考；本机未启用 DSC。
+
+## 4. 已知问题（仅社区调研，不自行修复）
+
+### 4.1 启动偶发 `geni_i2c 990000.i2c: Timeout abort_m_cmd`
+- 之后连带 `cs35l45 … DSP … Failed to write 168 bytes … -110`、`POST_PMU SPK1 DSP1 Preloader event failed: -5`、`watchdog: BUG: soft lockup … [hexagonrpcd]`、`rcu_preempt detected stalls`（照片/console），CPU 卡死。
+- 上游在审（2026-07）：`i2c: qcom-geni: use cancel command before abort on transfer timeout` v3 —— 超时先发 cancel，再 abort；不能保证修根因。
+  [lkml](https://lkml.iu.edu/2607.2/00173.html)
+- cs35l45 -110 视为总线卡死的下游症状（未证实）。
+
+### 4.2 蓝牙 `hci0` timeout（resume 附近）
+- 上游有 `Bluetooth: hci_qca: Reprobe QCA6390 after hibernation`（2026-10）：针对 hibernation，作者明确 “Suspend-to-idle is unaffected”；不适用于本机 s2idle。
+  [link](https://lore.kernel.org/linux-arm-msm/20261017174310.22484-1-nbryskin@gmail.com)
+- 不要在问题归因上混同 ath11k（WiFi）与 Bluetooth（HCI/UART）。
+- 目前没有确认的 s2idle 修法。
+
+### 4.3 96k
+- 已定案放弃；正式支持 44.1/48 kHz（见 §0）。
+
+## 5. 待办顺序与验收
+
+1. **B 型（最高优先候选）**：先读 v4 补丁 + 对照 7.3.10 代码做适配性分析（不回移植之前先出 diff 计划）。
+2. **A 型**：按 §2.4 查根因 + 标准触摸恢复；不得回归到旧 hack。
+3. 调研到的“上游在审/未合入”状态需随日期更新；任何回移植前要标注未合入/作者未复现。
+
+## 6. 关键来源（外链）
+- C-PHY dual-DSI v4: https://lkml.iu.edu/2612.1/00165.html
+- C-PHY v3: https://lkml.iu.edu/2612.1/00072.html ; v2: https://lkml.iu.edu/2612.0/20747.html
+- 主线 novatek-nvt-ts / 2026-12 v5: https://patchwork.kernel.org/series/1229165 ; https://lkml.iu.edu/2612.0/03984.html
+- NT36536 no-flash fw: https://lkml.iu.edu/2612.0/04527.html
+- NT36672A SPI RFC: https://lists.freedesktop.org/archives/dri-devel/2026-September/595821.html
+- panel follower: https://lore.kernel.org/all/20230523122802.3.Icd5f96342d2242051c754364f4bee13ef2b986d4@changeid/
+- nabu 社区报告: https://www.cnblogs.com/xvsu/p/19764162
+- QCOM GENI i2c v3: https://lkml.iu.edu/2607.2/00173.html
+- QCA6390 hibernation patch: https://lore.kernel.org/linux-arm-msm/20261017174310.22484-1-nbryskin@gmail.com

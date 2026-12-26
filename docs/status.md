@@ -3748,3 +3748,18 @@ SAMPLE_DONE 07:07:37
 - 重新定性：#133/0087 = 拆除不合规 work 的安全止损（消除了 DRM/DSI -22/PLL/panel init 破坏）；**不是 A 型根因修复**。
   A 型未解决：NVT `not NORMAL_RUN`/WDT 的真正根因未找到；正确路线是触摸控制器级恢复（reset GPIO/SPI/固件重传），或
   如需 panel reinit 则走 DRM atomic/DPMS 规范流程。README r17 已同步措辞。
+
+### 2026-12-26 18:25 用户定案与调研（不修改代码/不测试）：声音只支持44/48；A/B为唯一待办；i2c/BT已知问题只调研
+
+- 用户明确：
+  1) 声音定案——正式只支持 44.1/48 kHz，**96k 需求取消**（不再追）；
+  2) boot i2c 挂死、蓝牙 hci0 timeout 信息太少，列已知问题，我们自己不处理，仅社区调研；
+  3) **唯一当前待办 = A/B 两个 s2idle 休眠相关问题**；可深入社区调研（自己 web + 元宝，元宝调用走后台子代理）；解决后给最终正式版方案。
+- 用户要求先做文档更新+调研、理解，**不动手修BUG/测试**。
+- 新文档 [docs/s2idle-ab-research.md](s2idle-ab-research.md) 整理：
+  - A 型社区：主线 novatek-nvt-ts 现状/在审 v5 no-flash/panel_follower 范例；上游规则 panel 不得裸调 drm_panel_*；
+  - **B 型最强候选：Jiekai He 在审补丁 drm/msm/dpu: start only the master INTF timing engine for C-PHY dual-DSI（v4，2026-12-08，未合入）**，
+    测试平台就是 Lenovo TB-9707F SM8250 + NT36523 C-PHY bonded dual-DSI；理由 C-PHY 无转发时钟、两链路独立 start 产生相位差；
+    作者自述 intermittent corruption 在测试窗口未复现；我们的 DTS 确认为 PHY_TYPE_CPHY 双DSI，树里尚无该补丁（`msm_dsi_host_is_cphy` etc 缺）。
+  - i2c: QCOM GENI cancel-before-abort v3（2026-07 在审）；BT: QCA6390 hibernation reprobe patch 明说 s2idle unaffected（不适用）。
+- 尚无新代码/测试；goal 已更新为上述范围。
