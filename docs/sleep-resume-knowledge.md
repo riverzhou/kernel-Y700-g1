@@ -559,3 +559,4 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 修正后续 watcher 连续采样（无sleep）：`work/dpmsfast-watch42b.txt`（5.18MB，9197 changes，60s）；`work/dpmsfull-watch42b.txt`（63.46MB，459 samples，30s）。**首次完整捕获 normal DPMS-on 3kHz+20Hz**（ctrl173 等齐全）。
 - 结论：s2idle 之后，普通 DPMS on 也**概率性**出现条纹（08:56 一次）；09:00/09:01 两次 normal。故 B 并非严格 s2idle 首次亮屏专属。
 - `work/dpmsfast-watch42.txt`/`dpmsfull-watch42.txt` 有 bug（检测On后sleep）仅到ctrl171，不再当完整基线。
+- 正常 DPMS-on 时序(good capture): ctrl off→0@09:01:34.470 → ctrl171@09:01:35.9186 → ctrl173@09:01:36.2150（差0.2964s，正常范围0.264–0.309）；CTL ready在窗口内。证明watcher工作（含ctrl173等）。
