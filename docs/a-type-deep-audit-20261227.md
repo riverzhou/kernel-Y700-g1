@@ -8,6 +8,12 @@
 - **A 型 BUG = s2idle resume 后全黑屏，不是条纹屏。** 可能背光/DPMS 仍显示 On；软件 DPMS off→on 有时可恢复。核心 dmesg 错误是 `nvt_check_fw_reset_state` 等不到 NORMAL_RUN（停在 A1/REK）、`nvt_ts_resume: firmware not NORMAL_RUN (ret=-1)`，或 `Unknown pen format id 0xFE/0xBE` → `WDT` all-0xFD/0xFE → `Recover for fw reset, FD` → `nvt_update_firmware`。
 - **B 型 BUG = 横向色带/条纹，已由 0090/h2 修复并经用户 150 轮确认。** B 型不属于 A 型；调研 A 型时不得再把条纹、色带或 `h2` 修复当作 A 型现象/根因。旧日志中 A、B 同时出现的个案（如 #163）只能说明两者可能叠加，不能把条纹归入 A 型定义。
 - 本轮元宝/静态调研以 **A 型全黑屏的 dmesg 错误信息**为中心；电源/时序假设只是解释这些错误的候选，不是症状定义。
+- 现场 dmesg 错误串（原样摘录，检索主关键词）：
+  - `[NVT-ts-spi] nvt_check_fw_reset_state ... error, retry=201, buf[1]=0xA1, 0x66, 0x2B, 0x23, 0x20`
+  - `[NVT-ts-spi] nvt_ts_resume ... firmware not NORMAL_RUN (ret=-1)`
+  - `[NVT-ts-spi] nvt_ts_work_func ... Unknown pen format id 0xFE (frame 1)` / `0xBE` / `0xBF`
+  - `[NVT-ts-spi] nvt_ts_work_func ... Recover for fw reset, FD`
+  - `[NVT-ts-spi] nvt_ts_work_func ... WDT all-0xFD/0xFE frame; reloading firmware`
 
 ## 1. 已有的硬证据（不再重复抓取）
 
