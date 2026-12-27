@@ -4781,3 +4781,5 @@ SAMPLE_DONE 07:07:37
 - 已存 work/fastsamp5-success1.txt；发 b2。
 
 ### 2026-12-27 08:13:46 b2（succ=2）：正常；dpusamp4 captured2 n=56；fastsamp5 captured2 changes=618
+
+### 2026-12-27 08:14:27 b3（succ=3）：正常；dpusamp4 captured3 n=54；fastsamp5 captured3 changes=652 → b4
