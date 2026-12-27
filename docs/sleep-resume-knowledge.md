@@ -723,4 +723,12 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 头文件对齐：头文件EVENT_MAP_HOST_CMD=0x50、SUB_CMD=0x51，vendor set_charger的`0x50←0x51/0x53`确为向EVENT_BUF的HOST_CMD字节写命令。固件里0x2FE50/51有多处读取/处理，尚未把所有0x51/0x53命令追踪到最终分支，不能断言其影响REK。主线缺失厂商这些恢复命令是确定事实，是否促成A型timeout仍待证。
 - 搜索固件里的0x51/0x53要区分同名不同物：`sub_40BE..40FE`中0x50→51→52→53是0x2FEF0内部握手状态，不是vendorHOST_CMD处理分支。我们尚未定位固件消费EVENT_BUF.HOST_CMD的异步入口/命令表，因此不能因数值相同把它当作证据；这是下一步kernel↔firmware对照缺口。
 - 厂商nvt_cmd_store/ext_cmd_store已反编译：它们set_page(EVENT_BUF|0x50)，写`[0x50,cmd]`/`[0x50,cmd,arg]`，msleep20后从0x50轮询读ack0，最多5次×20ms；set_charger/edge/game恢复都是同步等应答的HOST_CMD事务，不是仅丢缓冲。主线只有pen0x7B写、无ack轮询。协议差异确认，但尚不能证明cmd参与REK。
+
+## 62. 2026-12-27 13:22 无人工干预首次抓到真实A型（#167 adiag2）
+
+- 用户批准诊断和自动测试后，只读TEST-ONLY内核#167跑RTC自醒s2idle，GNOME保持non-blank/panel active，亮度最低1/2047。boot后**第11个周期命中**：cycle1–10 WDT/NVTFAIL0，cycle11 `state=A1,event=0x66,NVTFAIL=1`，8s观察内WDT0；脚本停止并已恢复#164 clean baseline。原始日志`work/adiag2-dmesg.txt`/`adiag2-loop.log`。
+- **实际读数（去掉首字节地址回显）**：PRE state=0xA0,event00,gp13BC=2,gp1410=2,gp1464low0,state1,38D40=0,38D41=0,38D43=AD,38D44=B0,gp13C4=D,gp13EC=1,gp123A=0,[2C4BE]=0,gp1131=1,gp159E=0,3F061=04,3F062=0E,3F07F=07,3F00E=0。MID(~1s)与TIMEOUT(~2s)完全相同：**stateA1,event66,gp13BC=0,gp1410=0,gp1464low1,stateD,38D40=3,38D41=1,38D43=CD,38D44=B0,gp13C4=D,gp13EC=1,gp123A=0,[2C4BE]=0,gp1131=1,gp159E=0,3F061=0,3F062=2,3F07F=07,3F00E=0**。FW历史128B读回成功，末记录尾含`02 00 66 9B`。
+- **H-MASK的90FA→113D0清mask路径被实测排除**：门控[0x2C4BE]=0且gp123A=0，90FA走直接返回。`gp13BC=0`排除cc70等0。3F061 PRE=04→MID=00证明bit2中途掉下。
+- **新关键**：0x38D43是`sub_AC6`专用递增计数；PRE AD→MID CD=+32，MID→TIMEOUT不再增长。AC6入口会置gp13BC=1/gp12F0=1；结合r7=1/38D40=3/13BC=0，最符合 **`cc9c`等gp13BC==1时，置1中断AC6停止或1被清0覆盖**（简称B等待）。若主循环曾在两次采样间看到1并进入cca8等C4A，随后又被清0，也能给出同快照；2s采样不能严格排除。下一步聚焦AC6中断源、约1s后停发原因及其与清0处理器的时序。
+- 观察者效应教训：#166曾每轮成功打印16行snapshot，延后IRQ造成一次`Unknown pen format id 0xBE`后的WDT，不是A现场；#167成功路径静默后11轮无WDT，命中才是真timeout。诊断只读snapshot未改超时/状态机；在timeout打印后立即停止测试，避免额外背光循环。
 - 静态阶段已收敛为可判别但缺值的决策问题，汇总见`docs/a-type-static-decision-table.md`：三处候选等待的判别变量、H-M(host依赖)/H-MASK(10CE掩码失联)/H-DISPLAY三个假设及最小只读诊断集合已列表。没有新运行时值前不再把假设升级为根因；A仍开放。
