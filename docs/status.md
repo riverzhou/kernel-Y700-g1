@@ -4823,3 +4823,6 @@ SAMPLE_DONE 07:07:37
 ### 2026-12-27 08:24:53 b22（succ=22）：正常；dpusamp4 n=54；fastsamp5 changes=765 → b23
 
 ### 2026-12-27 08:25:28 b23（succ=23）：正常；dpusamp4 n=54；fastsamp5 changes=757 → b24
+
+### 2026-12-27 08:25:55 b24（succ=24）：正常；**暂停 fastsamp5，只用20Hz（观察者效应验证）** → b25
+- b1..b24 连续24轮无条纹；此前16轮2条纹，疑似 fastsamp5 3kHz读取改变时序。停 fastsamp5（y700-fastsamp5 inactive），dpusamp4仍 active。
