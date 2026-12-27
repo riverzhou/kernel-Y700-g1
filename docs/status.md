@@ -5220,3 +5220,4 @@ SAMPLE_DONE 07:07:37
 - **用户 00:49 进一步指示**：最终补的长周期确认不用 30s，**RTC alarm +15s 就足够**（约 25s/轮，仍用 `adiag_loop_vendor.sh` 的 sleep 8）；短周期仍为 75 轮 alarm +2s/sleep 3。最终候选计划：短周期 75 轮 + 长周期 50 轮（alarm +15s）。
 - **用户 00:52 指示**：长短周期**各自跑 75 轮**，测试充分一些。最终候选验证改为：短周期 75 轮（alarm +2s、sleep 3，约 7s/轮） + 长周期 75 轮（alarm +15s、sleep 8，约 25s/轮）。
 - 用户后续澄清：其所说“轮数”指 **DSH 会话轮数**，不是测试轮数；测试轮数仍严格为短周期 75 + 长周期 75，不额外加 100 轮测试。
+- 用户 00:54 再给 DSH 会话轮数加 100 轮并去睡觉；自动化继续执行，不再询问。**vendor3 已构建/刷入/启动短周期 75 轮**：`build-a-vendor3` Image `3cdcfd8a18c35e0982e4034820479367862742ef41c361c8fba617ddafc5505f`、DTB `5873b1d4…`、boot `artifacts/boot/boot-y700-7.3.10-vendor3.img` SHA256 `51a0cda66f71214763457e45685cd0cc43ac2ba803a8c665208a58c999101f85`；00:53 只写 boot_a，真实重启 uname `7.3.10-y700 #1`（00:52:55 构建），DPMS On、brightness 102、WARNING=0。unit `y700-a-vendor3-short-run`，75 轮 alarm +2s/sleep3。
