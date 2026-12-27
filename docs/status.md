@@ -4956,3 +4956,4 @@ SAMPLE_DONE 07:07:37
 - 厂商restore命令已解：set_charger写0x50←0x51/0x53，edge_reject按模式写0xBA/0xBB/0xBA/0xBC，game_mode写ext cmd0x79值0/1/2，均经HOST_CMD/功能状态恢复；是否参与REK未证。依赖倒置假设：主线在等A3时IRQ disabled且不发vendor后续HOST_CMD，若固件校准等主机服务则互等；但#75提前开IRQ只导致WDT，不能照搬vendor放判据。A仍未解。
 - 对齐头文件：EVENT_MAP_HOST_CMD=0x50、HANDSHAKING_or_SUB_CMD=0x51，确认vendor set_charger的是EVENT_BUF HOST_CMD字节命令；固件2FE50/51有多处消费者，尚未把0x51/0x53追到最终分支，无法判定其与REK关系。主线缺vendor恢复命令为事实，因果仍属待证假设。
 - 防误认：固件sub_40BE..40FE里的0x50→51→52→53是2FEF0内部协议握手状态，不是HOST_CMD0x51/0x53处理分支；尚未定位固件消费EVENT_BUF.HOST_CMD的真正入口/命令表。不能按立即数相同作因果推断；列为下一静态核对缺口，A未解。
+- 厂商nvt_cmd_store/ext_cmd_store反编译：锁内写EVENT_BUF|0x50，`[0x50,cmd]`或`[0x50,cmd,arg]`，sleep20后读0x50轮询ack=0最多5次；set_charger/edge/game都是同步等ack事务，主线只有pen0x7B简单写。驱动post-resume协议不同更明确，但未证与REK相关。
