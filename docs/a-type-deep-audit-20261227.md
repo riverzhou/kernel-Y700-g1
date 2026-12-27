@@ -190,3 +190,5 @@
 - `adiag12b`、`adiag10`：同窗口只有 timeout/`firmware not NORMAL_RUN`，没有 WDT；说明 WDT 不是每次 timeout 必然发生。
 
 代码事实：`nvt_ts_resume()` 在 `nvt_check_fw_reset_state(NORMAL_RUN)` 返回错误后只打印 `firmware not NORMAL_RUN`，仍继续 `nvt_irq_enable(true)`、置 `bTouchIsAwake=1`。随后 IRQ 读到 all-FD/FE 帧，`nvt_ts_work_func` 走 WDT→`nvt_update_firmware`。这正对应 TB323FU PR300 描述的错误处理缺陷（“固件下载/REK 未成功仍标 awake 并开 IRQ”）；PR300 的做法是 download+REK 失败就不置 awake/不开 IRQ。**这是一个应单独修的错误处理/放大路径，不是已证 A 型根因**；它解释了为何部分 timeout 现场会在 40–60ms 后升级为 WDT/固件重载，但不能解释 timeout 本身为什么发生。
+
+候选 P6（未实现、不混入 P1–P3 验证）：在 `nvt_ts_resume()` 中检查 `nvt_update_firmware()` 与 `nvt_check_fw_reset_state(NORMAL_RUN)` 的返回值；任一失败则保持 IRQ disabled、不置 `bTouchIsAwake`、不排队 ESD work、保持 suspend 状态并释放 `pm_stay_awake` 后返回错误，避免 timeout 后开 IRQ 读到 all-FD/FE 触发 WDT/重载。它只解决“错误后放大”，不能修复 timeout 本身；需单独提交、单独验证。
