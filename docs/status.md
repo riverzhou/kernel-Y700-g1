@@ -4826,3 +4826,6 @@ SAMPLE_DONE 07:07:37
 
 ### 2026-12-27 08:25:55 b24（succ=24）：正常；**暂停 fastsamp5，只用20Hz（观察者效应验证）** → b25
 - b1..b24 连续24轮无条纹；此前16轮2条纹，疑似 fastsamp5 3kHz读取改变时序。停 fastsamp5（y700-fastsamp5 inactive），dpusamp4仍 active。
+
+### 2026-12-27 08:26:55 b25（succ=25）：正常（仅20Hz）→ 重开 fastsamp5 + b26
+- 用户提示此前也见过40轮正常，观察者效应证据不足；按约定b25正常后重启fastsamp5（started25）并调度b26。
