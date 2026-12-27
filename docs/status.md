@@ -5040,3 +5040,10 @@ SAMPLE_DONE 07:07:37
   2. **等 A3 期间 host IRQ disabled**：vendor 到 A1 就开 IRQ 并继续 HOST_CMD；主线等到 A3 才开。若 REK 某步需要 host 读事件/应答，则互等。但时间线里 REK 在无 host IRQ 下能推进 ~170ms 到第一轮完成 → 不是简单“没 IRQ 就完全不动”。
   3. **HOST_CMD set_charger/restore 缺失**：主线完全没发；是否参与 REK 未证。
 - 下一步（未实施）：把候选 1 作为单变量候选重做（在 `y700_init_sequence` 末尾 0x29+sleep10 后补 `sleep120; ff 2a; 23 0d; sleep1; ff 10`），用同款 `adiag_loop.sh`（200 轮、亮度 1、ScreenSaver off、RTC 30s）无人值守跑，统计 A 型 timeout/WDT 率并与 #164 baseline（50 轮 1 次 A、#149 9 轮 1 次 WDT）对照；若 100+ 轮无 A/WDT 再谈。设备仍 #164 clean baseline，未改任何代码。
+
+### 2026-12-27 15:33 #175 sync2：TDDI touch-sync 末尾重写候选（单变量，重新验证 #150）——无人值守 200 轮已启动
+
+- 分支 `y700-a-sync`（从 `y700-s2idle-baseline` ac16bd316）cherry-pick 旧候选 `36f6c1222`（commit `74df0c574`）：在 `y700_init_sequence` 最后 0x29+sleep10 之后加 `sleep120 → ff 2a → 23 0d → sleep1 → ff 10`（nabu-display 同款，TDDI touch-sync 页 0x2a/0x23=0x0d）。其余 = #164 baseline 完全不变。
+- 构建 `7.3.10-y700 #175 SMP PREEMPT Sun Dec 27 15:32:57 CST 2026`，`artifacts/boot/boot-y700-7.3.10-sync2.img` SHA256 `d7e1f0e4c4a9631a294db1dbed1e0725e3b036819476112a60180a5ec5b57e26`（32M）。刷 boot_a、回读、重启确认 #175。
+- 15:34 起 `/tmp/y700-adiag-loop.sh 200 30`（亮度 1、ScreenSaver off、RTC 30s，同前）systemd-run `y700-a-diag-run`；cycle1 succ=1 A_TIMEOUT=0 WDT=0。**等首次 A 型 timeout 或跑满 200 轮**。结果对比：#164 baseline 50 轮 1 次 A；#149 9 轮 1 次 WDT。
+- 判读：若 100+ 轮无 A/WDT → 强支持；若出现 A → 否决该候选，回到 H-M/HOST_CMD 等方向。设备当前 #175 sync2（测试中）。
