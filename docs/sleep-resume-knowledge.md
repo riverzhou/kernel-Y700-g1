@@ -678,3 +678,4 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 用户报告“50轮跑完没条纹”，随后“黑屏了，屏幕点不亮了”。系统仍活：dpms=On、bl_power=0、brightness628、gdm/gnome-shell active、ScreenSaver GetActive=false、session active。
 - 11:53:41 我通过 gdbus ScreenSaver SetActive true→false 做软件DPMS off→on：用户确认**屏幕亮了**。11:53:44 panel prepare重新log `reusing retained...`；之后无新的NVT error。11:53:59 dpms又Off（idle屏保重新熄屏）。
 - 结论：**B条纹没有出现（h2 50轮）；但A型 NVT timeout 仍复现且伴随黑屏**。软件DPMS重初始化可恢复显示。50轮并非完全无异常。
+- 11:53:44 DPMS off→on 重新 prepare 后，到11:54:39无新的NVT错误；NVT IRQ计数483。若NVT再次timeout会有NVT_ERR打印；没有 → 很可能DPMS重初始化同时也成功完成touch resume（待用户摸屏确认）。
