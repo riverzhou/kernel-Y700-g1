@@ -5250,3 +5250,8 @@ SAMPLE_DONE 07:07:37
 - 已强制推送 GitHub `kernel-Y700-g1` 的 master 和全部 tags；GitLab `Y700` 的 master 因保护分支曾拒绝 force push，临时打开“允许强制推送”后推送成功并恢复保护；tags 也推送成功。新 master 为 `76811e4`（作者整改提交），旧历史改写后的提交 ID 已变化。
 - patches 中 0049–0056 的 `From: Y700 maintainers <maintainer@example.invalid>` 改为 `River Zhou <riverzhou2000@163.com>`；本项目 patch 作者共 37 个 River。0001–0048 为上游原样引入 patch，保留 ShioUmiusi/Jiekai He/Val Packett/John Keeping/Chaz Bailey/Arpit Saini 原作者署名（未修改上游 patch，符合上游礼仪；规则已写入 AGENTS）。
 - 新建并推送 B 型 s2idle baseline release tag `y700-7.3.10-s2idle-baseline`（指向 docs 基线 commit `30c8a7c`）到 GitLab/GitHub；WSL 内核仓库的 `y700-7.3.10-s2idle-baseline` tag 与 `y700-s2idle-baseline` 分支（kernel ac16bd316）已推到其配置的本地 origin `file:///mnt/d/GitHub/linux-7.3`。内核仓库是 shallow，无法把完整 kernel history 推到 GitHub（bundle 缺 parent）；GitHub 上的同名 tag 是 docs/project release tag，不是 kernel commit。
+
+### 2026-12-28 04:56–04:57 15s 对照：diag 版失败，转 plain baseline
+
+- **15s diagdump 结果：cycle12 A1 timeout，失败**（04:56:11，succ=12，timeout_count=47，nf=1，wdt=0；`buf[1]=0xA1,event 0x66`）。日志/快照 `work/a-type-hw-diag-sleep15/`。A-DIAG 每个 retry 读 47 个寄存器可能有观察者效应；10s cycle68、15s cycle12、7s cycle1 都失败。
+- 04:57 刷回 **plain baseline #164**（s2idleb1，无 A-DIAG 插桩）并启动 `y700-a-base-sleep15-run`：75 轮，alarm +15s、sleep3，目标先取得一个 15s 75 轮全过的参考版本。若 plain baseline 也失败，下一步测 vendor1 的 15s 版本（vendor1 曾在 alarm30/sleep8 通过 150 轮）。
