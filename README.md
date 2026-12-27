@@ -4,6 +4,7 @@
 
 > **2026-12-27 14:43 A 型逐 retry 时间线（#172 adiag7）**：第 1 个 s2idle 周期即命中 event=0x62；retry1..30 逐条时间线显示前 ~190ms REK 正常走完 `62→0A→66`（CC18 轮次 38D41=0..3 后清 0），随后新一轮 9176 开头 ~10ms 内 `0x3F061` bit2 掉 0、AC6/8FC 停止、gp12EC 回 0，冻结在 A1/62；本次 gp1324=0、DE60 计数=0（无 9F6）。**AC6 停止是 mask 被清还是中断源停仍未区分**（旧快照未读 3F040）；设备已回 #164 clean baseline。详见 [docs/a-type-static-decision-table.md](docs/a-type-static-decision-table.md) §7 与 docs/status.md 末尾。
 
+> **2026-12-27 15:15 A 型 #174 adiag9 两次现场**：无 9F6 子型 `3F042=00`（无 8632/E3AE、无 mask clear）→ 指向 TDDI 中断源停；9F6-positive 子型 `3F042=C0` 且 `2FEF6` 全程 00、`2FEF0=12` → **E3AE(r0=2) 卡在 `[0x2FEF6]==0xEC` 等待，CPU 停在 9F6 ISR**。两类子型汇总见 docs/a-type-static-decision-table.md §9–10。设备已回 #164 clean baseline。
 > **2026-12-27 14:56 A 型 #173 adiag8：成功对照 + 3F042 证明 8632 已进入** — 成功时间线为 `62→0A→66`（CC18 轮次 38D41=0..3）后直接 A3/0C（retry16，~172ms）；本次失败在 retry3（30ms）已冻结 A1/62、3F061 bit2=0、gp1324=1、DE60=1（9F6 执行），AC6 停在 01。全量 `3F042` 由 00→C0 = E48C(0,6) = 9F6 的 `8632(r0=2,r1=0,r2=6)`，但 `3F040/3F041/3F0DA` 仍 00 → **E3AE(r0=2) 已进入、在清 mask 之前停住**（候选：等 `[0x2FEF6]==0xEC` 或 sub_24C2 的 wait）。设备已回 #164 clean baseline。详见 docs/a-type-static-decision-table.md §8 与 docs/status.md 末尾。
 
 > **2026-12-27 05:45 音频 PASS + 干净基线（tag `y700-7.3.10-audio-baseline`）：kernel #151 `cleanaudio1`（已刷机）** — 音频设计目标与全系统复查见 [docs/audio-design-goals.md](docs/audio-design-goals.md)：playback 44.1/48 原生、录音固定48k、24 valid bits in S32LE（32位容器）、不再允许88.2/96；WSL 树恢复 #140 `edda7648b`（去掉 #141–#150 全部诊断与 TDDI 候选）。用户听感确认 44.1/48 交替播放音质正常、无爆音，麦克风48k正常 → **音频 PASS/结案**。
