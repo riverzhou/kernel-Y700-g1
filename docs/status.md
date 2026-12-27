@@ -4903,3 +4903,8 @@ SAMPLE_DONE 07:07:37
 ### 2026-12-27 10:52 #162 h2（reset-under-lock）50轮半手工完成 succ0→50：WDT0/WARNING0；数据全
 
 ### 2026-12-27 11:08 #162 h2 第二轮50轮完成 succ51→100，累计100轮无异常；按用户方向转面板初始化竞态逐行审查
+
+### 2026-12-27 11:12 新建 panel-init-race-audit.md：按用户方向逐行审查面板/触摸固件初始化与竞态
+- 已确定: DSI pre_enable(power on, no video) → panel prepare(reset+init) → DSI host enable(video) → panel_enable→follower→touch resume_work(固件重载)。
+- reset GPIO 只有 panel 使用(tlmm75)；触摸无 reset-gpios → 排除共享复位。
+- 列出 P1–P12 竞态/状态假设；P1(h2锁)已有100轮正面结果；P6 rails_kept / P7 ESD延迟重载为下一步重点。

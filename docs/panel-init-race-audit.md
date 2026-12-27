@@ -1,0 +1,161 @@
+# Y700 面板初始化与竞态逐线审计（2026-12-27）
+
+> 起因：用户在 #162 h2 连续 100 轮 s2idle 无条纹后指出：GPU/上层数据一直正常，B 型更像面板侧问题；要求逐行梳理 panel 驱动 + 固件初始化并逐项查竞态。
+> 基线：clean `504871665`（#151 audio baseline）+ 官方 v4（`809f5847d`）+ h2（`c52d7f70d`，把 `drm_mode_config_reset()` 放进 modeset 锁）。
+> 源码均在 WSL `/home/<user>/y700/linux`；行号以该 clean+h2 树（#162）为准。
+
+## 1. 一次“面板点亮”的完整入口链
+
+`drm_atomic_helper_commit_modeset_enables()`（`drivers/gpu/drm/drm_atomic_helper.c:1765`）分两大步：
+
+1. `drm_atomic_helper_commit_crtc_enable()`
+2. `drm_atomic_helper_commit_encoder_bridge_pre_enable()` → 遍历 bridge chain 的所有 pre_enable
+3. `drm_atomic_helper_commit_encoder_bridge_enable()` → encoder atomic_enable + 遍历 bridge chain 的所有 enable
+
+bridge chain 的 pre_enable 用 `drm_atomic_bridge_chain_pre_enable()`（`drm_bridge.c:984`，reverse list）；enable 用 `drm_atomic_bridge_chain_enable()`（`drm_bridge.c:1053`，forward list）。
+
+### 1.1 DSI 侧 pre_enable（在 panel prepare 之前）
+
+`dsi_mgr_bridge_pre_enable()`（`drivers/gpu/drm/msm/dsi/dsi_manager.c:287`）：
+- 仅 master DSI 执行；bonded 双 DSI 的 slave 直接返回。
+- `dsi_mgr_bridge_power_on()`（同文件211）：
+  1. `dsi_mgr_phy_enable(id, timings)`
+  2. `msm_dsi_host_power_on(host)` → `dev_mutex`；`regulator_bulk_enable`、`pm_runtime_get_sync`、`link_clk_set_rate/enable`、pinctrl default、`dsi_timing_setup`、`dsi_sw_reset(true)`、`dsi_ctrl_enable`。`msm_host->power_on=true`
+  3. bonded 的 dsi1 同样 `msm_dsi_host_power_on`
+  4. 两条 link `msm_dsi_phy_toggle_resync_fifo(phy)`
+  5. `msm_dsi_host_enable_irq(host)`（对双路都开）
+- 代码注释 `dsi_manager.c:307–321`：**这里刻意不启动 video mode**；因为 `pre_enable runs before drm_panel_prepare()`，此时 DSI 应保持 LP-11 给 panel 复位/init；video mode 推迟到 atomic_enable（panel ready 后）。
+
+### 1.2 panel prepare（真正的“面板初始化”）
+
+`panel_bridge_atomic_pre_enable()`（`drivers/gpu/drm/bridge/panel.c:109`）→ `drm_panel_prepare(panel)`（`drivers/gpu/drm/drm_panel.c`）。
+
+`drm_panel_prepare()`：
+- `if (panel->prepared) { dev_warn(...); return; }` ——**检查在 mutex 之前**
+- `mutex_lock(&panel->follower_lock)`
+- 调 `panel->funcs->prepare(panel)`（= `nt36523_prepare`）；失败 `goto exit`（**`prepared` 不会变 true**）
+- `panel->prepared = true`
+- 逐 follower 调 `panel_prepared`（触摸驱动未实现这个回调）
+- unlock
+
+`nt36523_prepare()`（`drivers/gpu/drm/panel/panel-novatek-nt36523.c:1009`）：
+1. `keep_rails = pinfo->rails_kept`（一次性初始化的布尔，之后一直 true）
+2. **首次**（`rails_kept=false`）才按序上电：
+   - `regulator_enable(vddio)` → msleep(20)
+   - `regulator_enable(vdd)`（可选）
+   - `regulator_enable(lab)`（可选）
+   - `regulator_enable(ibb)`（可选） → msleep(20)
+3. 后续（`rails_kept=true`）：只打 "reusing retained panel power rails..."；**完全不碰 regulator**
+4. `nt36523_reset(pinfo)`（同文件989）：
+   - `gpiod_set_value_cansleep(reset_gpiod,0)`（高/释放）→ usleep 10ms
+   - `1`（低/断言）→ 10ms
+   - `0` → 10ms
+   - `1` → 10ms
+   - `0` → **usleep 20ms**
+   - reset_gpios = `<&tlmm 75 GPIO_ACTIVE_LOW>`（dtsi:938）；**触摸驱动没有 reset-gpios，共享复位线排除**。
+5. `pinfo->desc->init_sequence(pinfo)` = **`y700_init_sequence()`（1380–1859）**
+6. 失败：若 keep_rails 直接 return ret；否则逐级关 ibb/lab/vdd/vddio
+7. 成功：若 !keep_rails → `rails_kept=true`（之后永不重开/关这些 regulator）
+
+#### 1.2.1 `y700_init_sequence`（456 条 DCS 写）结构统计
+函数只做 `mipi_dsi_dual_dcs_write_seq_multi(&dsi_ctx, dsi0, dsi1, ...)`，一次给两路 DSI 同步写；没有任何读命令、没有读回校验、没有条件分支。
+
+- 页选择用 `0xff,<page>`；出现过页：`0x10,0x20,0x22,0x23,0x24,0x25,0x26,0x27,0x2a,0xd0,0xe0,0xf0`（12 页）
+- 各页写次数：10→13, 20→26, 22→42, 23→27, 24→95, 25→26, 26→74, 27→86, 2a→58, d0→5, e0→2, f0→2（另有 `0xff` 页切换）
+- 全部 456 条写里**只有两处 delay**（都在末尾）：
+  - line1855: DCS `0x11`（Sleep Out / 0x00）
+  - line1856: `mipi_dsi_msleep(&dsi_ctx, 100)`
+  - line1857: DCS `0x29`（Display On / 0x00）
+  - line1858: `mipi_dsi_msleep(&dsi_ctx, 10)`
+- 末尾 page0x10 的时序/电平：`0x35=0`, `0x51=07 ff`, `0x53=2c`, `0x55=01`, `0xbb=13`, `0x3b=03 ac 1a 04 04`
+- page0x2a（touch sync 相关）：首段 `0x22=3f, 0x23=0d, 0x24=01, 0x25=47, ...` —— **`0x23=0x0d` 已在原 init 序列中**（此前部署的 vendor 差异项已经存在）
+- 返回 `dsi_ctx.accum_err`（所有多写错误累积）；调用者只看这一返回值
+- 无 vendor 原始时序逐行语义注释（寄存器语义来自 vendor sequence 表），无法从公开 datasheet 独立解释每个参数
+
+### 1.3 panel enable → follower → 触摸固件重载
+
+`drm_atomic_helper_commit_encoder_bridge_enable()`（`drm_atomic_helper.c:1706`）：
+- 先 `encoder->atomic_enable`
+- 再 `drm_atomic_bridge_chain_enable()`（forward）
+  - `dsi_mgr_bridge_enable()`（`dsi_manager.c:323`）→ `msm_dsi_host_enable(host)`（双路）；这是 **video mode 真正 start** 的地方
+  - `panel_bridge_atomic_enable()`（`bridge/panel.c:135`）→ `drm_panel_enable(panel)`（`drm_panel.c`）：
+     - funcs->enable（nt36523 没有）
+     - 逐 follower `panel_enabled` → `nt36xxx_panel_enabled()`（`nt36xxx.c:2096`）
+        - `ts->panel_on=true`
+        - `flush_workqueue(ts->event_wq)`（把队列里挂着的 work 全部跑完）
+        - `queue_work(ts->event_wq, &ts->resume_work)`
+
+`nvt_ts_resume()`（`nt36xxx.c:1973`，在 `nvt_resume_work` 里）：
+1. `if (bTouchIsAwake) return 0`（**在锁外读 plain uint8**）
+2. if `ts->dev_pm_suspend` → `pm_stay_awake`
+3. `mutex_lock(&ts->lock)`；`ic_state=RESUME_IN`
+4. `#if NVT_TOUCH_SUPPORT_HW_RST`：若 `ts->reset_gpiod`（Y700 为 NULL）→ set 1。注释："please make sure display reset(RESX) and mipi dsi cmds sent before this"
+5. `nvt_update_firmware(ts->fw_name)` → `request_firmware("novatek/nt36523.bin")` → `nvt_download_init` → 若 `ts->hw_crc`：`nvt_download_firmware_hw_crc()` else `nvt_download_firmware()` → `nvt_get_fw_info()`
+   - hw_crc path: `nvt_bootloader_reset()` → set bld hw crc → `nvt_write_firmware()` → `nvt_bld_crc_enable/fw_crc_enable/boot_ready` → `nvt_check_fw_reset_state(RESET_STATE_INIT)`，失败 retry ≤2
+   - 非 hw_crc: eng_reset → bootloader_reset → write → boot_ready → check INIT → checksum
+6. `nvt_check_fw_reset_state(RESET_STATE_NORMAL_RUN)`：循环读 event 区，每次 `usleep_range(10000,10000)`，`retry_max=200`（约2s）；**仍失败只 log “firmware not NORMAL_RUN”**（不放弃/不恢复）
+7. 若 IRQ 未启则 `nvt_irq_enable(true)`；ESD：`nvt_esd_check_enable(false); queue_delayed_work(nvt_esd_check_wq,…,1500ms)`
+8. `bTouchIsAwake=1`；`disable_pen_input_device(false)`；`mutex_unlock`
+9. 若 `dev_pm_suspend`→`pm_relax`；log end
+
+`nvt_ts_suspend()`（1879；由 `panel_disabling` 2111 同步调用）：
+- `if (!bTouchIsAwake) return 0`（锁外）
+- disable IRQ；cancel_delayed_work_sync(esd)
+- `mutex_lock` → `ic_state=SUSPEND_IN` → `bTouchIsAwake=0` →（非 db_wakeup）SPI 写 EVENT_MAP_HOST_CMD 0x11 → `mutex_unlock`
+- release touches；msleep(50)；`ic_state=SUSPEND_OUT`；`pm_relax`
+
+`nt36xxx_panel_disabling()`：
+- `ts->panel_on=false`
+- if event_wq: `flush_workqueue(event_wq)`
+- return `nvt_ts_suspend(&ts->client->dev)` **同步**（不是 queued）
+
+### 1.4 关闭顺序（按 core）
+- `drm_panel_disable()` → 先 followers `panel_disabling`（触摸同步 suspend + SPI sleep）→ 再 `panel->funcs->disable` = `nt36523_disable`：
+  - 逐路 `mipi_dsi_dcs_set_display_off_multi`（0x28）
+  - 逐路 `mipi_dsi_dcs_enter_sleep_mode_multi`（0x10）
+  - `msleep(70)`
+- `drm_panel_unprepare()` → `nt36523_unprepare()`：
+  - `gpiod_set_value_cansleep(reset_gpio,1)`（断言）
+  - `if rails_kept return 0` → **不再断四条电源轨**
+
+## 2. 并发/锁/队列事实表
+
+| 对象 | 保护/串行 | 备注 |
+|---|---|---|
+| 所有 DRM atomic commit tail | modeset locks / CRTC commit lock；h2 后 `drm_mode_config_reset` 也在锁内 | h2 = c52d7f70d；此前 reset 在锁外（#161 及之前） |
+| panel_`prepared` | 检查在 `follower_lock` 外；锁内不复查 | DRM 约定 caller 持 modeset 锁；若并发调用会双重 prepare |
+| panel `follower_lock` | `drm_panel_prepare/enable/disable/unprepare` 都取 | 只保护 follower 列表和回调调用；不含 vars 的全部 |
+| touch `event_wq` | `alloc_workqueue("nvt-event-queue", …, 1)` | **max_active=1**：resume_work / suspend_work 串行 |
+| `ts->lock` | nvt_ts_resume/suspend、esd work、irq work、fw update 等都取 | 但 bTouchIsAwake 的 early check 在锁外 |
+| `ts->dev_pm_suspend` | 置 true/false 的 dev_pm_ops 无锁；irq thread 等待 completion | 若 500ms 超时，IRQ 读到 “system(spi) can't finished resuming procedure, skip it” |
+| ESD delayed work | `queue_delayed_work` 1500ms；`cancel_delayed_work_sync` on suspend；与 irq/fw 共用 `ts->lock` | 可能在屏幕正常扫描时后台重载固件 |
+| WDT 恢复 | `nvt_ts_work_func`（IRQ work）中，持 `ts->lock` 调 `nvt_update_firmware` | A 型；最近 h2 100轮 WDT0 |
+| `NVT_USE_MI_DRM_NOTIFIER` | **0**（无编译） | 触摸 resume 唯一入口 = panel follower |
+| `panel_on` | panel_enabled 置 true/panel_disabling 置 false | **全文件从未被读取**，仅写赋值——不是同步机制 |
+| panel reset GPIO | tlmm75，仅 panel driver 用 | 触摸节点只有 irq-gpios 39；无 reset-gpios → `ts->reset_gpiod=NULL`；共享复位线**排除** |
+| regulators | 仅 panel driver：首次开4轨，成功后 `rails_kept=true` 永不关；resume 不重新 enable | 触摸 IC 共享这些 rail（DTS 注释） |
+| DSI host | `msm_host->dev_mutex`；DSI IRQ 在 panel_prepare 前就 enable | dsi_err_worker 可能并行（现场测量为0） |
+
+## 3. 竞态候选逐项核对
+
+| # | 怀疑点 | 代码证据 | 判定 |
+|---|---|---|---|
+| P1 | 面板 reset/init 与 `drm_mode_config_reset` 并发 | #161 之前 reset 在 modeset 锁外；h2 移入锁内；#161(8轮内出条纹) vs #162 h2 100轮无条纹 | **已有一个强的正面修复**；机制仍需说明；不是面板特有代码 |
+| P2 | `drm_panel_prepare` 双重 prepare | prepared 检查在 mutex 前、锁内不复检（drm_panel.c:142等） | 只有调用者在无 modeset 锁下并发才可能；正常 atomic 路径串行 → **理论/低**；h2 让 reset 不再破坏此串行 |
+| P3 | 面板 & 触摸共享 reset GPIO | panel reset<tlmm75>，触摸只有 irq-gpios，无 reset-gpios；驱动 `reset_gpiod=NULL` | **排除** |
+| P4 | 触摸固件重载与 panel init 重叠 | follower 只在 panel prepare+enable 后 queue_work；`event_wq` max_active=1；NVT_USE_MI_DRM_NOTIFIER=0 | 正常顺序下**不重叠**（但 timing 依赖 core bridge 顺序，需日志再确认 enable 先后） |
+| P5 | panel en/dis 与 touch suspend/resume 并发 | `panel_disabling` 先 flush event_wq，再同步 `nvt_ts_suspend`；panel_enabled 先 flush 再 queue resume_work；follower_lock 串行 follower 回调 | 正常 DRM 路径**串行**；`bTouchIsAwake` plain 变量在临界区外读 → 只有非正常并发才危险 |
+| P6 | panel rail kept + reset sequence when unprepare | keep_rails=true 后 unprepare 只拉 reset gpio1，不断电；下次只 reset+init | **不是竞态，但状态假设强**；若 panel 需要真的掉电才清内部状态，可能残留。需与原厂断电行为对照。 |
+| P7 | ESD delayed work 重载固件与显示并发 | 1500ms delayed work；esd_check 在触摸事件后 true；在 ts->lock 内 update firmware；与 panel prepare无同级锁 | **真实可并发**（display active）。若条纹在持续亮屏任意时刻出现可能是它；观测多为点亮瞬间时分，未定。 |
+| P8 | WDT recovery 与 panel init | only in nvt_ts_work_func, ts->lock; recent 100轮 WDT=0 | 当前无证据（A 型相关） |
+| P9 | `dev_pm_suspend` / completion race | irq work 取 ts->lock 后 wait completion 500ms；nvt_pm_resume 不休锁直接 complete | 超时只丢一次读；无 stripe 证据；需要 PM callback 顺序日志 |
+| P10 | DSI power_on 失败后仍会调 panel_prepare | `dsi_mgr_bridge_pre_enable` 返回 void，power_on ret!=0 只 dev_err return；core 不因 pre_enable失败停止 | 无 error日志（正常 B 现场 dsi_err=0）；低 |
+| P11 | init_sequence 无读回/状态校验；只有末尾2 delay | 456条写，仅 accum_err；没有 DCS read | 不是竞态，是缺口：DCS错误只能靠 transport error；若 panel 内部没接受，软件不知。 |
+| P12 | rails never disabled → touch MCU never loses firmware but still reload | rails_kept; `nvt_ts_resume` still `nvt_update_firmware` 每次 | 可能冗余；未必竞态。每次 resume 重传 firmware 在 display active 前(?)；需 measure start vs DSI video |
+
+## 4. 下一步最值得做的核对（尚未做）
+1. **确认 DSI host_enable(video) 与 panel_enable(touch resume) 在真实日志中的先后**（补打印/读取 dmesg — 目前 clean baseline 去掉了 ORDER 诊断）。
+2. 查 P6：`rails_kept` 是 #151 引入，用断电改保留 rails 是 vendor 原样？对比原厂 suspend/unprepare 是否掉电再上电。如果原厂每轮掉电，我们的 keep_rails 可能让 panel 内部某些数字状态不复位 → 条纹的“残留易感”。
+3. 查 P7：测量 ESD work 是否在 B 条纹窗口里跑过（clean baseline 需加一条 print 或在 debugfs 计数；当前是 NVT_LOG debug 可能 KERN_DEBUG 已关）。
+4. 对 bridge enable 顺序的 DSI vs panel 做记录。
+5. 对 known h2 修复尝试写清“为什么与面板相关”：reset inside locks eliminates concurrent state reset during commit / panel prepare.
