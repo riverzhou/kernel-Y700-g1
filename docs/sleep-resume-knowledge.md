@@ -666,3 +666,9 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - baseline = clean#151(504871665)+v4(809f5847d)+h2（ac16bd316，提交信息改为 drm/atomic-helper 风格）；无调试打印（diff grep RTDBG/ORDER/T5/T7/DSI_CFG=0）。
 - image `boot-y700-7.3.10-s2idleb1.img` SHA 93c674d3…，UTS #164，boot 11:37:32；gdm/graphical active、river 自登录 tty2。
 - 用户确认后刷入并部署 clean samplers + manual50c（succ0→50，sleep6）做最后50次半手工验证；本基线下若完成50轮无条纹，则按用户指示暂时告一段落。
+
+## 57. 2026-12-27 11:41–11:51 新 baseline #164 最后50轮半手工验证完成
+- manual50c start 11:41:53 succ0 → 11:51:36 succ50 → 11:51:42 done 50 rounds；fail0、dpmsOn。
+- **WDT=0、WARNING=0、BUG=0**；dpusampclean/fastclean/extrawatch 各50份（success1–50全部），dpusampclean n93–116、fastclean lines985–1289（完整）。数据下载约202.7MB到 work/s2idleb1-*。
+- 基線 tag `y700-7.3.10-s2idle-baseline` (ac16bd316), build #164, image s2idleb1 SHA 93c674d3…
+- 此前的 #162 h2 100轮 + DPMS-on正常；ctrl1 #163 succ6条纹+WDT。新 baseline #164 最终50轮无WDT/警告/数据异常。**待用户确认50轮屏无条纹后按指示暂时告一段落。**
