@@ -515,3 +515,11 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
   - DSI/PHY：s14 与 normal s6/s13 的 DSI全同（off0 timeout/intrctrl 差1样本后消失，读内边界相位）。PHY0 PLL 4 个校准寄存器不同（0x1b8 9e vs95, 0x1c0 7c vs95, 0x1f4 71 vs65, 0x218 9e vs95）；但 **normal success7 的值 9e/7c/65/9e**、success12 有 95/95/5f/95 → 自然波动，不是 stripe特异。
 - → 20Hz 全量仍找不到 stripe 特异。下一步 **fast transition sampler**（微秒级）：等 success 变化 2.5s，高频读 24 个关键 reg（DSI0/1 ctrl/status/timeout/intrctrl/clkstat；CTL0 TOP/FLUSH/ACTIVE；SSPP9 size；PHY status/mux/clk），只记变化。地址已用 busybox 验证：CTL0=ae01000+0x1000；SSPP9=ae01000+0x24000（0xae25000）；等。
 - 07:59 已启动 fastsamp4 + 调度第15次。
+
+## 37. 事故：第17次 s2idle 后自动重启 — 我们的 fork-probe fast sampler 引入（2026-12-27 08:04）
+
+- 第16次（#158）fastsamp got `code=killed status=7/BUS`：success变化后、DPMS-on前(/T7 27.020 前)读 /dev/mem DPU/DSI MMIO → SIGBUS。
+- 第17次改成 fork safe_probe 重试读同样 MMIO → 08:03:53 suspend entry 后没有 exit，08:04:29 重启；pstore空/无panic日志。
+- 前16轮无此前因；用户明确以前从未有休眠重启 → **测试代码造成**，非原问题。停止 fork probe。
+- 安全替代：DPU block 用 debugfs（ctld0 7008次/s；sampler4已安全16轮）；DSI/PHY /dev/mem从t0读在sampler4过了10+轮（但不确定完全安全）。
+- Post-reboot: /tmp tmpfs清空（sampler/logs丢失），success=0，启动仍#158。
