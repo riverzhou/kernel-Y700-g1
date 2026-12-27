@@ -4831,3 +4831,5 @@ SAMPLE_DONE 07:07:37
 - 用户提示此前也见过40轮正常，观察者效应证据不足；按约定b25正常后重启fastsamp5（started25）并调度b26。
 
 ### 2026-12-27 08:28:xx b26（succ=26）：正常；两个sampler OK → b27
+
+### 2026-12-27 08:28:54 b27（succ=27）：正常；dpusamp4 n=56；fastsamp5 changes=621 → b28
