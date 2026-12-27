@@ -611,3 +611,10 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 全程 #160：succ1→82；WDT0，WARNING0，RTDBG=165。第2..82有sampler数据；extrawatch从27起有。
 - 统计：历史诱发率模糊（#157 3/29、#158 2/16、#158后reboot14/41等）；若按~1/9，50轮无条纹概率~0.3%. 但用户有过去40轮正常经历，**仍不能定案**；是支持“inactive commit空runtime周期为B因素/根源”的强信号。
 - 该 msg_atomic skip 是诊断性改动（无 upstream; 含 pr_err），待清理成候选 fix、并考虑再确认。
+
+## 49. 2026-12-27 10:33 **#161 clean candidate 上仍出现 B** — skip-inactive-commit 不是充分修复
+- #161=504871665+v4(809f5847d)+clean skip(3a8387796), no debug prints; boot10:26:05, auto-login river GNOME normal.
+- 10:31 manual50c(sleep6) start；10:33:13 **success=8 后用户看到条纹**（用户随后说“又出现条纹了…自动关机了”；自动关机是manual50c 6s后suspend），并非重启。
+- 之后用户按 power 到 succ9/10；10:35:29 harness caught succ10、stop manual50c；设备保持醒着。已收 dpusampclean/fastclean/extrawatch success1..10（39.6MB）；WDT0 WARNING0。
+- success8 fastclean: ctrl171→173=248.0ms；events1081；status0/fifo/clk 分布与7/9/10同型；extrawatch danger0/safe正常/core_clk460MHz/perf0/hwlog1；runtime_status 的首帧“全active”与别轮相位差，不足信号。
+- → **#160 的50轮无条纹不可重复；skip 不是充分修复**。该候选撤销。可能“50轮正常”是运气或 debug printk 的观察者效应。

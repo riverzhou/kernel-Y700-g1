@@ -4897,3 +4897,5 @@ SAMPLE_DONE 07:07:37
 
 ### 2026-12-27 10:18 #160 rt1 自动50轮（succ32→82）用户目视无条纹 → 强支持信号（未定案）
 - 用户“50轮跑完了，没有条纹屏”；最终succ82 WDT0 WARNING0 RTDBG165；autoloop50 done。
+
+### 2026-12-27 10:33 #161 clean candidate（v4+skip）succ8 条纹 → skip假设推翻；manual50c stopped at succ10
