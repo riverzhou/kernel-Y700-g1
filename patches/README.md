@@ -395,3 +395,12 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
 
 - 元宝子代理核验：Muhammad Usama Anjum 2025 MHI keep-DMA series v1/v2 从未合入，Greg KH 明确反对，Baochen 反对保留 BHI；chaning device context 有 rp/wp stale 风险。
 - WSL revert 78cf71ced = edda7648b → **#140 / no0069**。去0069后 SMMU fault 仍出现（20:07:11）→ 不是直接原因。patches/0069 文件删除。
+
+## 候选 patch（未最终）— 2026-12-27
+
+### 0090-drm-atomic-helper-hold-modeset-locks-across-resume-reset.patch
+- 来源：WSL `y700-h2` 分支 `c52d7f70d`（父 `809f5847d` = clean #151 + v4）。
+- 改动：`drm_atomic_helper_resume()` 中把 `drm_mode_config_reset(dev)` 移到 `DRM_MODESET_LOCK_ALL_BEGIN(dev,ctx,0,err)` 之后，即在持有 modeset 锁时做 reset。
+- 理由：#151（不含 h2）的 clean candidate 在 s2idle succ=8 出现条纹，随后普通 DPMS on 又出现（#161）；#162 h2 在用户确认下 **succ1→100 连续100轮 s2idle 无条纹**，WDT0/WARNING0/BUG0。`drm_mode_config_reset` 的 crtc/plane reset 会 free 旧 state 再重建；原代码在锁外做，可能与并发 commit 竞争。本补丁把它串行化。
+- 状态：**候选/未定案**。需要更长期/对照验证与动态机制证据；不改动 panel/DSI init 时序。原有 #151 的 rails_kept 行为、v4 补丁均保留。
+- 设备当前 boot：`#162` 即 clean #151 + v4 + h2（无调试点）。
