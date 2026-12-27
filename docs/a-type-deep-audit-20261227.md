@@ -115,10 +115,10 @@
 
 - **P1 DTS**：删掉 `&pm8150l { labibb { compatible="qcom,pmi8998-lab-ibb"; ... } }`；在根节点建 `lab`/`ibb` 两个 `regulator-fixed`（`regulator-always-on; regulator-boot-on;`，无 GPIO、无电压写），panel 的 `lab-supply`/`ibb-supply` 仍指向这两个 label。理由：与 vendor 的“AB/IBB 软件 only、硬件 SWIRE”语义一致，Linux 不再写 0xdc46/0xde46；`always-on/boot-on` 防止 fixed regulator 注册后无人使用而被 regulator late cleanup 关掉。注意：r4 同时禁用了 labibb 节点，不能简单用 late cleanup 解释 r4 花屏；这里只是防止新方案自身踩 late cleanup。
 - **P2 panel driver**：删除 `rails_kept` 字段和 keep_rails 分支；`prepare` 恢复 vendor 顺序 vddio→20ms→vdd→lab→ibb→20ms→reset→init，`unprepare` 恢复逆序 disable。`lab/ibb` 是 fixed always-on，disable 为 core no-op；`vddio/vdd` 是真实 RPMH LDO，会重新 power-cycle。
-- **P2 同补丁的 off timing**：`nt36523_disable()` 改为 `0x28→msleep(10)→0x10→msleep(120)`，与 vendor `qcom,mdss-dsi-off-command` 的 10ms/120ms 对齐（原主线为两条命令后只 msleep(70)）。
-- **P3（未做，建议单列）**：按 vendor 的 KTZ8866 `lcd_set_bias` 序列建模/恢复 LCD bias 上下电（0x0c=0x28、0x0d=0x1e、0x0e=0x1e、0x09=0x9c→21.5ms→0x9e；关 0x9c→21.5ms→0x98→215ms；hw_en gpio 62 随面板开关）。不要与 P1/P2 混为一次验证。
-- **P4（未做，低优先）**：在 panel init/首帧后补 vendor `fps120` 命令（`0x2a/0x23=0x0d`、`0x26/0x01=0x30`、回 0x10）。vendor 只在切 120 时发，不是每次 resume；不太像 A 根因。
-- 构建验证：WSL `y700-a-candidate` 用独立 `build-a-candidate` 得到 `BUILD_OK`（未打包/未刷机）；`Image` SHA256 `7854a323da555b00dff919f59fa8e655baeb5a6bd75b7b5e81d454c37fd244d6`，DTB SHA256 `f48794d8fa9a5be0789709e1b5b51d8cc065de18f185d3c0ef7c5d5fd320d22a`。DTB 反编译确认 fixed lab/ibb 存在、pmi8998-lab-ibb 消失。**review 发现并修正**：`regulator-fixed` 运行时要求 min==max（`drivers/regulator/fixed.c` 会以 “Fixed regulator specified with variable voltages” 拒绝 4.6–6.0V 范围），故 fixed lab/ibb 改为 min=max=4.6V；不能照抄 vendor supply 的 variable range。
+- **P3 panel off timing（已做，独立提交）**：`nt36523_disable()` 改为 `0x28→usleep_range(10000,11000)→0x10→msleep(120)`，与 vendor `qcom,mdss-dsi-off-command` 的 10ms/120ms 对齐（原主线为两条命令后只 msleep(70)）。10ms 用 usleep_range 以避免 checkpatch 的 msleep<20ms 警告；review 确认 `nt36523_disable` 时 DSI 链路仍 enabled（bridge disable 先调 panel，DSI bridge 只有 post_disable），0x28/0x10 会发出。
+- **P4（未做，建议单列）**：按 vendor 的 KTZ8866 `lcd_set_bias` 序列建模/恢复 LCD bias 上下电（0x0c=0x28、0x0d=0x1e、0x0e=0x1e、0x09=0x9c→21.5ms→0x9e；关 0x9c→21.5ms→0x98→215ms；hw_en gpio 62 随面板开关）。不要与 P1/P2/P3 混为一次验证。
+- **P5（未做，低优先）**：在 panel init/首帧后补 vendor `fps120` 命令（`0x2a/0x23=0x0d`、`0x26/0x01=0x30`、回 0x10）。vendor 只在切 120 时发，不是每次 resume；不太像 A 根因。
+- 构建验证：WSL `y700-a-candidate` 用独立 `build-a-candidate` 得到 `BUILD_OK`/`BUILD2_OK`（未打包/未刷机）；最终 `Image` SHA256 `f947cc9de89b013b010be2628897118e2ddf9f1f7835586aa59e7764748582f9`，DTB SHA256 `f48794d8fa9a5be0789709e1b5b51d8cc065de18f185d3c0ef7c5d5fd320d22a`。DTB 反编译确认 fixed lab/ibb 存在、pmi8998-lab-ibb 消失。**review 发现并修正**：`regulator-fixed` 运行时要求 min==max（`drivers/regulator/fixed.c` 会以 “Fixed regulator specified with variable voltages” 拒绝 4.6–6.0V 范围），故 fixed lab/ibb 改为 min=max=4.6V；不能照抄 vendor supply 的 variable range。随后把 off timing 拆成独立 commit，10ms 等待改 usleep_range(10000,11000)，补 commit message body/Signed-off-by。
 
 ### 6.3 风险与边界
 
@@ -140,7 +140,8 @@
 
 ### 6.5 候选验证计划（**只写计划，未执行；用户要求不再做试验**）
 
-- 预测：若根因是主线 `qcom-labibb` 清 SWIRE_RDY/直接写 0xdc46，P1 就应使 `0x3F061 bit2` 不再偶发掉 0；若还涉及缺 vddio/vdd power-cycle，则需 P1+P2 才能消除 A 型。两者都基于 vendor 一手语义，但都未实机验证。
-- 最小验证（仅在用户以后明确允许时）：只写 boot_a 刷候选 boot（保留 #164/s2idleb1 回滚），先确认 `uname` 为新构建、dmesg 无 `qmi8998-lab-ibb`/`qcom-lab-ibb` probe、出现 fixed lab/ibb；用与 #164 相同的 100–200 轮 s2idle loop（RTC、屏幕保持 active、低亮度）记录 `nvt_check_fw_reset_state` timeout/WDT 计数、`0x3F061 bit2` 采样、display/DPMS 恢复、suspend_stats。若 100+ 轮 NVT timeout/WDT=0 且 0x3F061 bit2 不再掉 0，才可进入更大样本确认；否则按 P1-only / P1+P2 / P3 KTZ8866 bias / P4 fps120 逐项定位，不要一次堆改动。
+- 预测：若根因是主线 `qcom-labibb` 清 SWIRE_RDY/直接写 0xdc46，P1 就应使 `0x3F061 bit2` 不再偶发掉 0；若还涉及缺 vddio/vdd power-cycle，则需 P1+P2 才能消除 A 型；off timing 差异是否必要由 P3 单独评估。三者都基于 vendor 一手语义，但都未实机验证。
+- 最小验证（仅在用户以后明确允许时）：只写 boot_a 刷候选 boot（保留 #164/s2idleb1 回滚），先确认 `uname` 为新构建、dmesg 无 `qmi8998-lab-ibb`/`qcom-lab-ibb` probe、出现 fixed lab/ibb；用与 #164 相同的 100–200 轮 s2idle loop（RTC、屏幕保持 active、低亮度）记录 `nvt_check_fw_reset_state` timeout/WDT 计数、`0x3F061 bit2` 采样、display/DPMS 恢复、suspend_stats。若 100+ 轮 NVT timeout/WDT=0 且 0x3F061 bit2 不再掉 0，才可进入更大样本确认；否则按 P1-only / P1+P2 / P3 off timing / P4 KTZ8866 bias / P5 fps120 逐项定位，不要一次堆改动。
+- review（a-static-audit）确认 fixed min=max 后代码/DT/顺序无功能错误；已补 commit message body、Signed-off-by，把 P2/P3 拆开，10ms 改 usleep_range。唯一未决实机风险：r4 曾出现“无 lab/ibb supply 后重启花屏”，若其实是没有 qcom-labibb 的 0x46 enable 就没偏置，fixed 不写硬件可能重演；因此验证应先 P1-only 短轮并目视确认 boot 显示，再 P1+P2，保留 #164 回退。
 - 对照：需要保留 #164 同条件失败率作为基线；不要改亮度/测试频率/唤醒方式，否则失去可比性。
 - 安全：不改电压/电流/时钟数值；不刷 slot b、dtbo、vbmeta；不恢复 r4；候选只从 `y700-a-candidate` 构建，未验证前不写正式 `patches/` 或 master。
