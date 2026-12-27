@@ -38,7 +38,7 @@
 
 ## 4. 阶段 A（P1-only）步骤
 
-1. 构建 P1-only（WSL 分支 `y700-a-p1`，commit `3c4190855`；独立 `build-a-p1`）；核对 Image/DTB SHA。
+1. 构建 P1-only（WSL 分支 `y700-a-p1`，commit `3c4190855`；独立 `build-a-p1`）；已得到 Image SHA256 `17db44b8…`、DTB SHA256 `f48794d8…`；boot 镜像 `artifacts/boot/boot-y700-7.3.10-p1only.img` 32,804,864 B，SHA256 `b43b303c5acb49a4ebf3e5bf69a5c42296c7dc1c732a075927748aaf68987609`。
 2. 刷机前：确认设备当前 #164、`boot_a` 大小 100,663,296 B、回滚镜像 `artifacts/boot/boot-y700-7.3.10-s2idleb1.img` 可用；只写 `boot_a`，回读 SHA，真实重启。
 3. Boot 安全确认：
    - `uname -a` 新构建；dmesg 无 `qcom-lab-ibb-regulator`/`pmi8998-lab-ibb` probe，fixed `regulator-panel-lab/ibb` 存在；

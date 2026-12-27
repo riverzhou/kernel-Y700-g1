@@ -5181,4 +5181,5 @@ SAMPLE_DONE 07:07:37
 
 - 用户明确授权“全权充分授权给你做全面的试验，恢复目标自动执行”，要求彻底想清楚、制定详尽测试计划、有条理地全面测试、争取一次性把问题搞清楚和解决。
 - 已恢复 goal active；新增 [A 型硬件验证计划](a-type-hardware-test-plan.md)：先 **P1-only**（fixed SWIRE rails，保留 rails_kept/旧 off timing）150 轮，再 **P1+P2+P3** 最终组合 150–200 轮；如 P1-only 命中则用 P1+P2 / P1+P3 单变量隔离 P2/P3；P6 只作为独立错误路径硬化，不混入根因判定。统一循环使用 `adiag_loop_base.sh` 同条件（RTC 30s、brightness 1、8s post-resume、stop on NVT timeout/WDT）。
-- 当前设备：`<IP>:<port>` 的 root key 可达，uname `7.3.10-y700 #164`，uptime 3h，mem_sleep `[s2idle]`，boot 后 suspend success/fail=0/0，电池约 53%；进入测试前屏幕 DPMS Off/背光灭，loop 会 unblank 并设 brightness=1。设备未刷机；P1-only 正在独立 `build-a-p1` 构建。
+- 当前设备：`<IP>:<port>` 的 root key 可达，uname `7.3.10-y700 #164`，uptime 3h，mem_sleep `[s2idle]`，boot 后 suspend success/fail=0/0，电池约 53%；进入测试前屏幕 DPMS Off/背光灭，loop 会 unblank 并设 brightness=1。
+- P1-only 已构建并打包：WSL `y700-a-p1`（commit `3c4190855`），`build-a-p1` Image SHA256 `17db44b8cda1341467955c167642e7a471020c6337aa66112812458328f59d79`、DTB SHA256 `f48794d8fa9a5be0789709e1b5b51d8cc065de18f185d3c0ef7c5d5fd320d22a`；`artifacts/boot/boot-y700-7.3.10-p1only.img` 32,804,864 B，SHA256 `b43b303c5acb49a4ebf3e5bf69a5c42296c7dc1c732a075927748aaf68987609`。刷机前 boot_a 前 32,804,864 B SHA256 核对为 #164 `93c674d3…`；只写 boot_a，保留 #164 回滚。
