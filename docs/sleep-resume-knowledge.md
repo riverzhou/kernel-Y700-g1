@@ -657,3 +657,6 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 随后 PM exit 11:31:42.5 succ7、11:31:54.6 succ8、11:32:06.0 succ9（用户说条纹后没继续开；可能是我请按一次电源让它醒时多按的3次；需问用户7/8/9屏是否正常）。
 - #163 kernel（clean#151+v4, 809f5847d）boot 11:23:31；ctrl1 succ9；WDT=2（两行含WDT?），WARNING0 BUG0。数据1–9已下载 work/ctrl1-*（36.3MB）。
 - **单变量对照**：#163（无h2）succ6 条纹+WDT；#162 h2（same base+h2）100轮s2idle无条纹+WDT0 + DPMS-on正常。h2 now 有真正的同基线对照支持。
+- **后续确认（11:35）**：用户说 succ7/8/9（11:31:42/11:31:54/11:32:06）这3次唤醒屏幕**都正常**。
+- → ctrl1 #163（无h2）在succ6出条纹+B/WDT，之后重启点亮3次正常，符合B型间歇性（重新初始化可恢复）。
+- 完整单变量对照：#163(ciean#151+v4) succ6 stripe+WDT；#162(same+h2) 100轮无stripe/WDT0 + DPMS-on正常。#161的skip混淆已不适用。**h2 的因果证据已强（静态机制：锁外reset free/realloc atomic state + 对照复现）**。
