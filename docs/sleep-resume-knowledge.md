@@ -540,3 +540,14 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 ### 38.1 b41 20Hz 全量对照（b40 normal）
 - 对齐 first173（idx12/54）：差异只有 dsppd0-3（未用动态）、intfd1/2计数(±1)、phy0_pll1行(校准)、sspp/9 fb基址+计数器。
 - sspp9 [24010] 0x030a3000 亦见 normal s10；正常轮有0x010a3000/0x020a3000/0x030a3000 三种（地址轮换）。计数240d0/e0/f0同属动态。→ 无条纹特异。
+
+## 39. 2026-12-27 08:55–09:00：s2idle 之后**普通 DPMS on 也能出条纹**（重大修正）
+
+- 08:52:00 b42 s2idle 正常退出；08:52:01.7 → T7 DPMS on / T5 / DSI_CFG2 正常；用户确认屏幕正常。
+- **08:55:03.198**（正好约3min后）普通 DPMS off（T7 en0 act0；panel_disable/unprepare）——空闲自动熄屏。
+- **08:56:22.566** 普通 DPMS on（T7 en1 act1 → T5 22.911 → DSI_CFG2 22.912）→ **用户确认条纹**。此时 succ=42，**没有新的 suspend**。
+- 条纹持续到 **08:59:23.158** 又一次空闲自动 DPMS off（约180s后）。09:00:23.445 用户按电源→普通 DPMS on → **这次正常**（用户确认）。
+- 即：**s2idle 正常之后的普通 DPMS off→on 也可能条纹，是概率性的**；不是 s2idle→首次 screen-on 专属。之前“纯 DPMS off→on 不出”应限定为“未经历 s2idle/该状态时”。
+- 08:56:49 抓到活体快照 `work/live-stripe42.txt`（430KB，26s after on）：与 normal active 稳态比仅动态值差异（DSPD/INTF计数、PLL校准、SSPP地址/计数），DSI ctrl=173；danger=0，safe正常，core_irq正常，core_clk460MHz，无WDT。**即条纹持续期间状态仍 normal**。
+- 09:00:23 正常 DPMS-on 已由 watcher 捕获：`work/dpmsfast-watch42.txt`（3kHz，1468 changes，20s）、`work/dpmsfull-watch42.txt`（20Hz全量24.8MB）。首次可在 DPMS-on（非 s2idle）路径取 3kHz。
+- 08:56:22 那次条纹 DPMS-on 的 3kHz没有采到（success 没变，原 sampler 不触发）——只有26s后 live快照。09:00 这次是 normal。

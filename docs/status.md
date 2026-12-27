@@ -4872,3 +4872,7 @@ SAMPLE_DONE 07:07:37
 - 之后背光又灭，用户按电源键亮；未再suspend/重启。
 
 - b41 20Hz全量已与b40对比：仅dsppd/INTF计数/PHY PLL校准/sspp地址计数；sspp地址030a3000在normal s10也出现 → 无信号。继续b42。
+
+### 2026-12-27 08:56 新发现：s2idle 后普通 DPMS off→on 也可以条纹（08:56 条纹；09:00 正常）
+- 08:52 b42 s2idle 正常退出并 on 正常；08:55:03 idle DPMS off；08:56:22 普通 DPMS on→条纹（succ=42不变）；08:59:23 idle off；09:00:23 按电源普通 on→正常。
+- 已存 live-stripe42.txt；09:00 normal DPMS-on watcher: dpmsfast-watch42.txt (1468 changes) + dpmsfull-watch42.txt (24.8MB)。
