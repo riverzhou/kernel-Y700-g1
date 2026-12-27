@@ -731,4 +731,5 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - **H-MASK的90FA→113D0清mask路径被实测排除**：门控[0x2C4BE]=0且gp123A=0，90FA走直接返回。`gp13BC=0`排除cc70等0。3F061 PRE=04→MID=00证明bit2中途掉下。
 - **新关键**：0x38D43是`sub_AC6`专用递增计数；PRE AD→MID CD=+32，MID→TIMEOUT不再增长。AC6入口会置gp13BC=1/gp12F0=1；结合r7=1/38D40=3/13BC=0，最符合 **`cc9c`等gp13BC==1时，置1中断AC6停止或1被清0覆盖**（简称B等待）。若主循环曾在两次采样间看到1并进入cca8等C4A，随后又被清0，也能给出同快照；2s采样不能严格排除。下一步聚焦AC6中断源、约1s后停发原因及其与清0处理器的时序。
 - 观察者效应教训：#166曾每轮成功打印16行snapshot，延后IRQ造成一次`Unknown pen format id 0xBE`后的WDT，不是A现场；#167成功路径静默后11轮无WDT，命中才是真timeout。诊断只读snapshot未改超时/状态机；在timeout打印后立即停止测试，避免额外背光循环。
+- 由38D43停增推出的强候选：boot默认`int_mask2=0x29C1007C`含bit3/bit5（表项0x15c=9F6、0x164=AC6）等。bit2掉0使9F6条件`DF1C()!=0`成立→它调用`DE60(1)→EFBC→8D04→EFF2→8632(r0=2,r1=0,r2=6,...)`，后者E3AE清空int_mask2/3，关闭AC6/9F6；后面E330/E344只重开bit23/15，永远不重开bit5，于是AC6停增、gp13BC无人置1。此链条时间上与实测吻合。待读gp1324/DE60计数确认9F6是否真执行；根因则转向“谁令3F061 bit2在REK中途掉0”。
 - 静态阶段已收敛为可判别但缺值的决策问题，汇总见`docs/a-type-static-decision-table.md`：三处候选等待的判别变量、H-M(host依赖)/H-MASK(10CE掩码失联)/H-DISPLAY三个假设及最小只读诊断集合已列表。没有新运行时值前不再把假设升级为根因；A仍开放。
