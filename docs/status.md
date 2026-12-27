@@ -5155,3 +5155,4 @@ SAMPLE_DONE 07:07:37
   - `306e8a4a7` P1 DTS：删除 `qcom,pmi8998-lab-ibb` 绑定，在根节点用两个 `regulator-fixed`（`always-on; boot-on;`，4.6–6.0V）建模 SWIRE 控制的 lab/ibb；panel supply 仍指向 lab/ibb label。
   - `815ef49be` P2 panel：删除 `rails_kept`，恢复 vendor 顺序 vddio→20ms→vdd→lab→ibb→20ms→reset→init；`nt36523_disable()` 改为 `0x28→msleep(10)→0x10→msleep(120)`。
   - 补丁导出到 `work/a-type-candidate/`；候选内核/DTB 用独立 `build-a-candidate` 构建 **BUILD_OK**（未打包、未刷机）：`Image` 52,852,744 B，SHA256 `7854a323da555b00dff919f59fa8e655baeb5a6bd75b7b5e81d454c37fd244d6`；DTB 182,710 B，SHA256 `200ddd459c3377836225125978a5c72da26dd4023b7a1530000c12d032ff1c00`。DTB 反编译核对：`regulator-panel-lab/ibb` 存在、`pmi8998-lab-ibb` 已不存在；面板 `lab-supply`/`ibb-supply` 指向 fixed rails。**没有实机验证，不能称已修复。**
+- 候选验证计划（**未执行**，用户要求不再做试验）见 `docs/a-type-deep-audit-20261227.md` §6.5：仅当用户以后明确允许时，才只写 boot_a、保留 #164 回滚，用同条件 100–200 轮 s2idle 检查 NVT timeout/WDT 与 0x3F061 bit2；未验证前不写正式 patches/master。
