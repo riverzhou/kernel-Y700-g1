@@ -4950,3 +4950,4 @@ SAMPLE_DONE 07:07:37
 - 追gp13EC来源：894→8620→DFC6读0x3F00E事件位，归因返回1..0xF或读3F01A bit1得0x11/否则0x18，存入gp13EC并清3F00E/3F01A，然后调15AC。因此1151C开哪些mask由本次TDDI事件号决定。DFC6跨IDA函数边界，需读e012..e0e6全部控制流。旧timeout未采gp13EC/3F00E，无法判定其分支；不新增实验。
 - 整理1151C分支：state3/4/6且sel1走E344(1)+E330(1)ret8；state8 sel2仅event6/9(DF1C2)/17(2296false)直接ret8，否则先清mask再ret8；state9/11 sel2先E330(1)，event6/7/17(2296false)ret8否则清mask ret8；stateA sel2/3 ret8；其余ret1。ret8会绕过15AC的99C4/8F14重开E344路径，因此候选失联需满足“清mask+跳过INIT但仍走到CC18”；无gp13EC/r6状态数据不能证实。A仍未解。
 - 补读7CD8：99C4先4002→7CD8→8BD0→81E8→A0→8F14。7CD8把gp13BC/1410/1464分别初始化为38D30/31/32，两个门字节初值2，state0，gp159E清0、gp1547置1；未写gp13C4。初值2不是完成态，正常启动由9176写13BC=1后靠异步服务翻转；最终三候选仍待运行时数据。
+- 补齐4002/8BD0/81E8：4002在DF1C==2时先循环等gp13BC==0（排空上次握手），满足gp1243=1/C4=A/gp1242=0时写C4=D、gp1519=1、89FE上报；timeout已到A1/event66说明这次排空已通过。8BD0/81E8是初始化包装，内部子函数未全读，不计入已读。
