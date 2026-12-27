@@ -5142,6 +5142,7 @@ SAMPLE_DONE 07:07:37
   - **新增 SWIRE_RDY 证据**：公开 downstream `qpnp-labibb-regulator.c` 定义 `IBB_ENABLE_CTL_MASK=BIT(7)|BIT(6)`、`BIT(6)=SWIRE_RDY`、`BIT(7)=MODULE_EN`；主线 `qcom-labibb` 的 IBB descriptor `enable_mask=0xC0`、`enable_val=0x80`，`regulator_enable(ibb)` 会清 bit6 并置 bit7。vendor `qpnp-amoled` 从不写 0xdc46。若硬件 SWIRE 已置 bit6，主线读回 0xC0 而 `is_enabled` 期望 0x80 就会 timeout；同时清 bit6 可能破坏 SWIRE 控制。这是 r3 timeout 与 A 型结构性候选的进一步支持（来源：LineageOS OnePlus SM8250 的 `qpnp-labibb-regulator.c`；不是 Y700 原厂源码，但位义与主线 qcom-labibb 寄存器定义一致）。
   - 原厂 01.dts 也有 `qcom,lcdb@ec00`，但 `status="disabled"`，且 display 的 lab/ibb supply 指向 ab@de00/ibb@dc00；不能用 PM8150L LCDB 替代 Y700 的 AMOLED AB/IBB 路径。
 - 以上更正已同步到 `docs/a-type-static-decision-table.md` §12；旧 §9–§11 中依赖 3F042=00 的结论不再作为已证事实。
+- 20:1x 追加：`fw-semantics` 用现场值走完 `sub_10CE` 在 `DF1C()!=2` 的路径（`3F07F=07→93C6=0`、`gp1131=1→2296=1`、`gp13BC=0`、`3F403=0`、`3F7CC=0`、`3F7F1 bit0=0`、`38D44=B0`），它在 `1158→117E→11C0(1058 早退)→11DA→120A→125E→12F8` 正常返回，**不经过 24C2/433A 等待**；“CPU 卡在 10CE mailbox/433A”候选明显削弱。保留 gp1514 未采样、其它 ISR/更深函数未排除。冻结后约 60ms 仍有 `3F00E=0x10`，说明 TDDI 显示核仍产生事件，不是整个 TDDI 完全死，更像 AC6 中断源/送达被模式切换关掉。10CE 可通过 mailbox/3F28x/3F050 间接影响 TDDI，但没有证据改 `0x3F061`。
 
 ### 2026-12-27 20:0x 元宝/静态子代理收尾；候选修复分支 `y700-a-candidate`（未刷机）
 
