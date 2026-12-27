@@ -232,3 +232,22 @@ BFS(IDA CodeRefs) 最短路：
 - `sub_10D8A`→ ifcall sub_10DE0（未读）
 - `sub_3FA4` 操作 0x3F7F8/7FC/7CD、gp-123F、0xC8 循环及 BC5A；`sub_431A` 看 gp-1131==1 调 sub432C(0x2C290) else 0x2C218（未读 432C）。
 - 结论：失败可能是多个自旋点之一（0x3F403、0x38D42==0x8F、0x3F7CB ack、0x2FEF0==0x32、gp13C4==0xA、gp13BC==1）；旧日志只有部分值，静态无法唯一确定。
+
+### 2026-12-27 12:28 继续逐行：432C/10DE0/BC5A/DEB4/E48C/11278/11370/D2C2/96A6/93A8
+
+- `sub_432C`: 按 r0 索引读 `r1[2*r0]`，`(val-0xA5)<1` 判断是否==0xA5（返回bool）。
+- `sub_10DE0`: 调 sub_10C78；若 r6==1 置 r0=r6（继续到10DEE未读）。
+- `sub_BC5A`: 参数 n→延时循环（milliseconds/?? 计算），每轮写0x55到0x3F04A；r0==0则跳过。
+- `sub_DEB4`: 写0x3F06A：`xlsb r0` 清除bit0，再或入 r0 bit0 → 设置/清除0x3F06A bit0，并保存 OR 后的值到 `[0x3F06A]`。
+- `sub_E48C`: `r0 = (r0<<5)|r1` 写 `0x3F042`。
+- `sub_11278`（`11432` state4 的处理）：
+  - `if gp-1818 < gp-151A return`；否则把 [gp-1464+1] 设为4并 sub_F506
+  - call sub_93A8；若返回非0或 gp-153B∈{4,5}...
+  - 看 gp-F5E==1 则在一堆 gp-1314/sub_8632 循环（直到 gp-1314==0）；否则 sub_D3F8
+  - 然后 sub_2296 分支：1→根据 gp-153B/gp-17C4 调 sub_DEDA 多组参数；0→sub_DEFE
+  - finally call sub_229E/sub_22B6/..., gp-1410=1, sub_8632
+- `sub_11370`（state6 处理）：设 state6、sub_F506、sub_F5AE（0x38D40==?），清 gp-14DC，置 gp-13BC/gp-1410=1、gp-1523=1；若 gp-1588==1 则 sub_8D04→sub_D0C4→sub_8632。
+- `sub_D2C2`: 写 0x2C4CC+..., sub_D2FA/9672；state9；sub_F506→**sub_1171C**；之后设标志/BCCC。→ state 路径可直接到 1171C（gp13C4=0xA 的生产者）。
+- `sub_96A6`: 调 sub_9646 延时（gp-1816*0x186A0 参数）
+- `sub_93A8`: `if gp-F5E==1 return 1; else return (1 < gp-1575)`（bool）
+- 仍未读：DB3C/E3AE（大）、D0C4、DEDA、DEFE、D3F8、10C78、10DEE、10CE...等；198可达列表继续推进。
