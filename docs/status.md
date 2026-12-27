@@ -4752,3 +4752,7 @@ SAMPLE_DONE 07:07:37
 - 用户：条纹 黑屏 亮背光；无WDT → 纯B。
 - DSI-first 对照 s6/s13：ctld0同normal(artifact已解)；PHY PLL校准差异同 normal s7 波动 → 无stripe特异。
 - 新增 fastsamp4（success变化后2.5s，24个关键reg高频变化记录）；已调度第15次。
+
+### 2026-12-27 08:00:52 #158 第15次（succ=15）：正常；fastsamp被logind session清理杀 → 改 systemd-run service
+
+- 20Hz captured15 n=57。fastsamp success15 0字节：journal 08:00:52 "Removed session 55"（启动它的SSH会话），suspend后唤醒才清理，带走了同cgroup的fastsamp → 不是代码问题（压测34kHz OK）。已用 `systemd-run --unit=y700-fastsamp` 启动独立service，并触发第16次。
