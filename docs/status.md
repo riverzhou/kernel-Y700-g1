@@ -4928,3 +4928,5 @@ SAMPLE_DONE 07:07:37
 ### 2026-12-27 11:38 新 clean baseline #164：tag y700-7.3.10-s2idle-baseline (ac16bd316)，镜像 s2idleb1 SHA 93c674d3…；已刷，部署 sampler+manual50c(succ0→50) 开始最后验证
 
 ### 2026-12-27 11:51 新 baseline #164 最終50轮半手工验证完成 succ0→50：fail0/WDT0/WARNING0/BUG0，数据全；待用户目视确认
+
+### 2026-12-27 11:51 #164 50轮无条纹，但 succ50 NVT A1 timeout +黑屏；DPMS off→on 恢复（用户“亮了”）；A型仍未解

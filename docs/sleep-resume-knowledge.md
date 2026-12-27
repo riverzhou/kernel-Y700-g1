@@ -672,3 +672,9 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - **WDT=0、WARNING=0、BUG=0**；dpusampclean/fastclean/extrawatch 各50份（success1–50全部），dpusampclean n93–116、fastclean lines985–1289（完整）。数据下载约202.7MB到 work/s2idleb1-*。
 - 基線 tag `y700-7.3.10-s2idle-baseline` (ac16bd316), build #164, image s2idleb1 SHA 93c674d3…
 - 此前的 #162 h2 100轮 + DPMS-on正常；ctrl1 #163 succ6条纹+WDT。新 baseline #164 最终50轮无WDT/警告/数据异常。**待用户确认50轮屏无条纹后按指示暂时告一段落。**
+
+## 58. 2026-12-27 11:51 #164 50轮后：无条纹，但 succ50 出现 A 型 NVT timeout + 黑屏
+- 11:51:38.958 `nvt_check_fw_reset_state retry=201 buf[1]=0xA1 0x66 0x2B 0x23 0x20`；`nvt_ts_resume: firmware not NORMAL_RUN (ret=-1)`（A型 timeout，不是WDT；WDT/Recover count0）。
+- 用户报告“50轮跑完没条纹”，随后“黑屏了，屏幕点不亮了”。系统仍活：dpms=On、bl_power=0、brightness628、gdm/gnome-shell active、ScreenSaver GetActive=false、session active。
+- 11:53:41 我通过 gdbus ScreenSaver SetActive true→false 做软件DPMS off→on：用户确认**屏幕亮了**。11:53:44 panel prepare重新log `reusing retained...`；之后无新的NVT error。11:53:59 dpms又Off（idle屏保重新熄屏）。
+- 结论：**B条纹没有出现（h2 50轮）；但A型 NVT timeout 仍复现且伴随黑屏**。软件DPMS重初始化可恢复显示。50轮并非完全无异常。
