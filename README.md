@@ -13,7 +13,7 @@
 
 > **2026-12-27 01:37 最新状态：kernel #140（已刷机）** — #140 = #138 去掉 0069（MHI keep-DMA）。0069 上游从未合入且被 Greg KH/Baochen 反对，已 revert（WSL edda7648b）；去 0069 后 SMMU fault 仍出现 → 不是其直接原因。patches/0069 文件已删除。
 > #135 = #134 + 0088（msm-next AHB clock 5d803e181196）；#134 = 完整删除 0076/0077 不合规 NVT panel reinit（0087）。#141–#144 只是已弃的诊断试验（NVT 20s wait / gate 读取），不产生正式 patch。
-> **当前唯一待办**：A 型（NVT timeout/WDT 根因，未解）；B 型（无日志横向色带，未解）。调研见 [docs/s2idle-ab-research.md](docs/s2idle-ab-research.md)；社区清单 [docs/sm8250-community-fixes.md](docs/sm8250-community-fixes.md)、审核矩阵 [docs/sm8250-community-audit.md](docs/sm8250-community-audit.md)。
+> **当前唯一待办**：A 型（s2idle resume 后全黑屏；NVT timeout/WDT 根因未解）。B 型（无日志横向色带/条纹）已由 0090/h2 修复并经用户 150 轮确认，不再调研。调研见 [docs/s2idle-ab-research.md](docs/s2idle-ab-research.md)；社区清单 [docs/sm8250-community-fixes.md](docs/sm8250-community-fixes.md)、审核矩阵 [docs/sm8250-community-audit.md](docs/sm8250-community-audit.md)。
 > A 诊断（#141/#142）：卡 A1 时等 20s 仍 `state=0xA1` 不动 → 不是等得短，是固件 REK gate 死等。gate 读数：成功 PRE/OK 的 0x3F061 bit2=1（mode2）；timeout 0x00（sub_DF1C 返回1）；其余 gate 值相同。语义未公开。
 > B 现场：19:50:47 与 15:05 条纹都在 resume 同秒见 10/20 条 QCA6390 WiFi SMMU context fault（SID 0x1c01）；但 display 与 WiFi 不同 IOMMU group，之后同类 fault 无条纹确认 → 因果未证。
 > 最高原则：**禁止非通行/非合规 hack；优先给社区/上游做可贡献的修复**（AGENTS.md §0、docs/lessons-learned.md）。
