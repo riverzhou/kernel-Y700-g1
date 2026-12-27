@@ -523,3 +523,16 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 前16轮无此前因；用户明确以前从未有休眠重启 → **测试代码造成**，非原问题。停止 fork probe。
 - 安全替代：DPU block 用 debugfs（ctld0 7008次/s；sampler4已安全16轮）；DSI/PHY /dev/mem从t0读在sampler4过了10+轮（但不确定完全安全）。
 - Post-reboot: /tmp tmpfs清空（sampler/logs丢失），success=0，启动仍#158。
+
+## 38. 2026-12-27 08:40:48 #158 b41：**纯 B 条纹（3kHz 捕获）** — 3kHz 时序也无 stripe特异
+
+- 用户确认 b41 条纹/黑屏/亮背光；journal WDT=0, Recover=0, nvt_check=0, dpu error=0 → **纯 B**。
+- 数据：`work/dpusamp4-success41.txt` 7.58MB（20Hz 全量，n=54）；`work/fastsamp5-success41.txt` 360KB（3kHz，641 changes）。
+- 用户后来说背光又灭、按电源键亮；无再 suspend/重启；success=41。
+- 3kHz vs 10个正常轮（1,5,6,10,15,16,20,30,35,40）：
+  - ctrl171→173：normal 0.264–0.309s，stripe 0.252s（略短，同量级）
+  - CTL ready 提前于 ctrl173：normal {0.000, 0.314–0.497ms}；stripe **0.000ms**，与 normal s5/s6/s10同。
+  - T5_ENABLE_END→首DSI_CFG2：stripe 0.366ms；整个 boot 42次 normal 分布 0.025–0.678ms（0.366在中间）。
+  - anchor 时 15个DSI/PHY字段完全一致；anchor+0.01/+0.1s 曾见 FIFO/CLK_STATUS差异，但 normal 轮间同样在这些值间波动；解码无 overflow/underflow（FIFO）无 PLL_UNLOCKED。各轮状态直方图同型。
+  - → **3kHz 级也无 stripe特异差异**；不再把“CTL 早 0.338ms”当差异（normal 有多轮0ms）。
+- 仍待：若数字状态/时序全normal，只剩内容/面板/模拟等。

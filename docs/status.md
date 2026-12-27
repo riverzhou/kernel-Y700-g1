@@ -4863,3 +4863,10 @@ SAMPLE_DONE 07:07:37
 ### 2026-12-27 08:39:44 b39（succ=39）：正常；dpusamp4 n=54；fastsamp5 changes=659 → b40
 
 ### 2026-12-27 08:40:08 b40（succ=40）：正常；dpusamp4 n=54；fastsamp5 changes=718 → b41
+
+### 2026-12-27 08:40:48 b41（succ=41）：**纯 B 条纹黑屏亮背光**（3kHz现场已捕获，无WDT）
+
+- 用户：条纹 黑屏 亮背光；WDT/Recover/nvt/DPU error 全0。
+- 已下载 `work/dpusamp4-success41.txt`(7.58MB, n=54) + `work/fastsamp5-success41.txt`(360KB, changes=641)。无重启 success=41。
+- 对比10正常轮（另有 fast1/5/6/10/15/16/20/30/35/40）：ctrl171→173 0.252 vs normal0.264–0.309；CTL ready提前=0 与normal s5/6/10同；T5→DSI0.366ms在正常0.025–0.678内；FIFO/CLK状态无告警位、直方图同型 → 3kHz仍无条纹特异。
+- 之后背光又灭，用户按电源键亮；未再suspend/重启。
