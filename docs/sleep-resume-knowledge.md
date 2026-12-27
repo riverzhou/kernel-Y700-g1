@@ -560,3 +560,15 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 结论：s2idle 之后，普通 DPMS on 也**概率性**出现条纹（08:56 一次）；09:00/09:01 两次 normal。故 B 并非严格 s2idle 首次亮屏专属。
 - `work/dpmsfast-watch42.txt`/`dpmsfull-watch42.txt` 有 bug（检测On后sleep）仅到ctrl171，不再当完整基线。
 - 正常 DPMS-on 时序(good capture): ctrl off→0@09:01:34.470 → ctrl171@09:01:35.9186 → ctrl173@09:01:36.2150（差0.2964s，正常范围0.264–0.309）；CTL ready在窗口内。证明watcher工作（含ctrl173等）。
+
+## 41. 2026-12-27 v1–v4 逐行对照（INTF timing engine）
+- v1(12-07 20:41 EST)：大改；split_link_en 经 dpu_encoder_helper_split_config→dpu_hw_intf.c 写 INTF_REG_SPLIT_LINK=0x3，command-mode clear；gate is_cphy&&tiles==2&&video&&core>=5；master-only only when split_link_en。
+- v2(12-07 22:30 EST)：split_link_en 移到 dpu_hw_intf_timing_params；仍写0x3/clear；msm_dsi_host_is_cphy accessor。
+- v3：**删除** INTF_REG_SPLIT_LINK及split_link_en、command clear；只留 single_start(split_role!=SOLO&&is_cphy&&video)→master-only enable_timing；8文件+52−1。
+- v4：代码=v3；只改commit text/Fixes tag。（已 web_fetch patchew v4/v3、lkml v2/v1 原文）
+- 我们 4e895c4f6(12-08 14:57 CST)：只1文件2+/1−：`if (dpu_encoder_phys_vid_is_master(phys_enc)) enable_timing(...1)`。is_master 对 SOLO=splite_role!=SLAVE=True（不会误禁单链路）。差别：D-PHY dual 我们也会 master-only，v4不；**C-PHY bonded video 上行为完全= v4**。所以后续版本对本案无实质改进，不是漏更新。
+
+## 42. b43 rtwatch（2026-12-27 09:09:55 success43）
+- `work/rtwatch-b43.txt`（116KB，1296行，1kHz 左右，2.5s）。起始 DPU/MDSS 均 suspended。
+- success 变化后0.04s起 runtime_status 在 resuming/active/suspending/suspended 间**毫秒级反复跳动**（0.04–0.86s），之后到2.5s稳定 active。
+- 解读：DPU 每次 drm commit 都 pm_runtime_get/put，GNOME有频繁commit→runtime status 高频跳动，**无法从中单独分辨出 `.complete` 空提交的 get/put**；#1仍未被确认。active_time 持续增也可见。需打点（printk）才能验证。
