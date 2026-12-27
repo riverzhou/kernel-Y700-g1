@@ -165,7 +165,7 @@ bridge chain 的 pre_enable 用 `drm_atomic_bridge_chain_pre_enable()`（`drm_br
 
 ## 4. 下一步最值得做的核对（尚未做）
 1. **确认 DSI host_enable(video) 与 panel_enable(touch resume) 在真实日志中的先后**（补打印/读取 dmesg — 目前 clean baseline 去掉了 ORDER 诊断）。
-2. 查 P6：`rails_kept` 是 #151 引入，用断电改保留 rails 是 vendor 原样？对比原厂 suspend/unprepare 是否掉电再上电。如果原厂每轮掉电，我们的 keep_rails 可能让 panel 内部某些数字状态不复位 → 条纹的“残留易感”。
+2. 查 P6：`rails_kept` 是 **a9c46c568（2026-12-24，r5 patch 0064）** 引入，被 #151 baseline 继承（不是 #151 新增）。它把原本每轮 unprepare 的 regulator_disable 改为保留 rails。对比原厂 suspend/unprepare 是否掉电再上电。如果原厂每轮掉电，我们的 keep_rails 可能让 panel 内部某些数字状态不复位 → 条纹的“残留易感”。
 3. 查 P7：测量 ESD work 是否在 B 条纹窗口里跑过（clean baseline 需加一条 print 或在 debugfs 计数；当前是 NVT_LOG debug 可能 KERN_DEBUG 已关）。
 4. 对 bridge enable 顺序的 DSI vs panel 做记录。
 5. 对 known h2 修复尝试写清“为什么与面板相关”：reset inside locks eliminates concurrent state reset during commit / panel prepare.
@@ -174,3 +174,8 @@ bridge chain 的 pre_enable 用 `drm_atomic_bridge_chain_pre_enable()`（`drm_br
 - `ESD recovery` 计数 **0**、`firmware not NORMAL_RUN` 0、WDT/Recover 0 → **P7 的 ESD 后台固件重载在这100轮没有实际触发**（NVT_LOG 是 pr_debug，成功路径不刷屏；NVT_ERR是pr_err会显示）。
 - journal 仅 2 条 NVT 日志（input: NVTCapacitiveTouchScreen/Pen 注册），1 条 `dsi_dev_probe: dsi_get_phy: phy driver is not ready` 是 boot 早期 probe defer 的 benign 既有提示（之后正常 probe），不是运行期 DSI error。
 - P6 vendor 源码未在现有工程中找到（只有 vendor DTBO/DTS 与旧笔记）；下一步如需验证 P6 要反编译 vendor display 模块或找原始 `dsi_panel` 实现。
+
+## 6. P6 归属修正（11:18）
+- git: `a9c46c568 drm: panel-novatek-nt36523: keep initialized power rails across unprepare` (2026-12-24, r5 patch 0064) 是 `rails_kept` 的引入 commit，**#151 baseline 只是继承**。
+- 其前代码：`nt36523_unprepare` 会 `regulator_disable(ibb/lab/vdd/vddio)`；0064 改成成功后保留 rails、resume 跳 regulator_enable。
+- 之前 web_search 找到上游 NT36523 驱动 patch（Shio 系列）但没有直接提供 vendor unprepare 行为；仍无法回答 vendor 是否每轮 power-cycle。
