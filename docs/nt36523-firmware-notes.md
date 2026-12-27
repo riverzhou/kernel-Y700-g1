@@ -194,3 +194,18 @@ BFS(IDA CodeRefs) 最短路：
 - 与 #141/#142 A1 timeout 的 buf 完全一致（非 A0 的 buf2=0x01）→ 老 A1（REK baseline sub_9176 gate）死等复现，不是新亚型。
 - 之后 DPMS off→on 重新 panel prepare 后无新 NVT_ERR；用户说屏亮。
 - 下一步：若再抓，需要诊断 build 同时读 timeout 时 0x3F07F/0x3F04A + gate（0x3F061等）；clean #164 没有这些读数。
+
+### 2026-12-27 12:05 细读 sub_9050 / sub_DF1C / sub_9176 的反汇编更正
+
+- `sub_DF12`: 读 0x3F061 **bit7**（srli r0,#7）；`sub_DF08`: 用 btst 测 **bit2**。
+- `sub_DF1C`: bit7=1 → return 0；否则 bit2=1 → return 2；否则 return 1。
+- `sub_9050`（0x9050–0x90f8）逐行：
+  - 9052 gp-159E !=1 → return
+  - 9058 jal sub_DF1C; **905a bnez r0 → return**（必须返回0，即 0x3F061 的 bit7=1）
+  - 905c..9066 等并确认 gp-13BC==1；906a..9070 要求 gp-1410==1
+  - 9074..9082 写 [gp-1464+1]=9、sub_8D04、写 [gp-1464+1]=0xA
+  - 9084 sub_2296 → r7；**908a beqz r7, 90A4：返回非0走 908c 提前返回；返回0才走 90A4**
+  - 90A4..90d2：写 0x2FEF2=0、0x3F04A=0x55、等 sub_EF98、sub_3FA4、写 0x2FEF0=0x32、sub_24C2、jal sub_113D0（后者可达 1171C set gp13C4=0xA）
+- 所以 **成功读数 0x3F061=0x04 (bit7=0,bit2=1) → sub_DF1C=2**：`sub_9050` 905a 会立即 return，不能由 9050→113D0 设0xA。成功时 0x3F061 bit2=1 path 走的是 `sub_9176` 的 91ae branch（不是 91c0）。此前“timeout 因 sub_9050 gate 早退 → 没人设0xA”的推断不完整。
+- `sub_9176` 关键分支：91a6 sub_DF1C；**91aa bnec r0,#2, 91c0**（==2 走91ae；否则91c0）。之后 9206/9222/9230/9252 还依赖 gp-D5FC、gp-11DA、gp-1568 等。9284 call sub_2296；**9286 beqz → 9296（等 gp-13BC==1）；非0才 9288 自旋等 gp-13C4==0xA**。
+- → 是否真的死在 9288 不能只凭 gp13C4=0x0D+success 3F061=4 推定；需同时知道 gp-D5FC/gp-11DA/gp-1568 两条分支的实际值。旧 gate 对比也不完整。下一步逐条跟踪 sub_9176 的分支条件，对照能取得的既有日志。
