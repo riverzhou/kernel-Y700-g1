@@ -106,7 +106,7 @@
 - **P2 同补丁的 off timing**：`nt36523_disable()` 改为 `0x28→msleep(10)→0x10→msleep(120)`，与 vendor `qcom,mdss-dsi-off-command` 的 10ms/120ms 对齐（原主线为两条命令后只 msleep(70)）。
 - **P3（未做，建议单列）**：按 vendor 的 KTZ8866 `lcd_set_bias` 序列建模/恢复 LCD bias 上下电（0x0c=0x28、0x0d=0x1e、0x0e=0x1e、0x09=0x9c→21.5ms→0x9e；关 0x9c→21.5ms→0x98→215ms；hw_en gpio 62 随面板开关）。不要与 P1/P2 混为一次验证。
 - **P4（未做，低优先）**：在 panel init/首帧后补 vendor `fps120` 命令（`0x2a/0x23=0x0d`、`0x26/0x01=0x30`、回 0x10）。vendor 只在切 120 时发，不是每次 resume；不太像 A 根因。
-- 构建验证：WSL `y700-a-candidate` 用独立 `build-a-candidate` 得到 `BUILD_OK`（未打包/未刷机）；`Image` SHA256 `7854a323da555b00dff919f59fa8e655baeb5a6bd75b7b5e81d454c37fd244d6`，DTB SHA256 `200ddd459c3377836225125978a5c72da26dd4023b7a1530000c12d032ff1c00`。DTB 反编译确认 fixed lab/ibb 存在、pmi8998-lab-ibb 消失。
+- 构建验证：WSL `y700-a-candidate` 用独立 `build-a-candidate` 得到 `BUILD_OK`（未打包/未刷机）；`Image` SHA256 `7854a323da555b00dff919f59fa8e655baeb5a6bd75b7b5e81d454c37fd244d6`，DTB SHA256 `f48794d8fa9a5be0789709e1b5b51d8cc065de18f185d3c0ef7c5d5fd320d22a`。DTB 反编译确认 fixed lab/ibb 存在、pmi8998-lab-ibb 消失。**review 发现并修正**：`regulator-fixed` 运行时要求 min==max（`drivers/regulator/fixed.c` 会以 “Fixed regulator specified with variable voltages” 拒绝 4.6–6.0V 范围），故 fixed lab/ibb 改为 min=max=4.6V；不能照抄 vendor supply 的 variable range。
 
 ### 6.3 风险与边界
 
