@@ -47,6 +47,12 @@
 5. 每约 5–10 分钟 SSH 检查 `/tmp/y700-adiag-loop.log` 最后行、`/tmp/y700-adiag-last`、`/tmp/y700-adiag-result`、`suspend_stats`；WiFi 在 s2idle 中可能不可达，属正常，等待恢复。
 6. 命中或跑满：停 unit；取回 `/tmp/y700-adiag-loop.log`、`/tmp/y700-adiag-dmesg.txt`、`/tmp/y700-adiag-result` 到本地 `work/a-type-hw-p1/`；确认无残留 unit/诊断代码。若命中，分析 dmesg 是否仍是 A 型，再进入组合/隔离；若 150 轮通过，进入阶段 B。
 
+### 4.1 阶段 A 实机结果（2026-12-27 21:13）
+
+- P1-only 刷入后 boot 安全正常：fixed lab/ibb 存在、qcom-labibb 消失、DPMS On、无 WARNING/panel init 错误。
+- cycle1/2 正常；**cycle3 命中 A 型 timeout**：`buf[1]=0xA1, event 0x66`、`firmware not NORMAL_RUN (ret=-1)`，`WDT=0`。loop 停止，日志取回 `work/a-type-hw-p1/`。
+- **P1 单独不足**：SWIRE_RDY 直接写语义错配不是唯一因素；下一步用 P1+P2（恢复 vddio/vdd 循环、保留旧 off timing）隔离 P2。
+
 ## 5. 阶段 B（P1+P2+P3 最终组合）
 
 - 使用已构建的 WSL 分支 `y700-a-candidate`（commits `3c4190855` / `33d1dd639` / `3c6522e02`）Image/DTB；只写 boot_a、回读、重启、boot 安全确认（fixed rails + vddio/vdd 循环；无 panel init/IBB 错误）。
