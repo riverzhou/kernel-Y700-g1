@@ -188,3 +188,9 @@ BFS(IDA CodeRefs) 最短路：
 ### 2026-12-27 03:25 NDS32 btst 语义核实
 - Ghidra NDS32 SLEIGH (Noelo-Lab/kuna nds32.sinc): `:btst Rt, Ra, Imm5u { Rt = (Ra >> Imm5u) & 1; }` → `btst r0,r0,#4` 确实测试 bit4。
 - 成功时 0x3F07F=0x07(bit4=0) 与 loop 不矛盾：成功 resume 可能不走 sub_99C4（sub_98D2()==8 分支/已 NORMAL_RUN），不在同一阶段。不能以成功读数否定“等bit4”；仍需 timeout 时的 0x3F07F。
+
+### 2026-12-27 11:51 #164 新基线 succ50 再复现 A1 timeout（签名完全同旧）
+- `nvt_check_fw_reset_state retry=201 buf[1]=0xA1, 0x66, 0x2B, 0x23, 0x20`；`firmware not NORMAL_RUN ret=-1`。
+- 与 #141/#142 A1 timeout 的 buf 完全一致（非 A0 的 buf2=0x01）→ 老 A1（REK baseline sub_9176 gate）死等复现，不是新亚型。
+- 之后 DPMS off→on 重新 panel prepare 后无新 NVT_ERR；用户说屏亮。
+- 下一步：若再抓，需要诊断 build 同时读 timeout 时 0x3F07F/0x3F04A + gate（0x3F061等）；clean #164 没有这些读数。
