@@ -2,6 +2,8 @@
 
 > **2026-12-27 11:37 新 s2idle baseline（tag `y700-7.3.10-s2idle-baseline`）：kernel #164 `s2idleb1`** — clean#151 + v4 + h2（`drm_atomic_helper_resume()` 把 `drm_mode_config_reset()` 移进 modeset 锁内）。单变量对照：#163 无 h2 第6次出条纹+WDT；h2 版100轮s2idle无条纹、WDT0，此后 DPMS-on 正常；新 baseline #164 又完成50轮无条纹。**但 #164 的 succ50 出现 A 型 NVT `NORMAL_RUN` timeout(0xA1) + 黑屏，DPMS off→on 后恢复——A 型根因未解。** 镜像 `artifacts/boot/boot-y700-7.3.10-s2idleb1.img` SHA `93c674d3…`。
 
+> **2026-12-27 14:43 A 型逐 retry 时间线（#172 adiag7）**：第 1 个 s2idle 周期即命中 event=0x62；retry1..30 逐条时间线显示前 ~190ms REK 正常走完 `62→0A→66`（CC18 轮次 38D41=0..3 后清 0），随后新一轮 9176 开头 ~10ms 内 `0x3F061` bit2 掉 0、AC6/8FC 停止、gp12EC 回 0，冻结在 A1/62；本次 gp1324=0、DE60 计数=0（无 9F6）。**AC6 停止是 mask 被清还是中断源停仍未区分**（旧快照未读 3F040）；设备已回 #164 clean baseline。详见 [docs/a-type-static-decision-table.md](docs/a-type-static-decision-table.md) §7 与 docs/status.md 末尾。
+
 > **2026-12-27 05:45 音频 PASS + 干净基线（tag `y700-7.3.10-audio-baseline`）：kernel #151 `cleanaudio1`（已刷机）** — 音频设计目标与全系统复查见 [docs/audio-design-goals.md](docs/audio-design-goals.md)：playback 44.1/48 原生、录音固定48k、24 valid bits in S32LE（32位容器）、不再允许88.2/96；WSL 树恢复 #140 `edda7648b`（去掉 #141–#150 全部诊断与 TDDI 候选）。用户听感确认 44.1/48 交替播放音质正常、无爆音，麦克风48k正常 → **音频 PASS/结案**。
 
 > **2026-12-27 01:37 最新状态：kernel #140（已刷机）** — #140 = #138 去掉 0069（MHI keep-DMA）。0069 上游从未合入且被 Greg KH/Baochen 反对，已 revert（WSL edda7648b）；去 0069 后 SMMU fault 仍出现 → 不是其直接原因。patches/0069 文件已删除。

@@ -4977,3 +4977,25 @@ SAMPLE_DONE 07:07:37
 - 静态补全#168非9F6子型候选：中断向量根调用图只有9F6可直接到8632；但99C4在8F14等待DF1C==2的8f2a循环也有一个8632(r0=2,r2=0,r3=r4=r5=1)。PRE时DF1C=2；若之后bit2暂掉，该循环可清mask后在bit2恢复时继续走到A1/event66，而AC6已被关；这样无需9F6/DE60。该路径仅由可达性得到、未有8F14阶段trace；#169则已由gp1324=1/DE60计数实证9F6支。下一步应优先找一种只记录/控制E3AE清mask时机的只读/诊断手段，区分两子型共同触发点（DF1C状态瞬变），而非继续猜终止handler。
 - #170(adiag5)在第31周期捕获：再次见gp1324=1/DE60计数1，AC6 gp122D=0x0F后停。但首版timeline数组未每次重置，打印的是此前成功周期旧项，不能作时序证据。已修成每次NORMAL开始清零。
 - #171(adiag6,commit b6379b0c2,imageSHA58414549…,boot14:19:12)第7周期命中**新签名event=0x62**(stateA1/gp13BC0/1410=0/C4D/38D40=0,38D41=0/gp1324=1/DE60计数1/gp122D=2/38D43=F1/3F061=0/3F00E=0)。有效时间线retry10..200全部已冻结：retry10时bit2已0、9F6已跑、AC6已停，说明四事件均<100ms内发生。event62是C8C4@c97c写入，提示这次停更早阶段，与#167/168/169的event66不同→A至少两种冻结点但可能同源极早bit2丢失+9F6/清mask。下一诊断需retry1..20逐次轻量存RAM、超时打印以排先后。设备已回#164 clean baseline，无残留；A未解。
+
+### 2026-12-27 14:37–14:49 逐 retry 时间线诊断 #172（adiag7）第1周期命中；设备已回 #164 clean baseline
+
+- 按用户要求从“逐 retry 时间线”开始。WSL `y700-a-diag` commit `91bacce70`：retry 时间线改为 retry 1..30 每次一条、之后每 10 次一条（`NVT_ADBG_TL_MAX=64`），每条加 `t_ms`（ktime，自 NORMAL_RUN 入口起）；PRE/MID/TIMEOUT 全量快照与 FW_HISTORY 保留。构建 `7.3.10-y700 #172 SMP PREEMPT Sun Dec 27 14:37:58 CST 2026`，`artifacts/boot/boot-y700-7.3.10-adiag7.img` SHA256 `f7b902cc2e1a3ff51d997bbb3503163c1e7844fb1e32cab86874794c81a72bc4`（32,804,864 B）；刷 boot_a、回读 SHA、真实重启确认 #172（`Image-adiag7.gz` SHA256 `81abe85d…`）。
+- 14:43:10 启动同款 `y700-a-diag-run`（`/tmp/y700-adiag-loop.sh 200 30`，brightness=1，GNOME `ScreenSaver.SetActive false` 保持 CRTC/panel active，RTC alarm 30s）。**第 1 个 s2idle 周期（succ=1）即命中**：retry=201，state A1、event **0x62**，`gp1324[2C374]=0`、DE60(1)计数 `0x38D26=0`（**本次无 9F6**），AC6 `gp122D[2C46B]=0x12` / `38D43=0x69`，8FC `gp1344[2C354]=0x1A`，gp12E4[2C3B4]=6，gp12EC[2C3AC]=0，38D40/41=00/00，38D30=0/38D31=0/38D32=1/38D33=0D，gp13C4=0D，3F061=00，3F00E=10，3F060=04，3F07F=07，gp13EC=1，gp123A=0，[2C4BE]=0，gp1131=1，gp159E=0。日志 `work/adiag7-dmesg.txt` / `work/adiag7-loop.log`（不提交）。本次 8s 窗口内 `NVTFAIL=1、WDT=1`（超时后 work func 走 `Unknown pen format id 0xBE`→`Recover for fw reset, FD`；不影响超时前的只读时间线）。
+- **逐 retry 时间线（t 自 NORMAL_RUN 入口；完整 47 条在 dmesg）关键点**（state/event、f61=0x3F061、ac6a=gp122D、ac6b=38D43、de60=0x38D26、ec12=gp12EC、40/41=0x38D40/41）：
+  - retry1 t=1ms：A0 04 f61=04 g1324=0 ac6a=00 ac6b=57 de60=0 ec12=0 40/41=00/00
+  - retry2 t=12ms：A0 51 f61=04
+  - retry3 t=24ms：A1 62 f61=1C ac6a=00 ac6b=57
+  - retry4..8 t=35..79ms：A1 62，f61 在 04/1C 间（bit2 始终 1），ac6a 0→3、ac6b 57→5A，40/41=00/00
+  - retry9 t=89ms：A1 0A f61=04 ac6a=0C ac6b=63
+  - retry10 t=100ms：A1 66 f61=04 ac6a=0D ac6b=64 **ec12=01 40/41=03/00**
+  - retry11..15：event66，40=03、41=00→01→02→03，ac6a 0D→10、ac6b 64→67，ec12=01
+  - retry16 t=165ms：A1 66 **40/41=00/00** ac6a=11 ac6b=68 ec12=01
+  - retry17 t=176ms：同上（ac6a=11 ac6b=68）
+  - retry18 t=187ms：**event 62** f61=1C ac6a=12 ac6b=69 ec12=00 40/41=00/00
+  - retry19 t=197ms：**f61=00**，ac6a=12 ac6b=69（停止），g1324=0 de60=0 ec12=00；此后到 retry200 全部冻结（A1/62/f61=00/ac6a=12/ac6b=69/40/41=00/00）；retry25 t=262ms 起 f0e=10（之前 00）
+  - retry24 t=251ms 一条读回 0xFE 的整条无效样本（SPI 瞬时读错），前后样本正常，不影响结论。
+- 解读：**第一轮 REK 实际完整走完了 `62→0A→66`**（CC18 r7=0..3，38D41 0→3，随后 40/41 清 0），主流程随后又进入一轮 `9176`（TL18 的 event62 是 C8C4@c97c 再次写出），就在这一轮开始后约 10ms 内 0x3F061 由 1C→00、AC6/8FC 计数停止、gp12EC 保持 0，C8C4 卡在等 gp12EC。**本次全程 gp1324=0、DE60(1)计数=0，9F6 没有执行**，与 #168 的“无 9F6”子型一致；#168/#169 冻结点是 event66，这次是 event62 → 冻结点与是否 9F6 是两组独立变量。也说明失败并非“REK 一开始就卡住”：前 ~190ms 的 REK/CC18 轮次都能正常推进。
+- 静态复核（为解释“无 9F6 为何 AC6 也停”）：由 9176 直接可达的函数里，能到 `8632(r0=2)` 的只有 `11370/11432`，且只能经 `90FA→9050→113D0`、要求 gp11DA(=[0x2C4BE])=1；实测 [2C4BE]=0 且流程确实到过 0x66（要求 gp11DA=0），该路径未走。向量入口能到 `8632(r0=2)` 的仍只有 9F6（已被 gp1324/DE60 排除）。但 **15AC/9AD6/99C4/8F14 的状态机尾部可到达多个 `8632(r0=2)` 调用点**（包括 8F14 在 `DF1C()!=2` 时于 8f30..8f40 的清 mask 循环）；#172 的 retry17→18 之间恰好跑完一轮 `15AC→99C4→8F14→9A36→9176`，所以**仍不能判定本次 AC6 停止是 mask 被 8632(r0=2) 清掉，还是中断源本身停了**。mask 清除唯一入口是 8632→E3AE(r0=2)（`e44c/e44e` 无条件写 0）；E3AE 的唯一写者指纹 `0x3F040=(旧&0x1C)|r0`（bit1 仅当最近一次 E3AE 的 r0 bit1=1），旧快照未读 3F040。
+- 下一步（未实施）：只读诊断拟在逐 retry 条目加读 `0x3F040`（mask-clear 指纹）与 `0x3F06B`、gp11DA[2C4BE]、gp13BC[38D30]、gp1410[38D31]、gp13C4[2C2D4]；并保存“最近一次成功 NORMAL_RUN”的时间线，在下次 timeout 时一起打印作成功对照（成功路径仍不打印，避免 #166 的观察者效应 WDT）。
+- 14:44 起已刷回 s2idleb1 #164 镜像，回读 boot_a 前 32804864 B SHA=`93c674d3d0a27ba7dcf2122d757d36693e486c27964bb624a430b889b721a7c1`，真实重启确认 #164；succ=0 fail=0，dpms On，brightness=102/2047，gdm3 active，无 diag unit，无 A-DIAG 行，WARNING=0，taint=0，`/tmp/y700-adiag*` 已无。测试停止，无残留。
