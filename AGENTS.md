@@ -8,6 +8,15 @@
 > 序列号或邮件地址。访问方式/凭据只保存在本机或密码管理器，不提交到仓库。文档中的
 > `<user>`、`<IP>`、`<MAC>` 等均为占位符。更新文档后要检查是否有真实凭据/网络地址残留。
 
+> **作者与署名规则（2026-12-28 用户要求）：** 本项目新增或修改的 Git 提交、patch
+> 的 `From:`/author、`Signed-off-by:`/`Co-developed-by:` 必须使用
+> **River Zhou <riverzhou2000@163.com>**。**禁止**使用 `Y700 Agent <y700@localhost>`、
+> `river <river@local>`、`Y700 maintainers <maintainer@example.invalid>` 或任何
+> agent/占位作者署名。上游原样引入且未修改的 patch 保留原作者署名（上游礼仪要求，
+> 不属于本项目作者）；只要我们对 patch 做了实质修改或由本项目新建，就必须改为
+> River Zhou。提交前用 `git log --format='%an <%ae> | %cn <%ce>'` 和
+> `grep '^From:' patches/*.patch` 检查；不要再把作者写成 agent 或占位名。
+
 > **2026-12-24 最终状态 r6 / kernel #61（标准 GDM/GNOME）**：**r6 是文档、配置和
 > 补丁审计发布，无新内核**（WSL `a9c46c568`，16 个我方 patch）。r5 的 s2idle 修复
 > 经用户真实桌面三轮 + 最新 boot 两次手动唤醒验证（success=5 fail=0 累计；最新 boot
