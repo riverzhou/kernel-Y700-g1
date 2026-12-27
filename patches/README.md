@@ -406,3 +406,9 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
 - 设备当前 boot：`#162` 即 clean #151 + v4 + h2（无调试点）。
 
 **2026-12-27 11:20 追加验证**：#162 h2 的100轮 s2idle 后，空闲 DPMS off→用户按电源点亮（succ仍100、无新s2idle）屏正常。此前 #161（无 h2）该路径曾条纹。h2 仍未最终定案。
+
+### 2026-12-27 11:41 新 s2idle baseline：`y700-7.3.10-s2idle-baseline` (#164)
+- WSL tag / branch：`y700-7.3.10-s2idle-baseline`，commit **ac16bd316**；tree = clean `504871665` + v4 `809f5847d` + h2 commit（同 c52d7f70d 内容，提交信息整理为 drm/atomic-helper 风格）。
+- Boot image：`artifacts/boot/boot-y700-7.3.10-s2idleb1.img`，32,804,864 B，SHA256 `93c674d3d0a27ba7dcf2122d757d36693e486c27964bb624a430b889b721a7c1`（Image-s2idleb1.gz `9f3037a5...`），UTS **#164 Sun Dec 27 11:37:32 CST 2026**。
+- 0090 已从 ac16bd316 重新导出，内容 h2：`drm_atomic_helper_resume` 把 `drm_mode_config_reset` 放入 `DRM_MODESET_LOCK_ALL_BEGIN` 后。
+- 单变量对照：#163 ctrl1（clean#151+v4，无h2/无skip）succ6 条纹+WDT；#162/本基线 h2 100轮s2idle无条纹+WDT0+DPMS-on正常。新 baseline #164 正做最后50轮半手工验证。

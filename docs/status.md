@@ -4924,3 +4924,5 @@ SAMPLE_DONE 07:07:37
 ### 2026-12-27 11:30 ctrl1 #163 clean#151+v4（无h2/no skip）succ6 条纹 + NVT WDT（晚1.4s） → 单变量对照关键结果
 
 ### 2026-12-27 11:35 用户确认 ctrl1 succ7–9 正常 → #163 succ6 条纹后间歇恢复；单变量对照闭环（无h2复现 vs h2 100轮无）
+
+### 2026-12-27 11:38 新 clean baseline #164：tag y700-7.3.10-s2idle-baseline (ac16bd316)，镜像 s2idleb1 SHA 93c674d3…；已刷，部署 sampler+manual50c(succ0→50) 开始最后验证

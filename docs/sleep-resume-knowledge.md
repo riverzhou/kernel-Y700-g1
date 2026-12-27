@@ -661,3 +661,8 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - → ctrl1 #163（无h2）在succ6出条纹+B/WDT，之后重启点亮3次正常，符合B型间歇性（重新初始化可恢复）。
 - 完整单变量对照：#163(ciean#151+v4) succ6 stripe+WDT；#162(same+h2) 100轮无stripe/WDT0 + DPMS-on正常。#161的skip混淆已不适用。**h2 的因果证据已强（静态机制：锁外reset free/realloc atomic state + 对照复现）**。
 - 用户再确认（11:36）：**条纹只出现一次**（succ6）；succ7–9 均正常。→ 对照轮次中只发生一次偶发B + A(WDT)。
+
+## 56. 2026-12-27 11:38 新 clean baseline #164（tag y700-7.3.10-s2idle-baseline）
+- baseline = clean#151(504871665)+v4(809f5847d)+h2（ac16bd316，提交信息改为 drm/atomic-helper 风格）；无调试打印（diff grep RTDBG/ORDER/T5/T7/DSI_CFG=0）。
+- image `boot-y700-7.3.10-s2idleb1.img` SHA 93c674d3…，UTS #164，boot 11:37:32；gdm/graphical active、river 自登录 tty2。
+- 用户确认后刷入并部署 clean samplers + manual50c（succ0→50，sleep6）做最后50次半手工验证；本基线下若完成50轮无条纹，则按用户指示暂时告一段落。
