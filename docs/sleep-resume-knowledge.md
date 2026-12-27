@@ -624,3 +624,5 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 已抓 live 快照 `work/live-stripe161.txt`（154KB, 10:39, dpusampclean.sample）：dsi0 ctrl=0x173、status0=8、normal 值；danger MDP=0；core_irq 12/5015/11；无 WDT/WARNING。
 - 待用户确认：是否中间空闲自动熄屏→按电源点亮（普通 DPMS on）？若是，与 #158 的“s2idle 后普通 DPMS on 也可条纹”一致；若屏从未熄，则 B 可在非休眠自发出现（更强）。
 - 注：#161 clean candidate 于 succ8 (10:33:13) 已有一次条纹；故 skip 候选已经被否。
+- **用户确认**（后续）：这次是屏幕自动熄灭后按电源键点亮造成的 → **普通 DPMS on 条纹**（非 s2idle、非纯非休自发）。与 #158 08:56 一致：s2idle 后，后续 DPMS on 也可触发 B。
+- => “纯 DPMS off→on 不出”只在没经历s2idle时成立；s2idle 会留下某种持续的易感状态（一直持续到重启？）。
