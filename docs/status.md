@@ -5047,3 +5047,11 @@ SAMPLE_DONE 07:07:37
 - 构建 `7.3.10-y700 #175 SMP PREEMPT Sun Dec 27 15:32:57 CST 2026`，`artifacts/boot/boot-y700-7.3.10-sync2.img` SHA256 `d7e1f0e4c4a9631a294db1dbed1e0725e3b036819476112a60180a5ec5b57e26`（32M）。刷 boot_a、回读、重启确认 #175。
 - 15:34 起 `/tmp/y700-adiag-loop.sh 200 30`（亮度 1、ScreenSaver off、RTC 30s，同前）systemd-run `y700-a-diag-run`；cycle1 succ=1 A_TIMEOUT=0 WDT=0。**等首次 A 型 timeout 或跑满 200 轮**。结果对比：#164 baseline 50 轮 1 次 A；#149 9 轮 1 次 WDT。
 - 判读：若 100+ 轮无 A/WDT → 强支持；若出现 A → 否决该候选，回到 H-M/HOST_CMD 等方向。设备当前 #175 sync2（测试中）。
+
+### 2026-12-27 15:34–15:56 #175 sync2 试验结果：TDDI touch-sync 末尾重写**不能**消除 A 型（32 轮内 WDT×2），已回 #164
+
+- #175 sync2（#164 baseline + 仅 `y700_init_sequence` 末尾的 TDDI sync 三行）跑了 32 轮无人值守（15:34–15:55，亮度1/RTC30s）：**cycle15 起 WDT=1、cycle31 WDT=2**（loop log）。
+- 第一次 WDT 现场（dmesg 185.48s，PM suspend exit 182.50s）：`Unknown pen format id 0xBE (frame 1)` → `Recover for fw reset, FD` → `WDT all-0xFD/0xFE frame; reloading firmware`；**这次 dmesg/journal 里都没有 `firmware not NORMAL_RUN` 消息**（grep 计数 0）。即与诊断内核里“先 NORMAL_RUN timeout 再 WDT”的呈现不同：可能 NORMAL_RUN 检查已通过（state≥A3）后约 1.9s 才 WDT，或 WDT 发生在检查窗口末尾。无论哪种，**A 型（touch firmware WDT）没有消失**。
+- 率对照：#164 baseline 50 轮 1 次 A timeout；#149 9 轮 1 次 WDT；#175 sync2 32 轮 2 次 WDT → **无改善**。→ 以“单变量（只多 TDDI sync 命令）”**否决 sync2 作为修复候选**；#150 当时的“弱正信号”只是轮次太少。
+- 15:56 已停 `y700-a-diag-run` 并刷回 `s2idleb1` #164 镜像，回读 boot_a 前 32804864 B SHA=`93c674d3…`，重启确认 #164；succ=0 fail=0，dpms On，brightness 102/2047，gdm3 active，无 diag unit、无 A-DIAG、WARNING=0、taint=0、`/tmp/y700-adiag*` 无。测试停止，无残留。
+- 下一步方向（未实施）：回到 H-M / HOST_CMD 与 bit2 掉 0 的硬件来源；可读固件对 HOST_CMD 0x51/0x53 的消费路径，或做能区分“检查已过/未过”的轻量只读探针（例如在 #164 基础上只加 NORMAL_RUN 超时时的 ERR 计数/打印），再看 sync2 的 WDT 到底发生在哪一步。
