@@ -4855,3 +4855,5 @@ SAMPLE_DONE 07:07:37
 ### 2026-12-27 08:33 b35（succ=35）：正常；用户把goal上限+200→430（rev55 active）→ 发b36
 
 ### 2026-12-27 08:38:xx b36（succ=36）：正常；两个sampler OK → b37
+
+### 2026-12-27 08:38:47 b37（succ=37）：正常；dpusamp4 n=53；fastsamp5 changes=612 → b38
