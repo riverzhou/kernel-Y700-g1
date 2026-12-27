@@ -5077,3 +5077,12 @@ SAMPLE_DONE 07:07:37
 - **cycle37（16:50:23，succ=37）捕获 A-DIAG TIMEOUT**（timeout_count=47，即 47 行快照）：retry=201 state A1 event **62**，PRE A0 00；TL：t=5ms A0 04 f61=04 → t=18ms A1 62 f61=04 13c4=0D f403=01 → t=31ms A1 62 f61=1C ac6a=01 ac6b=8B → t=43ms A1 62 f61=04 → **t=133ms A1 62 f61=00 g1324=01 ac6a=02 ac6b=8C de60=01** → 冻结到 TL200。又是 **9F6-positive**（f61 04/1C 交替到 120ms 左右才掉 0）。LASTOK retry=14 state=A3 event=0C n=14。
 - **gpF5C 在 PRE/MID/TIMEOUT 全量快照里都是 00**（0x2C73C 数据 `00 00 00 00 00`）；TL 采样也是 0。→ 要么 8B28 在这个路径里没被调用（9AA2 的 gp11CE 分支没走），要么测量值真是 0；该探针仍没给出“校准测量越界→再跑一轮”的证据。gp11CE 在快照里也是 00。
 - 16:54 已刷回 `s2idleb1` #164，回读 boot_a SHA=`93c674d3…`，重启确认 #164；succ=0 fail=0、dpms On、brightness 102、gdm3 active、无 diag unit、A-DIAG=0、WARNING=0、taint=0。测试停止无残留。
+
+### 2026-12-27 17:0x 外部一手资料：同厂 Novatek TDDI 的 “ReK = 重新校准” 可由主机命令触发
+
+- 找到 Lenovo TB373FU / Xiaoxin Pad Pro 2025（Novatek **nt36532**，另一颗 TDDI）的开源调查仓库 [tatsuboncello-lab/TB373FU-touchscreen-fix](https://github.com/tatsuboncello-lab/TB373FU-touchscreen-fix)。要点（外部经验，非 Y700 证据，不可照搬）：
+  - 症状是 sleep/wake 后触摸“极不灵敏”，**不是**我们的 NORMAL_RUN timeout；但作者在 BAD 状态下通过驱动触发 **ReK（re-calibration）命令 `0x23 0x00`** 两次都立即恢复，不需要重新点亮屏幕。
+  - 其后做诊断模式迁移 `TEST_MODE_2 → NORMAL → HOST_READY`（读 baseline/raw/diff，0x22/0x00/0xBB 之类）之后约两周（截至 2026-10-08 仍）未复发；作者明确说长期原因未证实。
+  - 仓库只有 README + `nt36532_rek_test.ko`（修改过的 Android 模块），无源码补丁。
+- 对我们的意义：**“ReK”在 Novatek 语境里就是 re-calibration**（对应固件 state A1 的校准阶段），且主机可以在运行期要求控制器重新校准；另一个同厂 TDDI 在 sleep/wake 后会出现“校准状态变坏”的失灵。这给“bit2 掉 0 = 校准/控制器状态异常”添了一条旁证，但不能把 nt36532 的命令值/寄存器语义套到 Y700 的 nt36523 上。
+- 下一步候选（未实施）：在 Y700 固件里找是否存在主机可触发的“重新校准”HOST_CMD（不是 523C 的 class 1/5/0xB 三支，class 2 在 523C 里直接 return）；若存在，可作为超时后的合规恢复手段来验证（但仍不是根因修复）。
