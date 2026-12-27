@@ -1,42 +1,223 @@
-From 88dfd5e43389f880564b4bb88f0d30e92dd2dba2 Mon Sep 17 00:00:00 2001
+From 25b6e178b6937dc118f491e099585f3cda67dc7f Mon Sep 17 00:00:00 2001
 From: Jiekai He <i@seaslug.moe>
-Date: Tue, 8 Dec 2026 14:57:12 +0800
+Date: Tue, 8 Dec 2026 06:55:46 +0000
 Subject: [PATCH] drm/msm/dpu: start only the master INTF timing engine for
- dual-DSI
+ C-PHY dual-DSI
 
-For a bonded dual-DSI video-mode display both physical encoders start
-their own INTF timing engine in dpu_encoder_phys_vid_handle_post_kickoff().
-Only the master needs to start it: the two INTFs share one CTL whose
-flush is latched by the master's vsync (CTL_INTF_MASTER), so the slave
-flush is accepted on the same latch and derives its timing from it.
+The DPU starts one INTF timing engine per physical encoder in
+dpu_encoder_kickoff(). For a bonded dual-DSI display that gives the
+slave INTF a start of its own, although the two INTFs are driven as one
+split display: dpu_encoder_helper_split_config() already programs the
+split-display registers, and only the master reports vblank - slave
+encoders do not enable the vblank IRQ - so the frame is confirmed
+through the master. The downstream implementation enables the timing
+engine on the master only.
 
-On C-PHY there is no forwarded clock: each receiver recovers its clock
-from its own data stream, so a second independent start is a second
-phase draw. Start the timing engine on the master only.
+On C-PHY this difference matters. There is no forwarded clock lane: each
+receiver recovers its clock from its own data stream, so the two links
+share no receiver-side timebase and the phase between them is set by
+when each stream starts. Starting both engines independently leaves that
+phase to chance on every start. On the panel used here the symptom is
+one half vertically blurred while still live and the other stuck on a
+stale frame, consistent with a phase error between the two links.
 
-Measured on LENOVO TB-9707F (SM8250, C-PHY dual-DSI): with only the
-master's timing engine started, both halves of the panel remain active,
-the framecount advances, and no DPU errors are logged.
+Enable the timing engine on the master only, and only for a C-PHY bonded
+dual-DSI display in video mode, the configuration where the problem was
+observed and the only one that could be tested here: no D-PHY dual-DSI
+hardware was available. D-PHY dual-DSI and the single-link case keep
+starting both engines as before.
 
+Tested on a Lenovo TB-9707F (SM8250) with a Novatek NT36523 C-PHY bonded
+dual-DSI panel in video mode: both halves render correctly, the CRTC
+reports two 800x2560 mixers and a rising frame count, dmesg shows no DPU
+errors, and the trace shows a single INTF timing-engine enable per
+cycle, on the master. The slave half keeps rendering although its timing
+engine is never enabled. The intermittent corruption that motivated this
+change did not reproduce during the test window.
+
+Fixes: 5ac178381d26 ("drm/msm/dsi: support CPHY mode for 7nm pll/phy")
+Link: https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/lineage-24.0/techpack/display/msm/sde/sde_encoder_phys_vid.c#L1179-L1190
 Signed-off-by: Jiekai He <i@seaslug.moe>
 ---
- drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_vid.c | 3 ++-
- 1 file changed, 2 insertions(+), 1 deletion(-)
+ drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c   | 11 +++++++++++
+ drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.h   |  4 ++++
+ .../drm/msm/disp/dpu1/dpu_encoder_phys_vid.c  | 19 ++++++++++++++++++-
+ drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c       |  1 +
+ drivers/gpu/drm/msm/dsi/dsi.c                 |  5 +++++
+ drivers/gpu/drm/msm/dsi/dsi.h                 |  1 +
+ drivers/gpu/drm/msm/dsi/dsi_host.c            |  7 +++++++
+ drivers/gpu/drm/msm/msm_drv.h                 |  5 +++++
+ 8 files changed, 52 insertions(+), 1 deletion(-)
 
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c
+index fedf116ed..232c06699 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c
+@@ -291,6 +291,17 @@ bool dpu_encoder_is_widebus_enabled(const struct drm_encoder *drm_enc)
+ 	return false;
+ }
+ 
++/**
++ * dpu_encoder_is_cphy - return true if the encoder drives a C-PHY DSI link
++ * @drm_enc:    Pointer to previously created drm encoder structure
++ */
++bool dpu_encoder_is_cphy(const struct drm_encoder *drm_enc)
++{
++	const struct dpu_encoder_virt *dpu_enc = to_dpu_encoder_virt(drm_enc);
++
++	return dpu_enc->disp_info.is_cphy;
++}
++
+ /**
+  * dpu_encoder_is_dsc_enabled - indicate whether dsc is enabled
+  *				for the encoder.
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.h b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.h
+index 4942097e7..e172dba7c 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.h
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.h
+@@ -28,6 +28,7 @@
+  * @h_tile_instance:    Controller instance used per tile. Number of elements is
+  *                      based on num_of_h_tiles
+  * @is_cmd_mode		Boolean to indicate if the CMD mode is requested
++ * @is_cphy:		Whether the DSI link is C-PHY (one timing-engine start)
+  * @vsync_source:	Source of the TE signal for DSI CMD devices
+  */
+ struct msm_display_info {
+@@ -35,6 +36,7 @@ struct msm_display_info {
+ 	uint32_t num_of_h_tiles;
+ 	uint32_t h_tile_instance[MAX_H_TILES_PER_DISPLAY];
+ 	bool is_cmd_mode;
++	bool is_cphy;
+ 	enum dpu_vsync_source vsync_source;
+ };
+ 
+@@ -72,6 +74,8 @@ int dpu_encoder_get_vsync_count(struct drm_encoder *drm_enc);
+ 
+ bool dpu_encoder_is_widebus_enabled(const struct drm_encoder *drm_enc);
+ 
++bool dpu_encoder_is_cphy(const struct drm_encoder *drm_enc);
++
+ bool dpu_encoder_is_dsc_enabled(const struct drm_encoder *drm_enc);
+ 
+ int dpu_encoder_get_crc_values_cnt(const struct drm_encoder *drm_enc);
 diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_vid.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_vid.c
-index ba810f26e..6b2d33cd9 100644
+index 2ac517db5..9dde45359 100644
 --- a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_vid.c
 +++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_vid.c
-@@ -662,7 +662,8 @@ static void dpu_encoder_phys_vid_handle_post_kickoff(
+@@ -254,6 +254,21 @@ static void programmable_fetch_config(struct dpu_encoder_phys *phys_enc,
+ 	spin_unlock_irqrestore(phys_enc->enc_spinlock, lock_flags);
+ }
+ 
++/*
++ * On C-PHY the two links share a frequency but not a phase: each receiver
++ * recovers its clock from its own stream, so the phase between the two
++ * links is set by when each stream starts. Only the master may start its
++ * INTF timing engine then; the slave keeps the split-display programming
++ * and derives its timing from the master.
++ */
++static bool dpu_encoder_phys_vid_single_start(
++		struct dpu_encoder_phys *phys_enc)
++{
++	return phys_enc->split_role != ENC_ROLE_SOLO &&
++	       dpu_encoder_is_cphy(phys_enc->parent) &&
++	       phys_enc->intf_mode == INTF_MODE_VIDEO;
++}
++
+ static void dpu_encoder_phys_vid_setup_timing_engine(
+ 		struct dpu_encoder_phys *phys_enc)
+ {
+@@ -662,7 +677,9 @@ static void dpu_encoder_phys_vid_handle_post_kickoff(
  		trace_dpu_enc_phys_vid_post_kickoff(DRMID(phys_enc->parent),
  				    phys_enc->hw_intf->idx - INTF_0);
  		spin_lock_irqsave(phys_enc->enc_spinlock, lock_flags);
 -		phys_enc->hw_intf->ops.enable_timing(phys_enc->hw_intf, 1);
-+		if (dpu_encoder_phys_vid_is_master(phys_enc))
++		if (!dpu_encoder_phys_vid_single_start(phys_enc) ||
++		    dpu_encoder_phys_vid_is_master(phys_enc))
 +			phys_enc->hw_intf->ops.enable_timing(phys_enc->hw_intf, 1);
  		spin_unlock_irqrestore(phys_enc->enc_spinlock, lock_flags);
  		phys_enc->enable_state = DPU_ENC_ENABLED;
  	}
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c
+index 13e7608d3..531da6f77 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c
+@@ -637,6 +637,7 @@ static int _dpu_kms_initialize_dsi(struct drm_device *dev,
+ 			info.h_tile_instance[info.num_of_h_tiles++] = other;
+ 
+ 		info.is_cmd_mode = msm_dsi_is_cmd_mode(priv->kms->dsi[i]);
++		info.is_cphy = msm_dsi_is_cphy(priv->kms->dsi[i]);
+ 
+ 		rc = dpu_kms_dsi_set_te_source(&info, priv->kms->dsi[i]);
+ 		if (rc) {
+diff --git a/drivers/gpu/drm/msm/dsi/dsi.c b/drivers/gpu/drm/msm/dsi/dsi.c
+index 3c9f01ed6..4b82f13bb 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi.c
++++ b/drivers/gpu/drm/msm/dsi/dsi.c
+@@ -12,6 +12,11 @@ bool msm_dsi_is_cmd_mode(struct msm_dsi *msm_dsi)
+ 	return !(host_flags & MIPI_DSI_MODE_VIDEO);
+ }
+ 
++bool msm_dsi_is_cphy(struct msm_dsi *msm_dsi)
++{
++	return msm_dsi_host_is_cphy(msm_dsi->host);
++}
++
+ struct drm_dsc_config *msm_dsi_get_dsc_config(struct msm_dsi *msm_dsi)
+ {
+ 	return msm_dsi_host_get_dsc_config(msm_dsi->host);
+diff --git a/drivers/gpu/drm/msm/dsi/dsi.h b/drivers/gpu/drm/msm/dsi/dsi.h
+index d63a7bede..8b895bd22 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi.h
++++ b/drivers/gpu/drm/msm/dsi/dsi.h
+@@ -124,6 +124,7 @@ void msm_dsi_host_snapshot(struct msm_disp_state *disp_state, struct mipi_dsi_ho
+ void msm_dsi_host_test_pattern_en(struct mipi_dsi_host *host);
+ struct drm_dsc_config *msm_dsi_host_get_dsc_config(struct mipi_dsi_host *host);
+ bool msm_dsi_host_is_wide_bus_enabled(struct mipi_dsi_host *host);
++bool msm_dsi_host_is_cphy(struct mipi_dsi_host *host);
+ 
+ /* dsi phy */
+ struct msm_dsi_phy;
+diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
+index 66e3d9554..ffe7fb349 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi_host.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
+@@ -808,6 +808,13 @@ static bool msm_dsi_host_version_geq(struct msm_dsi_host *msm_host,
+ 	       msm_host->cfg_hnd->minor >= minor);
+ }
+ 
++bool msm_dsi_host_is_cphy(struct mipi_dsi_host *host)
++{
++	struct msm_dsi_host *msm_host = to_msm_dsi_host(host);
++
++	return msm_host->cphy_mode;
++}
++
+ bool msm_dsi_host_is_wide_bus_enabled(struct mipi_dsi_host *host)
+ {
+ 	struct msm_dsi_host *msm_host = to_msm_dsi_host(host);
+diff --git a/drivers/gpu/drm/msm/msm_drv.h b/drivers/gpu/drm/msm/msm_drv.h
+index eb4bbae85..257b73402 100644
+--- a/drivers/gpu/drm/msm/msm_drv.h
++++ b/drivers/gpu/drm/msm/msm_drv.h
+@@ -300,6 +300,7 @@ void msm_dsi_snapshot(struct msm_disp_state *disp_state, struct msm_dsi *msm_dsi
+ bool msm_dsi_is_cmd_mode(struct msm_dsi *msm_dsi);
+ bool msm_dsi_is_bonded_dsi(struct msm_dsi *msm_dsi);
+ bool msm_dsi_is_master_dsi(struct msm_dsi *msm_dsi);
++bool msm_dsi_is_cphy(struct msm_dsi *msm_dsi);
+ bool msm_dsi_wide_bus_enabled(struct msm_dsi *msm_dsi);
+ struct drm_dsc_config *msm_dsi_get_dsc_config(struct msm_dsi *msm_dsi);
+ const char *msm_dsi_get_te_source(struct msm_dsi *msm_dsi);
+@@ -331,6 +332,10 @@ static inline bool msm_dsi_is_master_dsi(struct msm_dsi *msm_dsi)
+ {
+ 	return false;
+ }
++static inline bool msm_dsi_is_cphy(struct msm_dsi *msm_dsi)
++{
++	return false;
++}
+ static inline bool msm_dsi_wide_bus_enabled(struct msm_dsi *msm_dsi)
+ {
+ 	return false;
 -- 
 2.43.0
 

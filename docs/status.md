@@ -4882,3 +4882,6 @@ SAMPLE_DONE 07:07:37
 - 用户：要出门吃饭，问能否自动继续研究测试 → **已授权自动循环**（此前的“不得未授权自动循环”限制解除，仅限本次研究）。
 - b43（success→43）已调度且设备在 s2idle；WoL magic packet失败；等待用户按一次电源。之后可用 RTC wakealarm 自动循环（每轮到醒后等6s再下一轮；success+25 上限；脚本 work/autoloop.sh）。
 - 注意无用户在场时“视觉条纹”无 ground truth；只能全量采数据、之后用户回忆/对照。
+
+### 2026-12-27 v4 替换 + 编译
+- WSL 撤 early 4e895→apply官方 v4 `25b6e178b`(8 files +52/−1)；patches/0028 与README更新；build_final BUILD_RC=0（Image）。未刷机。

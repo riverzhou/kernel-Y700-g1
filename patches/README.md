@@ -130,7 +130,7 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
 | `0025` | 0025-usb-dwc3-disable-for-usb-role-none | `33945948b` | 已应用 |
 | `0026` | usb: typec: mux: nb7vpq904m: register a typec mux so mode changes reach the redriver | `96b492a2f` | 已应用 |
 | `0027` | ASoC: qcom: qdsp6: q6afe: fix clk vote response type mismatch | `上游已包含` | v7.3.10 已含等价修复，不重复应用 |
-| `0028` | drm/msm/dpu: start only the master INTF timing engine for dual-DSI | `4e895c4f6` | 已应用 |
+| `0028` | drm/msm/dpu: start only the master INTF timing engine for C-PHY dual-DSI (v4) | `25b6e178b` | 已应用（替换早期 `4e895c4f6`） |
 | `0029` | ASoC: qcom: q6afe: widen cdc_dma_cfg.sample_rate to u32 | `89ea1565d` | 已应用 |
 | `0030` | ASoC: qcom: q6adm: mark endpoint_id_2 unused in device open | `82455eaa4` | 已应用 |
 | `0031` | input: touchscreen: nt36523: defer HW init to DRM panel_enabled | `d379f29d4` | 已应用 |

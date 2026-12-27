@@ -579,3 +579,9 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 44→66 数据：dpusamp4 success44..66 都在（共66文件1..66），fastsamp5 除25缺失（历史）外都在（65文件）。23轮 WDT/Recover/nvt_check 0 → **无 A 型**。fast44..66 已下载到本地（8.78MB）。
 - **status0 的 0x2000/0x2008/0x200b 只是 suspend cutoff**：只出现于轮44/50/52/58/62，恰与 dpusamp4 n 低（45-48 vs 正常~55）重合。例：success58 sample start09:16:45.256，异常时段≈anchor+. ~09:16:47.5；journal T7_CRTC en=0 @09:16:47.497 → PM suspend entry @09:16:47.766 → 采样器被冻结。其余18轮 status0正常。不是 B 特异。
 - 记录：用户看见的那次“中间条纹”尚未知道具体轮次（等用户给大概时间或回看）。
+
+## 44. 2026-12-27 用户要求改用 v4：0028 从 early 4e895 更新为官方 v4
+- WSL: revert early `4e895c4f6`（commit 58fbc60f1）→ `git am --3way` 官方 v4（新 commit `25b6e178b`）；8 files +52/−1。行为对 C-PHY bonded video 与 early 等价，但范围正确（cphy&&video&&split_role!=SOLO），不再影响 D-PHY。
+- `patches/0028-...patch` 替换为 v4 导出；`patches/README` 行 0028 更新为 v4/`25b6e178b`。
+- `work/build_final.sh` 全量构建（olddefconfig+dtb+Image）到 `BUILD_RC=0`。**尚未刷机**。devcfg (#158) 诊断树仍带 T7/T5 等（本 rebuild 包含它们）。
+- 还需更新 docs 中“early 已足够、无改进”旧表述为“改用官方 v4 以保持 upstream 对齐；效果相同”。
