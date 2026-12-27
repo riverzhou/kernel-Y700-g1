@@ -679,3 +679,10 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 11:53:41 我通过 gdbus ScreenSaver SetActive true→false 做软件DPMS off→on：用户确认**屏幕亮了**。11:53:44 panel prepare重新log `reusing retained...`；之后无新的NVT error。11:53:59 dpms又Off（idle屏保重新熄屏）。
 - 结论：**B条纹没有出现（h2 50轮）；但A型 NVT timeout 仍复现且伴随黑屏**。软件DPMS重初始化可恢复显示。50轮并非完全无异常。
 - 11:53:44 DPMS off→on 重新 prepare 后，到11:54:39无新的NVT错误；NVT IRQ计数483。若NVT再次timeout会有NVT_ERR打印；没有 → 很可能DPMS重初始化同时也成功完成touch resume（待用户摸屏确认）。
+
+## 59. 2026-12-27 B 型结案（用户确认）
+- **用户定论：B型已解决；连续150次测试没有异常**（#162 h2 的100轮 s2idle + DPMS-on正常，加上 #164 新baseline的50轮 = 150轮无条纹）。
+- 单变量对照：#163 ctrl1（clean#151+v4，无h2/无skip）succ6 出现条纹（伴WDT晚1.4s，之后7–9正常）；#162（同基线+h2）100轮无条纹/WDT0；#164（同+h2 baseline）50轮无条纹。
+- 修复：0090/h2 — `drm_atomic_helper_resume()` 把 `drm_mode_config_reset()` 移入 `DRM_MODESET_LOCK_ALL_BEGIN` 锁内；机制为不再在锁外 free/替换 atomic state。
+- 新基线 tag `y700-7.3.10-s2idle-baseline` (ac16bd316, kernel #164, image s2idleb1 SHA 93c674d3…)。
+- **A型仍未解决**；#164 succ50 出现 A1 timeout（详见§58）。后续只做代码/资料/固件逆向研究，不靠现场抓取。
