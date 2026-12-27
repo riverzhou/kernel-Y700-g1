@@ -5255,3 +5255,4 @@ SAMPLE_DONE 07:07:37
 
 - **15s diagdump 结果：cycle12 A1 timeout，失败**（04:56:11，succ=12，timeout_count=47，nf=1，wdt=0；`buf[1]=0xA1,event 0x66`）。日志/快照 `work/a-type-hw-diag-sleep15/`。A-DIAG 每个 retry 读 47 个寄存器可能有观察者效应；10s cycle68、15s cycle12、7s cycle1 都失败。
 - 04:57 刷回 **plain baseline #164**（s2idleb1，无 A-DIAG 插桩）并启动 `y700-a-base-sleep15-run`：75 轮，alarm +15s、sleep3，目标先取得一个 15s 75 轮全过的参考版本。若 plain baseline 也失败，下一步测 vendor1 的 15s 版本（vendor1 曾在 alarm30/sleep8 通过 150 轮）。
+- **plain baseline #164 的 15s 结果：cycle12 A1 timeout + WDT，仍失败**（05:01:15，succ=12，nf=1，wdt=1）。日志 `work/a-type-hw-base-sleep15/`。因此 15s 下 plain baseline 也不通过。05:01 刷入 **vendor1**（Image `7922552f…`）并启动 `y700-a-vendor1-sleep15-run`：75 轮，alarm +15s、sleep3；争取拿到 15s 75 轮全过的参考版本。
