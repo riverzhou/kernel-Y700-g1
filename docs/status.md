@@ -4908,3 +4908,7 @@ SAMPLE_DONE 07:07:37
 - 已确定: DSI pre_enable(power on, no video) → panel prepare(reset+init) → DSI host enable(video) → panel_enable→follower→touch resume_work(固件重载)。
 - reset GPIO 只有 panel 使用(tlmm75)；触摸无 reset-gpios → 排除共享复位。
 - 列出 P1–P12 竞态/状态假设；P1(h2锁)已有100轮正面结果；P6 rails_kept / P7 ESD延迟重载为下一步重点。
+
+### 2026-12-27 11:15 修正面板初始化审计：实际 order = panel prepare → DSI pre_enable → DPU encoder enable → DSI enable(video) → panel enable
+- 依据 dsi_mgr_bridge_attach 将 next_bridge 插在 DSI 后 + pre_enable reverse（链尾 panel bridge 先）；docs 第122轮日志一致。
+- dsi_manager.c:307 注释/Shio commit message 的 “pre_enable before drm_panel_prepare” 与当前 chain 方向矛盾；video 延后到 atomic_enable 结论仍正确。

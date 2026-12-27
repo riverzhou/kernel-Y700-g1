@@ -14,7 +14,17 @@
 
 bridge chain 的 pre_enable 用 `drm_atomic_bridge_chain_pre_enable()`（`drm_bridge.c:984`，reverse list）；enable 用 `drm_atomic_bridge_chain_enable()`（`drm_bridge.c:1053`，forward list）。
 
-### 1.1 DSI 侧 pre_enable（在 panel prepare 之前）
+**实际顺序（重要：与 dsi_manager.c 注释相反）**：
+
+1. `panel_bridge_atomic_pre_enable()` → `drm_panel_prepare()`
+2. `dsi_mgr_bridge_pre_enable()` → PHY/host power_on（`dsi_ctrl_enable`）但**不启动 video**
+3. DPU encoder 的 `atomic_enable`（KICKOFF/_helper）
+4. `dsi_mgr_bridge_enable()` → `msm_dsi_host_enable()`（此时才 `dsi_op_mode_config(...,true)` 启动 video）
+5. `panel_bridge_atomic_enable()` → `drm_panel_enable()` → follower → 触摸 resume_work
+
+依据：`dsi_mgr_bridge_attach()` 把 `next_bridge` attach 在 DSI bridge 之后（`dsi_manager.c:469`；`drm_bridge_attach` 用 `list_add(..., &previous->chain_node)`，所以 chain 顺序 encoder→dsi→next_bridge（panel））。pre_enable 是 reverse 遍历 → 先 panel bridge，后 dsi bridge。`docs/status.md` 第122轮也用日志更正过这一点。`dsi_manager.c:307–321` 注释里 “pre_enable runs before drm_panel_prepare” 与当前 chain 方向不符（Shio commit cd0333a59 的描述也如此），**应以实际寄存器顺序为准**；该 commit 把 video 启动移到 atomic_enable 的结论仍合理（panel prepare 在 video 之前）。
+
+### 1.1 DSI 侧 pre_enable（在 panel prepare 之后）
 
 `dsi_mgr_bridge_pre_enable()`（`drivers/gpu/drm/msm/dsi/dsi_manager.c:287`）：
 - 仅 master DSI 执行；bonded 双 DSI 的 slave 直接返回。
@@ -24,7 +34,7 @@ bridge chain 的 pre_enable 用 `drm_atomic_bridge_chain_pre_enable()`（`drm_br
   3. bonded 的 dsi1 同样 `msm_dsi_host_power_on`
   4. 两条 link `msm_dsi_phy_toggle_resync_fifo(phy)`
   5. `msm_dsi_host_enable_irq(host)`（对双路都开）
-- 代码注释 `dsi_manager.c:307–321`：**这里刻意不启动 video mode**；因为 `pre_enable runs before drm_panel_prepare()`，此时 DSI 应保持 LP-11 给 panel 复位/init；video mode 推迟到 atomic_enable（panel ready 后）。
+- **这里刻意不启动 video mode**；video mode 推迟到 `dsi_mgr_bridge_enable()` 的 `msm_dsi_host_enable()`。这样 panel prepare（复位 + 456条LP DCS init）发生在 video start 之前。代码注释声称 pre_enable 先于 panel_prepare，但由 chain 方向可证相反（见上）。
 
 ### 1.2 panel prepare（真正的“面板初始化”）
 
