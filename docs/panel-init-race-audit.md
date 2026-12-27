@@ -192,3 +192,8 @@ bridge chain 的 pre_enable 用 `drm_atomic_bridge_chain_pre_enable()`（`drm_br
 - `drm_atomic_helper_resume` 在 #161 及之前先（不持 modeset 锁）做这一步 → 与并发 atomic commit 的 state 访问/交换存在 UAF/丢失竞态窗口；h2 先拿 modeset 锁再 reset，所以将其串行化。**这是 h2 为何可能和 B 有关的合理机制**（尚未用动态证据抓到，但源码成立）。
 - `drm_mode_config_reset` 的 kernel-doc 明确：“drm_private_obj structures are expected to be stable across suspend/resume cycles, and drm_mode_config_reset() does not affect these structures.” → code-review #4（DPU 私有状态/rc_state/frame_pending 等不随 reset 复位）仍是一个独立的未消除候选；`dpu_crtc_reset`/`dpu_plane_reset` 只 make 新 state，并不清 `struct dpu_crtc`/`dpu_plane` 自己的运行字段。
 - 没有 lockdep WARN/现成动态捕获；这是静态成立的竞争窗口，需更多证据证明其能造成非崩溃条纹。
+
+## 9. 动态锁验证能力核对（11:26）
+- `build-next/.config` 只有 `CONFIG_DEBUG_KERNEL=y`；**没有 `CONFIG_DRM_DEBUG_MODESET_LOCK`，没有 `CONFIG_PROVE_LOCKING`/`LOCKDEP`**（grep 无输出）。
+- 所以此前“没有 lockdep WARN”**不能作为没有缺锁竞态的证据**；h2 的机制证据仍是源码分析 + 100轮行为学。
+- 可能的后续动态验证：在诊断 build 中启用 `CONFIG_DRM_DEBUG_MODESET_LOCK`（drm_modeset_lock.c:83 的上下文跟踪），对照 pre-h2/h2 是否报 context/lock misuse；注意会改变时序、仅作诊断。
