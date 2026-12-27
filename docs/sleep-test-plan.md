@@ -84,3 +84,9 @@
 - 在 DPU 的 `dpu_crtc_atomic_check` / `dpu_plane_virtual_assign_resources` 打印 state->duplicated、crtc_state->mode_changed/connectors_changed/color_mgmt_changed、pstate->pipe[i].sspp、old_plane_state pipe。
 - 尤其看 resume commit 是否因 flags=false 跳过 assign_resources 而残留旧 SSPP；然后 GNOME DPMS-on 是否重新分配。
 - 对照：纯 DPMS off→on 与 s2idle 后 DPMS-on 的 flags/指针。
+
+## 安全红线（2026-12-27 #158 round17 事故后新增）
+- **禁止在 success 变化后（显示功率域尚未上电）用 /dev/mem 直接读 DPU CTL/SSPP MMIO**：会 SIGBUS；第17次用 fork 子进程循环重试此读法导致设备自动重启（调试引入，非原 bug）。
+- **禁止 fork 探测反复读断电 MMIO**。
+- 安全方式：DPU blocks 用 debugfs（ctld0 读速 ~7000/s；20Hz sampler 已安全16轮）；DSI/PHY 的 /dev/mem 在之前10+轮安全（仍谨慎）。
+- 一次 stipe 前停手：出现条纹立即停试验，no reboot。
