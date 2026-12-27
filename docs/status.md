@@ -5107,3 +5107,6 @@ SAMPLE_DONE 07:07:37
 - TL：t=106ms 66 f61=1C → t=146ms f61=04 ac6a=10 → **t=158ms f61=00（g1324 仍=0）** → … → **t=196ms g1324=01（9F6 才置位）** → 冻结（ac6a=10 之后不再增）。TIMEOUT：gp1324=01、38D26=01（DE60 计数 1）、38D40=03、3F061=00 → **9F6-positive，但 bit2 掉 0 比 9F6 置位早约 38ms**（此前 #174b 是同一采样窗口内）。
 - 这给“先 bit2 掉 0、后 9F6 执行”的次序添了直接证据；没有 WDT-without-timeout（WDTDBG lastok 仍只在 timeout 后出现），SPI 毛刺候选仍待验。
 - 17:57 刷回 `s2idleb1` #164（uname 确认 #164，succ=0）。
+
+### 2026-12-27 17:57–17:59 #179 adiag12 再重跑：cycle3 捕 timeout（9F6-negative，gp1324=0、38D26=0），仍无 WDT-without-timeout
+- 又刷 #179 跑 `adiag_loop_base.sh`：cycle1–2 正常，cycle3 timeout（47 行 A-DIAG TIMEOUT）；gp1324=0、DE60=0 → 9F6-negative；无 WDT → 无 WDTDBG 行。17:59 刷回 #164（succ=0）。
