@@ -660,3 +660,4 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - **后续确认（11:35）**：用户说 succ7/8/9（11:31:42/11:31:54/11:32:06）这3次唤醒屏幕**都正常**。
 - → ctrl1 #163（无h2）在succ6出条纹+B/WDT，之后重启点亮3次正常，符合B型间歇性（重新初始化可恢复）。
 - 完整单变量对照：#163(ciean#151+v4) succ6 stripe+WDT；#162(same+h2) 100轮无stripe/WDT0 + DPMS-on正常。#161的skip混淆已不适用。**h2 的因果证据已强（静态机制：锁外reset free/realloc atomic state + 对照复现）**。
+- 用户再确认（11:36）：**条纹只出现一次**（succ6）；succ7–9 均正常。→ 对照轮次中只发生一次偶发B + A(WDT)。
