@@ -5176,3 +5176,9 @@ SAMPLE_DONE 07:07:37
 - 旧日志逐条时间轴补充：`adiag12` timeout 266.876819 → `firmware not NORMAL_RUN` +10ms → Unknown pen 0xBE +51ms → WDT/Recover +61ms；`adiag9` +12/+52/+62/+63ms；`adiag7` +4/+44/+55ms；`adiag12b`/`adiag10` 同窗口无 WDT。代码在 `nvt_check_fw_reset_state(NORMAL_RUN)` 返回错误后只打印、仍 `nvt_irq_enable(true)` 并置 `bTouchIsAwake=1`，随后 IRQ 读到 all-FD/FE 触发 WDT→重下固件。这是与 TB323FU PR300 同类的错误处理放大路径（download/REK 失败仍开 IRQ/awake）；**不是已证 A 型根因**，但应作为独立错误处理修复候选评估。
 - P6（独立分支 `y700-a-p6`，commit `046758170`，补丁 `work/a-type-p6/0001-Input-nt36523-keep-touch-suspended-when-resume-firmw.patch`）：`nvt_ts_resume()` 在 `nvt_update_firmware()` 或 `nvt_check_fw_reset_state(NORMAL_RUN)` 失败时不再开 IRQ/置 awake/排队 ESD，保持 touch suspended 并返回错误；不混入 P1–P3 根因候选验证。独立 `build-a-p6` 构建 **P6_BUILD_OK**（未刷机）：`Image` 52,852,744 B，SHA256 `39b82984e0e98daa58daf71da5b1f15a0473cd8dcb40db823ef74b0379f3b6c1`；DTB 182,692 B，SHA256 `5873b1d4130af8ec83616244b1ab458ab2b22ab8bc650a9d027bd8076669fd83`。
 - **研究阶段状态（2026-12-27 20:3x）**：静态源码/固件审计、外部调研和候选补丁构建已完成；**根因候选（qcom-labibb 对 PM8150L AB/IBB 的 SWIRE_RDY/直接写语义错配 + rails_kept 保持 vddio/vdd 上电）仍未实机确认**。用户明确要求不再做试验，所以无法完成因果闭环；按 goal policy 将目标标为 blocked，等待用户决定是否允许一次最小验证（见 audit §6.5，先 P1-only 短轮目视确认 boot 显示，再 P1–P3）。设备仍在 #164 clean baseline，未刷机、未改硬件。
+
+### 2026-12-27 20:59 用户全权授权实机验证；目标恢复 active
+
+- 用户明确授权“全权充分授权给你做全面的试验，恢复目标自动执行”，要求彻底想清楚、制定详尽测试计划、有条理地全面测试、争取一次性把问题搞清楚和解决。
+- 已恢复 goal active；新增 [A 型硬件验证计划](a-type-hardware-test-plan.md)：先 **P1-only**（fixed SWIRE rails，保留 rails_kept/旧 off timing）150 轮，再 **P1+P2+P3** 最终组合 150–200 轮；如 P1-only 命中则用 P1+P2 / P1+P3 单变量隔离 P2/P3；P6 只作为独立错误路径硬化，不混入根因判定。统一循环使用 `adiag_loop_base.sh` 同条件（RTC 30s、brightness 1、8s post-resume、stop on NVT timeout/WDT）。
+- 当前设备：`<IP>:<port>` 的 root key 可达，uname `7.3.10-y700 #164`，uptime 3h，mem_sleep `[s2idle]`，boot 后 suspend success/fail=0/0，电池约 53%；进入测试前屏幕 DPMS Off/背光灭，loop 会 unblank 并设 brightness=1。设备未刷机；P1-only 正在独立 `build-a-p1` 构建。
