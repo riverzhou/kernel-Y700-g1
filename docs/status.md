@@ -4785,3 +4785,5 @@ SAMPLE_DONE 07:07:37
 ### 2026-12-27 08:14:27 b3（succ=3）：正常；dpusamp4 captured3 n=54；fastsamp5 captured3 changes=652 → b4
 
 ### 2026-12-27 08:15:01 b4（succ=4）：正常；dpusamp4 n=56；fastsamp5 changes=660 → b5
+
+### 2026-12-27 08:15:25 b5（succ=5）：正常；dpusamp4 n=55；fastsamp5 changes=634 → b6
