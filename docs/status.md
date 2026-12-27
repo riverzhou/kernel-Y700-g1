@@ -5055,3 +5055,9 @@ SAMPLE_DONE 07:07:37
 - 率对照：#164 baseline 50 轮 1 次 A timeout；#149 9 轮 1 次 WDT；#175 sync2 32 轮 2 次 WDT → **无改善**。→ 以“单变量（只多 TDDI sync 命令）”**否决 sync2 作为修复候选**；#150 当时的“弱正信号”只是轮次太少。
 - 15:56 已停 `y700-a-diag-run` 并刷回 `s2idleb1` #164 镜像，回读 boot_a 前 32804864 B SHA=`93c674d3…`，重启确认 #164；succ=0 fail=0，dpms On，brightness 102/2047，gdm3 active，无 diag unit、无 A-DIAG、WARNING=0、taint=0、`/tmp/y700-adiag*` 无。测试停止，无残留。
 - 下一步方向（未实施）：回到 H-M / HOST_CMD 与 bit2 掉 0 的硬件来源；可读固件对 HOST_CMD 0x51/0x53 的消费路径，或做能区分“检查已过/未过”的轻量只读探针（例如在 #164 基础上只加 NORMAL_RUN 超时时的 ERR 计数/打印），再看 sync2 的 WDT 到底发生在哪一步。
+
+### 2026-12-27 16:0x 深读补记：HOST_CMD 0x51/0x53 的固件消费者已读；sync2 的 WDT 是“检查已过之后”
+
+- **HOST_CMD 消费链**（用 IDA 补上了文本反汇编缺的 `0x534a..0x5380`）：`sub_523C` 读 0x2FE50（r7=高 nibble 类、r6=低 nibble），类 1 → 原有路径；类 `0xB` 或 `(r7&0xD)==5`（即 5=charger、0xB=edge reject）→ 要求 `sub_2296()!=0`（gp1131≤1）且 gp152D!=0xAA → 清 0x2FE50 → `sub_515C(r0=类, r1=低nibble, r2=ptr)`。`sub_515C` 对类 5：r1==1 → 清 r2 指向 word 的 bit2；r1==3 → 置 bit2；其他 → 回 -5。即 **set_charger 0x51/0x53 只是改一个“充电中”状态位**，没看到它触到 REK/13BC 握手链。→ HOST_CMD 是 REK 必要项的可能进一步变弱（不能完全排除其对后续 touch 处理的影响）。
+- **sync2 的 WDT 现场再核**：#175 boot 的 journal `-b -1` 里 `error, retry=`、`NORMAL_RUN`、`firmware not NORMAL_RUN` 计数全 0（baseline 源码里这些 NVT_ERR 都在）→ **NORMAL_RUN 检查是成功的**（state 到过 A3）。两次 WDT（15:44:00、15:54:40，wall 时间）都在 resume exit 后 ~2s；第一次同时刻有一次 SSH 登录（15:44:00），第二次同时刻 WiFi 刚 CONNECTED_GLOBAL（15:54:39–40），但两次前都有 ~2s 的唤醒窗口，不能据此归因。`sub_E6AE`→`sub_E684` 是写 0xFD 帧（0x2FE00..0x2FE3E 填 FD）的入口，被 97C/B26/D2A/EAE/136A/155C/87D0/87F0 等错误分支调用（前提 `sub_2296()!=0`）。→ sync2 可能把“NORMAL_RUN timeout”变成了“过了之后 ~2s 的 WDT”，即 **并没有真正消除 A 型，甚至可能更差**（32 轮 2 WDT vs #164 baseline 50 轮 0 WDT 后 1 timeout）。
+- 设备 #164 clean baseline 未动。下一步仍缺“bit2 掉 0 的触发”的直接证据；静态上回到 sub_8B28 的“校准测量 |v|>0x9B 就再跑一轮 REK”（gpF5C 地址 0x2C73C）这条线索。
