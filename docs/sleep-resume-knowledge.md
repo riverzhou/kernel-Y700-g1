@@ -686,3 +686,10 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 修复：0090/h2 — `drm_atomic_helper_resume()` 把 `drm_mode_config_reset()` 移入 `DRM_MODESET_LOCK_ALL_BEGIN` 锁内；机制为不再在锁外 free/替换 atomic state。
 - 新基线 tag `y700-7.3.10-s2idle-baseline` (ac16bd316, kernel #164, image s2idleb1 SHA 93c674d3…)。
 - **A型仍未解决**；#164 succ50 出现 A1 timeout（详见§58）。后续只做代码/资料/固件逆向研究，不靠现场抓取。
+
+## 60. 2026-12-27 A型静态研究收尾：A1 直接闭包全读，异步清门仍未解释
+
+- **覆盖**：以固件 `sub_9A36` 为根的直接 `jal/ifcall` 闭包共 **201 个 ILM 函数**，本轮补完剩余 **114 个（2210 条指令）**，逐行记录见 `docs/nt36523-firmware-notes.md` 14:xx 节；ILM 全量 958 个里其余不在这条闭包内，不宣称全读。另补读入口 `sub_758→sub_894→sub_15AC→sub_9A36` 和向量表项 `sub_9F6`/`sub_130A`。
+- **新关键点**：`sub_9F6`（镜像表项0x15c）和 `sub_130A`（表项0x1c4）是异步向量处理程序，都会 `EFBC` 清 **0x3F403**；`sub_9F6` 先 `DE60(1)` 置邻接 **0x3F060 bit2**、递增0x38D26，再清门。`DE60` 是0x3F060的唯一写者（r0==1置bit2，否则清bit2，同时计数）；0x3F061在ILM只有3处读、无固件写者。故清除逻辑存在，但硬中断是否可达/是否被屏蔽未知——不能再说“没人能清”。
+- **先前推断撤回**：正常成功读数是 `0x3F061 bit2=1→DF1C()=2`，`sub_9050` 在DF1C!=0时立即返回，成功不走它；`sub_9176` 也走mode2分支，不能凭 gp13C4=0xD 断言卡9288。`sub_CD24`/`sub_95EE` 的3F403等待也主要是非mode2分支，mode2跳过。A1 timeout 的具体等待行仍未定位。
+- **范围仍是假设**：bit2=1 与成功相关、bit2=0 与 timeout 相关，但4次左右成功与少数timeout的样本不能证明因果；bit2 的 TDDI 硬件语义无公开命名。H1（显示侧未就绪→固件走异常分支）仍是工作假设；可能来源：panel init 尾未重写 touch-rate 同步页、resume时固件重下与video时序抢跑、或0x69软复位影响TDDI显示侧。A根因未明、未修复；B结论不变。
