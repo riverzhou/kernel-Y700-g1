@@ -536,3 +536,7 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
   - anchor 时 15个DSI/PHY字段完全一致；anchor+0.01/+0.1s 曾见 FIFO/CLK_STATUS差异，但 normal 轮间同样在这些值间波动；解码无 overflow/underflow（FIFO）无 PLL_UNLOCKED。各轮状态直方图同型。
   - → **3kHz 级也无 stripe特异差异**；不再把“CTL 早 0.338ms”当差异（normal 有多轮0ms）。
 - 仍待：若数字状态/时序全normal，只剩内容/面板/模拟等。
+
+### 38.1 b41 20Hz 全量对照（b40 normal）
+- 对齐 first173（idx12/54）：差异只有 dsppd0-3（未用动态）、intfd1/2计数(±1)、phy0_pll1行(校准)、sspp/9 fb基址+计数器。
+- sspp9 [24010] 0x030a3000 亦见 normal s10；正常轮有0x010a3000/0x020a3000/0x030a3000 三种（地址轮换）。计数240d0/e0/f0同属动态。→ 无条纹特异。

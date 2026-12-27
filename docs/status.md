@@ -4870,3 +4870,5 @@ SAMPLE_DONE 07:07:37
 - 已下载 `work/dpusamp4-success41.txt`(7.58MB, n=54) + `work/fastsamp5-success41.txt`(360KB, changes=641)。无重启 success=41。
 - 对比10正常轮（另有 fast1/5/6/10/15/16/20/30/35/40）：ctrl171→173 0.252 vs normal0.264–0.309；CTL ready提前=0 与normal s5/6/10同；T5→DSI0.366ms在正常0.025–0.678内；FIFO/CLK状态无告警位、直方图同型 → 3kHz仍无条纹特异。
 - 之后背光又灭，用户按电源键亮；未再suspend/重启。
+
+- b41 20Hz全量已与b40对比：仅dsppd/INTF计数/PHY PLL校准/sspp地址计数；sspp地址030a3000在normal s10也出现 → 无信号。继续b42。
