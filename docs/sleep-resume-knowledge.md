@@ -551,3 +551,11 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 08:56:49 抓到活体快照 `work/live-stripe42.txt`（430KB，26s after on）：与 normal active 稳态比仅动态值差异（DSPD/INTF计数、PLL校准、SSPP地址/计数），DSI ctrl=173；danger=0，safe正常，core_irq正常，core_clk460MHz，无WDT。**即条纹持续期间状态仍 normal**。
 - 09:00:23 正常 DPMS-on 已由 watcher 捕获：`work/dpmsfast-watch42.txt`（3kHz，1468 changes，20s）、`work/dpmsfull-watch42.txt`（20Hz全量24.8MB）。首次可在 DPMS-on（非 s2idle）路径取 3kHz。
 - 08:56:22 那次条纹 DPMS-on 的 3kHz没有采到（success 没变，原 sampler 不触发）——只有26s后 live快照。09:00 这次是 normal。
+
+## 40. 09:00–09:01 普通 DPMS 多次 on：08:56条纹、09:00正常、09:01主动SetActive正常
+
+- 09:00:23 用户按电源 DPMS on 正常；第一次 watcher 因 sleep bug只到ctrl171（数据无效作transition基线）。
+- 09:01:34/09:01:36 通过 GNOME ScreenSaver.SetActive true/false 主动 DPMS off→on；用户确认**正常**。09:01:51 又自动 off。
+- 修正后续 watcher 连续采样（无sleep）：`work/dpmsfast-watch42b.txt`（5.18MB，9197 changes，60s）；`work/dpmsfull-watch42b.txt`（63.46MB，459 samples，30s）。**首次完整捕获 normal DPMS-on 3kHz+20Hz**（ctrl173 等齐全）。
+- 结论：s2idle 之后，普通 DPMS on 也**概率性**出现条纹（08:56 一次）；09:00/09:01 两次 normal。故 B 并非严格 s2idle 首次亮屏专属。
+- `work/dpmsfast-watch42.txt`/`dpmsfull-watch42.txt` 有 bug（检测On后sleep）仅到ctrl171，不再当完整基线。
