@@ -27,6 +27,7 @@
   - `qpnp_ab_ibb_regulator_set_mode()` 只在 `qcom,aod-pd-control` 存在时写 `IBB_PD_CTL(0xdc47)`/`AB_LDO_PD_CTL(0xde78)`；本机没有该属性；
   - `qcom,swire-control` 只让 set/get_voltage 返回 0，硬件偏置由 SWIRE/PMIC 控制。
 - 主线 DTS 却把 `pm8150l/labibb` 绑定为 `qcom,pmi8998-lab-ibb`，用 `drivers/regulator/qcom-labibb-regulator.c`：`enable/disable` 直接写 `0xdc46`/`0xde46` 的 enable bit，`is_enabled` 读该 bit。r3 的 `ibb: Enabled check timed out` / `-110` 与“`/sys/class/regulator/*/state` 显示 disabled 但屏正常”都与这一语义不匹配一致。
+- **`IBB_ENABLE_CTL` 位义**：公开 downstream `qpnp-labibb-regulator.c` 定义 `IBB_ENABLE_CTL_MASK = BIT(7)|BIT(6)`、`IBB_ENABLE_CTL_SWIRE_RDY = BIT(6)`、`IBB_ENABLE_CTL_MODULE_EN = BIT(7)`。主线 `qcom-labibb` 的 IBB descriptor 是 `enable_mask = 0xC0`、`enable_val = 0x80`，所以 `regulator_enable(ibb)` 会 **清掉 bit6（SWIRE_RDY）并置 bit7**；vendor 的 `qpnp-amoled` 从不写这个寄存器。只要硬件把 bit6 置 1（SWIRE 控制就绪），主线读回 `0xC0` 而 `is_enabled` 期望 `0x80`，就会报 `Enabled check timed out`；同时清 bit6 本身可能破坏 SWIRE 控制。来源：<https://raw.githubusercontent.com/LineageOS/android_kernel_oneplus_sm8250/master/drivers/regulator/qpnp-labibb-regulator.c>（`REG_IBB_ENABLE_CTL` 定义与 `qpnp_ibb_regulator_*`/`qpnp_labibb_regulator_probe`）。
 - r5/0064 只是不再 disable，仍保留 boot 时对 0xdc46/0xde46 的初始写；尚未证明这些写与 A 型直接相关，但这是**原厂/主线一个明确、未解决的结构性差异**，而且可能是 r3 IBB timeout 的根因，而不是“必须永远保留电源轨”。
 
 ### 2.2 原厂 KTZ8866 LCD bias 上下电，主线只做背光
@@ -93,9 +94,10 @@
 
 - vendor `01.dts` 的 panel supply entries 是 `dsi_panel_pwr_supply`（`vddio/vdd/lab/ibb` 四路都上/下电），不是不含 vdd 的 `dsi_panel_pwr_supply_lab_ibb`。
 - vendor `qpnp-amoled-regulator` 对 AB/IBB 的 enable/disable 只是软件标志；硬件由 SWIRE/PBS 控制。真正被 vendor 每次 unprepare/prepare 上下电的是 **vddio/vdd（RPMH LDO）**，另有 **KTZ8866 LCD bias/hw_en**。vendor 从不写 0xdc46/0xde46/0xdc47/0xde78。
-- 主线把 PM8150L 绑到 `qcom,pmi8998-lab-ibb`，该驱动直接写 0xdc46/0xde46 enable bit，并在 resume 时 poll `is_enabled`。r3 的 `ibb: Enabled check timed out`/`-110` 与“state 显示 disabled 但屏正常”都说明它不匹配 PM8150L 的 SWIRE 语义。
-- r5/0064 为绕过该 timeout 让 **四路电源全部跨 suspend 保留**。于是 vendor 实际每次 suspend 都会做的 vddio/vdd（以及 KTZ8866 bias）power cycle 在主线消失了；TDDI/触摸 MCU 只剩 panel reset + SPI 0x69 软复位。**最可能的 A 型根因是“r5 电源保留 workaround + PM8150L AB/IBB 驱动语义错配”导致 TDDI 未按 vendor 方式完整 power-cycle，进而使 0x3F061 bit2 在 REK 中偶发掉 0；9F6-positive 的 E3AE/2FEF6 死等是次生。**
-- 证据强度：结构差异是强证据；`0x3F061 bit2` 与 power-cycle 的因果仍是中–强推断，缺一次受控实机验证。不能把此结论写成已证。
+- 主线把 PM8150L 绑到 `qcom,pmi8998-lab-ibb`，该驱动直接写 0xdc46/0xde46 enable bit，并在 resume 时 poll `is_enabled`。downstream `qpnp-labibb` 定义 bit6=`SWIRE_RDY`、bit7=`MODULE_EN`；主线 `enable_mask=0xC0`/`enable_val=0x80` 会清 bit6。r3 的 `ibb: Enabled check timed out`/`-110` 与“state 显示 disabled 但屏正常”都说明它不匹配 PM8150L 的 SWIRE 语义。
+- **目前最直接的代码级矛盾**：`qcom-labibb` 的 IBB `enable_mask=0xC0`、`enable_val=0x80` 会在 `regulator_enable(ibb)` 时**清掉 bit6（SWIRE_RDY）并置 bit7（MODULE_EN）**；downstream `qpnp-labibb` 明确把 bit6 命名为 `SWIRE_RDY`，vendor `qpnp-amoled` 从不写 0xdc46。若硬件/ bootloader 已把 bit6 置 1，主线既会读回 `0xC0` 导致 `is_enabled` 超时，也可能破坏 SWIRE 控制。这是比“没 power-cycle”更直接的语义冲突；P1（去掉 qcom-labibb 对 AB/IBB 的直接写）正是针对它。
+- r5/0064 为绕过 timeout 又让 **四路电源全部跨 suspend 保留**，vendor 每次 suspend 的 vddio/vdd（以及 KTZ8866 bias）power cycle 在主线消失；TDDI 只剩 panel reset + SPI 0x69 软复位。**这可能是第二个促成因素**，但公开检索发现“保留 rails 跨 suspend”有其它机型的 vendor/上游先例（例如 Pixel 3 lg-sw43408 在审补丁），且没有 Novatek 一手文档要求每次 resume 必须完整 power cycle。因此不能把“缺 power-cycle”单独当已证根因；P2 是恢复 vendor 语义/降低风险，优先级低于 P1。
+- 证据强度：SWIRE_RDY/bit6 语义冲突是强代码证据；`0x3F061 bit2` 掉 0 与它的因果仍是中–强推断，缺一次受控实机验证。不能把此结论写成已证。9F6-positive 的 E3AE/2FEF6 死等是次生。
 
 ### 6.2 已准备的候选补丁（WSL 分支 `y700-a-candidate`，基于 `y700-s2idle-baseline`，未刷机、未合并 master）
 
@@ -111,3 +113,14 @@
 - 主线 RPMH vddio/vdd 在 probe 时 voltage_selector=-ENOTRECOVERABLE、enabled=-EINVAL；首次 enable 只发 enable vote，不重设电压；panel 也没人调用 set_voltage，所以 disable/enable 只切 enable vote，不改电压（已读 `qcom-rpmh-regulator.c` 确认）。这使恢复 vddio/vdd 循环相对安全，但仍需实机确认。
 - fixed lab/ibb 必须 `always-on`（或 boot-on）；否则 fixed regulator 注册后无人使用会被 regulator late cleanup 关掉。不要只删 supply。r4 花屏原因不能简单归于此（r4 同时禁用了 labibb 节点）。
 - 当前构建状态见 status；在用户明确同意前不刷机、不把候选补丁写进正式 `patches/` 或 master。
+
+### 6.4 外部调研（元宝第 1 轮，已核对的一手来源）
+
+- downstream `qpnp-amoled-regulator.c`（LineageOS OnePlus SM8250 镜像）与 IDA 反编译一致：AB/IBB enable/disable 只写软件 `enabled`，`set_voltage/get_voltage` 恒 0，`set_mode` 只有 `qcom,aod-pd-control` 才写硬件；`qcom,swire-control` 只被 parse。来源：<https://raw.githubusercontent.com/LineageOS/android_kernel_oneplus_sm8250/master/drivers/regulator/qpnp-amoled-regulator.c>。
+- downstream `qpnp-labibb-regulator.c` 明确 `IBB_ENABLE_CTL_SWIRE_RDY=BIT(6)`、`IBB_ENABLE_CTL_MODULE_EN=BIT(7)`，且 swire_control 时 enable/disable 不再写硬件；主线 `qcom-labibb` 的 `enable_mask=0xC0/enable_val=0x80` 会清 bit6，与 PM8150L 不匹配。来源：<https://raw.githubusercontent.com/LineageOS/android_kernel_oneplus_sm8250/master/drivers/regulator/qpnp-labibb-regulator.c>。
+- 主线 2026-10 已有 `qcom,pm8150l-lcdb` 的 `qcom-lcdb-regulator` 讨论/补丁（LCDB LDO/NCP/BST）；但本机 vendor 01.dts 的 `qcom,lcdb@ec00` 是 `status="disabled"`，display 的 lab/ibb supply 指向 AMOLED ab/ibb，不能用 LCDB 替代本机路径。补丁：<https://lore.kernel.org/all/20261019-sm8150-display-card-v2-4-86c05068efc5@oss.qualcomm.com/>。
+- 未查到：有人把 PM8150L AB/IBB 建模为 regulator-fixed/always-on 并合入主线；把 qpnp-amoled-regulator 移植到主线的公开 patch；直接写 0xdc46/0xde46 在 PM8150L 上被证实错误的独立报告（目前证据是与 vendor SWIRE 语义不一致）。
+- 2026-11 LKML 有 Y700 Gen1 NT36523 3-lane C-PHY 的主线 bring-up 线程（dsi_phy_7nm LANE_CFG1 0x84→0x04），未涉及 touch/s2idle：<https://lkml.iu.edu/hypermail/linux/kernel/2611.2/12498.html>。
+- 元宝第 2 轮（已核对来源）：vendor 正常路径确实会关四轨；off-command `0x28 wait10ms/0x10 wait120ms` 是通行值（主线 nt36672a 等也用 120ms）；`#175` 在 resume init 后加 sleep 失败不能否定 off 侧时序。主线 KTZ8866 只在 probe 时可选写一次 0x09=0x9F（bit0 EXT_EN），vendor 是运行时 0x9c→0x9e/0x98 上下电；KTZ8866 datasheet 位义见 <https://www.kinet-ic.com/uploads/KTZ8866-04b.pdf>。
+- 元宝第 3 轮（touch-sync/0x3F061/ReK/0x69/Black Alps）因 Browser MCP 30s eval 超时未完成；本轮**没有新的公开一手资料**能命名 0x3F061 或证实 ReK=recalibration/0x23 0x00；既有本地固件静态结论仍是唯一依据。
+- 未查到 SM8250+NT36523+s2idle 的精确类似报告或确认修复；也未查到 `drm_panel_follower` vs notifier 导致 TDDI resume 失败的公开报告。不要引用未合入的在审补丁当已修复。
