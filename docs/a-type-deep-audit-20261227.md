@@ -145,6 +145,8 @@
 - 预测：若根因是主线 `qcom-labibb` 清 SWIRE_RDY/直接写 0xdc46，P1 就应使 `0x3F061 bit2` 不再偶发掉 0；若还涉及缺 vddio/vdd power-cycle，则需 P1+P2 才能消除 A 型；off timing 差异是否必要由 P3 单独评估。三者都基于 vendor 一手语义，但都未实机验证。
 - 最小验证（仅在用户以后明确允许时）：只写 boot_a 刷候选 boot（保留 #164/s2idleb1 回滚），先确认 `uname` 为新构建、dmesg 无 `qmi8998-lab-ibb`/`qcom-lab-ibb` probe、出现 fixed lab/ibb；用与 #164 相同的 100–200 轮 s2idle loop（RTC、屏幕保持 active、低亮度）记录 `nvt_check_fw_reset_state` timeout/WDT 计数、`0x3F061 bit2` 采样、display/DPMS 恢复、suspend_stats。若 100+ 轮 NVT timeout/WDT=0 且 0x3F061 bit2 不再掉 0，才可进入更大样本确认；否则按 P1-only / P1+P2 / P3 off timing / P4 KTZ8866 bias / P5 fps120 逐项定位，不要一次堆改动。
 - review（a-static-audit）确认 fixed min=max 后代码/DT/顺序无功能错误；已补 commit message body、Signed-off-by，把 P2/P3 拆开，10ms 改 usleep_range。唯一未决实机风险：r4 曾出现“无 lab/ibb supply 后重启花屏”，若其实是没有 qcom-labibb 的 0x46 enable 就没偏置，fixed 不写硬件可能重演；因此验证应先 P1-only 短轮并目视确认 boot 显示，再 P1+P2，保留 #164 回退。
+
+> **2026-12-27 20:3x 状态**：静态源码/固件审计、外部调研、候选补丁（P1–P3、P6）及构建均已完成；但 A 型根因候选仍缺实机因果闭环。用户明确“不再做试验”，因此本目标按 goal policy 标记 blocked，等待用户授权一次最小验证后再继续；不把候选写成已解决。
 - 对照：需要保留 #164 同条件失败率作为基线；不要改亮度/测试频率/唤醒方式，否则失去可比性。
 - 安全：不改电压/电流/时钟数值；不刷 slot b、dtbo、vbmeta；不恢复 r4；候选只从 `y700-a-candidate` 构建，未验证前不写正式 `patches/` 或 master。
 
