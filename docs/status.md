@@ -5265,3 +5265,4 @@ SAMPLE_DONE 07:07:37
 - **vendor1 20/8 结果：cycle29 WDT，失败**（05:47:45，succ=29，nf=0，wdt=1）；日志 `work/a-type-hw-vendor1-sleep20-wake8/`。05:48 重启 vendor1 并启动 `y700-a-vendor1-sleep25-wake8-run`：75 轮，alarm +25s、sleep8；若 25/8 仍失败，再跑 30/8 75 轮确认 150 轮通过是否可复现。
 - 用户 05:49 指示：不用跑 25，**直接恢复 150 轮成功时的现场条件，但跑 75 轮，先复现再调整**。已停止 25/8（未跑完，不作失败结论），05:50 重启 vendor1 并启动 `y700-a-vendor1-sleep30-wake8-run`：**alarm +30s、sleep8、75 轮**，与 150 轮通过时同一 vendor1 镜像/同一条件，只把轮数改为 75，验证成功状态可复现。
 - **vendor1 30/8 复现成功：75/75 通过**。05:50–06:40 `y700-a-vendor1-sleep30-wake8-run`，succ=75、fail=0；dmesg NVT error 计数 0、WDT/Recover/Unknown pen 0、WARNING 0。日志 `work/a-type-hw-vendor1-sleep30-wake8/`。这是当前唯一确认可复现的无故障参考基线（同 150 轮通过的 vendor1/30/8 条件，仅改为 75 轮）；测试时电池 93% 且 Charging（用户接上充电器）。下一步按“先复现再调整”试 25/8 75 轮，找更短的可复现周期。
+- 06:41 重启 vendor1，启动 `y700-a-vendor1-sleep25-wake8-run2`：alarm +25s、sleep8、75 轮，调整休眠时长；电池 Charging。
