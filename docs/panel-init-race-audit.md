@@ -185,3 +185,10 @@ bridge chain 的 pre_enable 用 `drm_atomic_bridge_chain_pre_enable()`（`drm_br
 - `mipi_dsi_dcs_write_buffer_multi`：只要 `ctx->accum_err` 已非0 → **直接 return**（后续写不再发）。第一条 link 失败时，第二条 link 同一条命令也不会收到。
 - `mipi_dsi_msleep(ctx,delay)` 仅在 `accum_err==0` 时 msleep。
 - ⇒ 任何一次 DCS 发送失败（-EIO等） = panel init 立刻半途而止，两路 DSI 寄存器可能不同步；只会 dev_err `sending dcs data ... failed` 并最终 return accum_err。#162 的 journal：`sending dcs data`=0、`failed to initialize panel`=0（这100轮正常）。**这是错误路径的缺口，不是本次条纹必然原因。**
+
+## 8. P1 机制核对：drm_mode_config_reset 会 free/realloc state（11:24）
+- `drivers/gpu/drm/drm_mode_config.c:279` 遍历 colorop/plane/crtc/encoder/connector 的 reset 回调。
+- MSM `dpu_crtc_reset` (dpu_crtc.c:1147): 若有旧 `crtc->state` → `dpu_crtc_destroy_state()`（free），然后 kzalloc 新 cstate → `__drm_atomic_helper_crtc_reset`。`dpu_plane_reset` (dpu_plane.c:1731) 同理 free 旧 plane state 再 kzalloc。
+- `drm_atomic_helper_resume` 在 #161 及之前先（不持 modeset 锁）做这一步 → 与并发 atomic commit 的 state 访问/交换存在 UAF/丢失竞态窗口；h2 先拿 modeset 锁再 reset，所以将其串行化。**这是 h2 为何可能和 B 有关的合理机制**（尚未用动态证据抓到，但源码成立）。
+- `drm_mode_config_reset` 的 kernel-doc 明确：“drm_private_obj structures are expected to be stable across suspend/resume cycles, and drm_mode_config_reset() does not affect these structures.” → code-review #4（DPU 私有状态/rc_state/frame_pending 等不随 reset 复位）仍是一个独立的未消除候选；`dpu_crtc_reset`/`dpu_plane_reset` 只 make 新 state，并不清 `struct dpu_crtc`/`dpu_plane` 自己的运行字段。
+- 没有 lockdep WARN/现成动态捕获；这是静态成立的竞争窗口，需更多证据证明其能造成非崩溃条纹。
