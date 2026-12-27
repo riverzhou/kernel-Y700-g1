@@ -723,3 +723,4 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 头文件对齐：头文件EVENT_MAP_HOST_CMD=0x50、SUB_CMD=0x51，vendor set_charger的`0x50←0x51/0x53`确为向EVENT_BUF的HOST_CMD字节写命令。固件里0x2FE50/51有多处读取/处理，尚未把所有0x51/0x53命令追踪到最终分支，不能断言其影响REK。主线缺失厂商这些恢复命令是确定事实，是否促成A型timeout仍待证。
 - 搜索固件里的0x51/0x53要区分同名不同物：`sub_40BE..40FE`中0x50→51→52→53是0x2FEF0内部握手状态，不是vendorHOST_CMD处理分支。我们尚未定位固件消费EVENT_BUF.HOST_CMD的异步入口/命令表，因此不能因数值相同把它当作证据；这是下一步kernel↔firmware对照缺口。
 - 厂商nvt_cmd_store/ext_cmd_store已反编译：它们set_page(EVENT_BUF|0x50)，写`[0x50,cmd]`/`[0x50,cmd,arg]`，msleep20后从0x50轮询读ack0，最多5次×20ms；set_charger/edge/game恢复都是同步等应答的HOST_CMD事务，不是仅丢缓冲。主线只有pen0x7B写、无ack轮询。协议差异确认，但尚不能证明cmd参与REK。
+- 静态阶段已收敛为可判别但缺值的决策问题，汇总见`docs/a-type-static-decision-table.md`：三处候选等待的判别变量、H-M(host依赖)/H-MASK(10CE掩码失联)/H-DISPLAY三个假设及最小只读诊断集合已列表。没有新运行时值前不再把假设升级为根因；A仍开放。
