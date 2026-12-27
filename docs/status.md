@@ -4958,3 +4958,9 @@ SAMPLE_DONE 07:07:37
 - 防误认：固件sub_40BE..40FE里的0x50→51→52→53是2FEF0内部协议握手状态，不是HOST_CMD0x51/0x53处理分支；尚未定位固件消费EVENT_BUF.HOST_CMD的真正入口/命令表。不能按立即数相同作因果推断；列为下一静态核对缺口，A未解。
 - 厂商nvt_cmd_store/ext_cmd_store反编译：锁内写EVENT_BUF|0x50，`[0x50,cmd]`或`[0x50,cmd,arg]`，sleep20后读0x50轮询ack=0最多5次；set_charger/edge/game都是同步等ack事务，主线只有pen0x7B简单写。驱动post-resume协议不同更明确，但未证与REK相关。
 - 新增`docs/a-type-static-decision-table.md`：汇总A型已证事实、CC18三等待判别表、H-M/H-MASK/H-DISPLAY三假设及“若获许可的最小只读变量集合”。静态证据只能到此，缺少0x38D30/31/40/41、0x2C4BE、gp123A/gp13EC/int_mask2或PC之一组实时值就不能在三处中唯一选择；按用户要求不新增抓取、不盲测、不把假设写成根因。
+
+### 2026-12-27 12:59 用户批准新的诊断内核与无人值守自动化抓现场（不写触摸状态）
+- 用户明确授权编译新诊断内核并自动化测试抓A型现场；优先不开背光，必要可开。为让panel follower每轮触发`nvt_ts_resume`，需要保持CRTC/panel active；自动化用GNOME `ScreenSaver.SetActive false`解blank并用RTC alarm自醒，背光调到最低`brightness=1/2047`（只在开始调一次，每轮恢复若被改高）。
+- WSL诊断分支`y700-a-diag`，commit`7f73c21b4`，只在`nt36xxx.c`增加TEST-ONLY只读snapshot：NORMAL_RUN等待入口(PRE)、retry100(MID)、timeout(CUR)读取16组固件RAM/MMIO（0x38D30/31/40/41、0x2C4BE、gp123A/13EC、0x3F061/7F/00E/01A、gp13C4/1131/159E等），并读取128B FW_HISTORY；成功只打印OK快照，不改触摸状态/超时/重试流程。写入地址为原路径只读，不写固件。
+- 构建#166 `7.3.10-y700 #166 SMP PREEMPT Sun Dec 27 12:58:49 CST 2026`，image `boot-y700-7.3.10-adiag1.img` SHA256`4f1cbe219705857b94d2826be12d6a86132229754703e97b2ab0fb4eef5728fc`，大小32804864；已刷boot_a、回读SHA并重启确认#166。原clean baseline#164镜像保留可回退。
+- 13:00 pilot一轮RTC s2idle成功（success0→1）：resume日志出现A-DIAG OK retry=18 state0xA3 event0x0C；PRE state从0xA0跳出到A3，背光brightness1/bl_power0、DPMS On、WARN0。证明自动化可纯日志捕获且低亮度路径能触发touch resume。随后启动systemd单位`y700-a-diag-run`跑最多200轮直到首次A-DIAG TIMEOUT（日志/tmp/y700-adiag-loop.log、dmesg转存/tmp/y700-adiag-dmesg.txt），不自动重启；结果待收集。
