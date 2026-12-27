@@ -598,3 +598,9 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - dpusamp4/fastsamp5 success1..31齐全（31文件各），full data已下载 work/v4-*；fast status0 无0x2000异常（新等success→sleep5逻辑有效）。
 - autoloop2 8→16 时我误判为“卡住”，实际完整log显示17→31正常每24s；是长poll进程自己卡住不输出，设备一直正常。
 - 未观察到用户报告条纹（用户外出吃饭期间）。#159 v4 是否改善B需用户回来观察/更大样本判断。
+
+## 47. #160 rt1 诊断：跳过 inactive commit 的 runtime get/put（succ1→26）
+- Patch: msm_atomic.c `msm_atomic_commit_tail`: 计算 old/new CRTC active；只有 need_power（old||new active）才 `enable_commit`(pm get) / `disable_commit`(pm put)；否则打 `RTDBG skip inactive commit runtime get/put mask=%x`。
+- #160 UTS 09:44:35；boot后先做1次 RTC s2idle(succ1, 未开sampler) → journal 3条 RTDBG，成功醒。
+- 随后 autoloop2 从1→26（sampler覆盖2..26 25轮）：succ26 fail0，WDT0，WARNING0；RTDBG=53（每轮约+2）；dpusamp4 n=54–56 完整；fast lines612–737。数据 rt1-* 已下载 201MB。
+- **尚无视觉 ground truth**（用户未看这些轮次）；不能说 B 修复。仅为因果诊断 build，**非正式合规修复**，未把它做成 clean baseline。

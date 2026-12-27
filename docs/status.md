@@ -4892,3 +4892,5 @@ SAMPLE_DONE 07:07:37
 - 6轮数据已下载 `work/v4-dpusamp4-success1..6.txt`、`work/v4-fastsamp5-success1..6.txt`（48.3MB）。随后再次启动 autoloop2 从 succ6→31。
 
 ### 2026-12-27 09:40 #159 v4 autoloop2 完成 succ1→31（31轮），WDT=0，数据完整
+
+### 2026-12-27 09:44–10:01 #160 rt1 诊断（skip inactive commit runtime get/put）succ1→26：WARNING0/WDT0/RTDBG53
