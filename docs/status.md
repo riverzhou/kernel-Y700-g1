@@ -4756,3 +4756,8 @@ SAMPLE_DONE 07:07:37
 ### 2026-12-27 08:00:52 #158 第15次（succ=15）：正常；fastsamp被logind session清理杀 → 改 systemd-run service
 
 - 20Hz captured15 n=57。fastsamp success15 0字节：journal 08:00:52 "Removed session 55"（启动它的SSH会话），suspend后唤醒才清理，带走了同cgroup的fastsamp → 不是代码问题（压测34kHz OK）。已用 `systemd-run --unit=y700-fastsamp` 启动独立service，并触发第16次。
+
+### 2026-12-27 #158 第16次（succ=16）：正常；fastsamp被 SIGBUS 杀（success后功率域关时读MMIO）
+
+- systemd log: `y700-fastsamp.service: Main process exited, code=killed, status=7/BUS` at08:02:26；同一时刻 PM exit(T7 dump 26.572)但DPMS-on27.02之后 → 在 power off 的DPU/DSI MMIO上读 → SIGBUS。不是会话问题。
+- 改 fastsamp：success后 `remap()` + fork `safe_probe()` 等可读（功率域开）→ t_ready记录→fast循环直到t_ready+2s。重新 systemd-run y700-fastsamp2 + 发第17次。
