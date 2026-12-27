@@ -53,6 +53,12 @@
 - cycle1/2 正常；**cycle3 命中 A 型 timeout**：`buf[1]=0xA1, event 0x66`、`firmware not NORMAL_RUN (ret=-1)`，`WDT=0`。loop 停止，日志取回 `work/a-type-hw-p1/`。
 - **P1 单独不足**：SWIRE_RDY 直接写语义错配不是唯一因素；下一步用 P1+P2（恢复 vddio/vdd 循环、保留旧 off timing）隔离 P2。
 
+### 4.2 阶段 B/C 实机结果（2026-12-27 21:25–21:33）
+
+- **P1+P2+P3（最终组合）**：cycle15 命中 A0/event01，`firmware not NORMAL_RUN`，WDT=0；日志 `work/a-type-hw-p123/`。组合没有消除 A 型，且失败状态从 A1/0x66 变为 A0/0x01。
+- **P1+P2（隔离 P2，无 P3）**：cycle10 命中 A0/event01，WDT=0；日志 `work/a-type-hw-p12/`。因此 P2（恢复 vddio/vdd 循环但缺少 vendor 的 KTZ8866 bias/hw_en 上下电）与 A0 相关；P3 不参与该失败。
+- 下一步：等 **P1+P3**（fixed rails + vendor off timing，保留 rails_kept）结果，看 P3 是否改善原始 A1；并实现/测试 **P4（KTZ8866 lcd_set_bias/hw_en）**，验证“完整 vendor 电源循环（P1+P2+P4）”是否消除 A0/A1。
+
 ## 5. 阶段 B（P1+P2+P3 最终组合）
 
 - 使用已构建的 WSL 分支 `y700-a-candidate`（commits `3c4190855` / `33d1dd639` / `3c6522e02`）Image/DTB；只写 boot_a、回读、重启、boot 安全确认（fixed rails + vddio/vdd 循环；无 panel init/IBB 错误）。
