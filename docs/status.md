@@ -5101,7 +5101,9 @@ SAMPLE_DONE 07:07:37
 - WDTDBG 行：`A-DIAG WDT lastok retry=14 state=A3 event=0C valid=1`——这是**上一轮成功**的值（本轮 timeout 没更新 ok），所以对“WDT-without-timeout 是否来自 SPI 毛刺”还没给出数据（本次是 timeout 后的 WDT）。
 - 17:41 已刷回 `s2idleb1` #164，回读 boot_a SHA=`93c674d3…`，重启确认 #164；succ=0 fail=0、dpms On、brightness 102、gdm3 active、A-DIAG=0、WARNING=0、taint=0。
 
-### 2026-12-27 17:44–17:57 #179 adiag12 重跑（同镜像，未重刷）cycle12 再捕 timeout：仍是 9F6-negative event66
+### 2026-12-27 17:44–17:57 #179 adiag12 重跑（同镜像，未重刷）cycle12 再捕 timeout：9F6-positive 但 flag 晚 ~40ms
 
-- 重新刷 #179 adiag12（image SHA `a345dc59…`）后跑 `adiag_loop_base.sh`：cycle1–11 正常，**cycle12（17:54:24，succ=12）timeout**（retry=201 state A1 event 0x66）。TL：t=106ms 66 f61=1C → t=146ms f61=04 ac6a=10 → **t=158ms f61=00（g1324=0，de60=0）** → 冻结；TIMEOUT gp1324=0（0x2C374=01? 以 raw 行 `74 01` 即 gp1324=01? 见 dmesg）… 存档 `work/adiag12b-dmesg.txt`。**没有 WDT-without-timeout，因此 WDTDBG lastok 仍只在 timeout 后的 WDT 出现（上次成功值）**，SPI 毛刺候选仍待验。
+- 重新刷 #179 adiag12（image SHA `a345dc59…`）后跑 `adiag_loop_base.sh`：cycle1–11 正常，**cycle12（17:54:24，succ=12）timeout**（retry=201 state A1 event 0x66，PRE 未列）。存档 `work/adiag12b-dmesg.txt`。
+- TL：t=106ms 66 f61=1C → t=146ms f61=04 ac6a=10 → **t=158ms f61=00（g1324 仍=0）** → … → **t=196ms g1324=01（9F6 才置位）** → 冻结（ac6a=10 之后不再增）。TIMEOUT：gp1324=01、38D26=01（DE60 计数 1）、38D40=03、3F061=00 → **9F6-positive，但 bit2 掉 0 比 9F6 置位早约 38ms**（此前 #174b 是同一采样窗口内）。
+- 这给“先 bit2 掉 0、后 9F6 执行”的次序添了直接证据；没有 WDT-without-timeout（WDTDBG lastok 仍只在 timeout 后出现），SPI 毛刺候选仍待验。
 - 17:57 刷回 `s2idleb1` #164（uname 确认 #164，succ=0）。
