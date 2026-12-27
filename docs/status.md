@@ -5093,3 +5093,10 @@ SAMPLE_DONE 07:07:37
 - 基线内核没有 A-DIAG 行，另写了 `work/adiag_loop_base.sh`（同款循环，但命中条件加 NVTFAIL/WDT 增长）。首次启动因 Windows 写文件把脚本变成 CRLF（`id: $'river': no such user`）失败；改回 LF 重传后 17:09 重新启动。
 - 结果：cycle1–8 正常；**cycle9（17:14:35）HIT：WDT=1，NVTFAIL=0，A_TIMEOUT=0**。dmesg 683.31s `Recover for fw reset, FD`→`WDT all-0xFD/0xFE`；PM suspend exit 681.86s；**没有 `error, retry`** → NORMAL_RUN 检查又是过了的，WDT 在 exit 后 ~1.45s。→ poll50 没消除失败（9 轮 1 次 WDT，和 baseline 的 1/9–1/50 同量级），**“主机轮询干扰 REK”假设不支持**；又见一次 WDT-without-timeout。
 - 17:17 已刷回 `s2idleb1` #164，回读 boot_a SHA=`93c674d3…`，重启确认 #164；succ=0 fail=0、dpms On、brightness 102、gdm3 active、无 diag unit、A-DIAG=0、WARNING=0、taint=0。测试停止无残留。
+
+### 2026-12-27 17:21–17:41 #179（adiag12）：WDT 时打印 lastok；第22周期捕获（9F6-negative，event66，~120ms 冻结）
+
+- WSL `y700-a-diag` commit `6e15116f2`：在 `nvt_ts_work_func` 的 WDT recovery 分支打印 `A-DIAG WDT lastok retry=%d state=%02X event=%02X valid=%d`（用已有的 `nvt_adbg_ok_*`，即最近一次 NORMAL_RUN 成功时的值）。构建 `7.3.10-y700 #179 SMP PREEMPT Sun Dec 27 17:21:05 CST 2026`，`artifacts/boot/boot-y700-7.3.10-adiag12.img` SHA256 `a345dc59aa2c278dceedd5dd5d00c643deb5e92f1edd15169ce0e8aed060f94e`；刷机、回读、重启确认 #179。
+- 用 `adiag_loop_base.sh`（命中条件 NVTFAIL/WDT 增长）跑；**cycle22（17:36:55，succ=22）捕获**：retry=201、state A1、event **0x66**、PRE A0 00。TL：t=4ms A0 04 f61=04 → t=17ms A1 62 → t=81ms event60 f61=24 → t=94ms 0A → t=107ms 66 ac6a=0D → **t=120ms f61=00（g1324=0、de60=0）** → 冻结到 TL200；TIMEOUT 时 gp1324=0、38D26=0、38D40=03、3F061=00 → **9F6-negative、event66**（同 #167/#168 一类）。LASTOK retry=14 state=A3 event=0C。
+- WDTDBG 行：`A-DIAG WDT lastok retry=14 state=A3 event=0C valid=1`——这是**上一轮成功**的值（本轮 timeout 没更新 ok），所以对“WDT-without-timeout 是否来自 SPI 毛刺”还没给出数据（本次是 timeout 后的 WDT）。
+- 17:41 已刷回 `s2idleb1` #164，回读 boot_a SHA=`93c674d3…`，重启确认 #164；succ=0 fail=0、dpms On、brightness 102、gdm3 active、A-DIAG=0、WARNING=0、taint=0。
