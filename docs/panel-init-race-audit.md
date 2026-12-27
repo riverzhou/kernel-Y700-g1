@@ -179,3 +179,9 @@ bridge chain 的 pre_enable 用 `drm_atomic_bridge_chain_pre_enable()`（`drm_br
 - git: `a9c46c568 drm: panel-novatek-nt36523: keep initialized power rails across unprepare` (2026-12-24, r5 patch 0064) 是 `rails_kept` 的引入 commit，**#151 baseline 只是继承**。
 - 其前代码：`nt36523_unprepare` 会 `regulator_disable(ibb/lab/vdd/vddio)`；0064 改成成功后保留 rails、resume 跳 regulator_enable。
 - 之前 web_search 找到上游 NT36523 驱动 patch（Shio 系列）但没有直接提供 vendor unprepare 行为；仍无法回答 vendor 是否每轮 power-cycle。
+
+## 7. DSI dual write helper 的语义（11:20）
+- `mipi_dsi_dual_dcs_write_buffer_multi`（drm_mipi_dsi.c:1021）是 **先写 dsi1，再写 dsi2**（串行，不是同时）。
+- `mipi_dsi_dcs_write_buffer_multi`：只要 `ctx->accum_err` 已非0 → **直接 return**（后续写不再发）。第一条 link 失败时，第二条 link 同一条命令也不会收到。
+- `mipi_dsi_msleep(ctx,delay)` 仅在 `accum_err==0` 时 msleep。
+- ⇒ 任何一次 DCS 发送失败（-EIO等） = panel init 立刻半途而止，两路 DSI 寄存器可能不同步；只会 dev_err `sending dcs data ... failed` 并最终 return accum_err。#162 的 journal：`sending dcs data`=0、`failed to initialize panel`=0（这100轮正常）。**这是错误路径的缺口，不是本次条纹必然原因。**
