@@ -3,6 +3,12 @@
 > 状态：**根因仍未证明，未修复**。按用户 2026-12-27 要求，本轮不再做刷机/硬件试验；只做已有现场证据复核、原厂/主线源码与固件逐行审计、交叉模块审计和网上调研。
 > 本文是调研提纲和假设台账，不是完成报告。最终结论以 `docs/status.md` 末尾和后续更新为准。
 
+## 0. 症状定义（用户 2026-12-27 明确纠正，最高优先）
+
+- **A 型 BUG = s2idle resume 后全黑屏，不是条纹屏。** 可能背光/DPMS 仍显示 On；软件 DPMS off→on 有时可恢复。核心 dmesg 错误是 `nvt_check_fw_reset_state` 等不到 NORMAL_RUN（停在 A1/REK）、`nvt_ts_resume: firmware not NORMAL_RUN (ret=-1)`，或 `Unknown pen format id 0xFE/0xBE` → `WDT` all-0xFD/0xFE → `Recover for fw reset, FD` → `nvt_update_firmware`。
+- **B 型 BUG = 横向色带/条纹，已由 0090/h2 修复并经用户 150 轮确认。** B 型不属于 A 型；调研 A 型时不得再把条纹、色带或 `h2` 修复当作 A 型现象/根因。旧日志中 A、B 同时出现的个案（如 #163）只能说明两者可能叠加，不能把条纹归入 A 型定义。
+- 本轮元宝/静态调研以 **A 型全黑屏的 dmesg 错误信息**为中心；电源/时序假设只是解释这些错误的候选，不是症状定义。
+
 ## 1. 已有的硬证据（不再重复抓取）
 
 - 当前正式基线：`y700-7.3.10-s2idle-baseline`（#164 / `s2idleb1`，tag `ac16bd316`），B 型条纹已由 0090/h2 修复并经用户 150 轮确认；A 型仍偶发。
