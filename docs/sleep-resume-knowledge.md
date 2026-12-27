@@ -572,3 +572,10 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - `work/rtwatch-b43.txt`（116KB，1296行，1kHz 左右，2.5s）。起始 DPU/MDSS 均 suspended。
 - success 变化后0.04s起 runtime_status 在 resuming/active/suspending/suspended 间**毫秒级反复跳动**（0.04–0.86s），之后到2.5s稳定 active。
 - 解读：DPU 每次 drm commit 都 pm_runtime_get/put，GNOME有频繁commit→runtime status 高频跳动，**无法从中单独分辨出 `.complete` 空提交的 get/put**；#1仍未被确认。active_time 持续增也可见。需打点（printk）才能验证。
+
+## 43. 2026-12-27 09:11–09:18 autoloop 成功运行：success44→66（23轮自动 s2idle），无 WDT
+- 之前以为 autoloop 没启动：**实际已成功**。通过后台高速 TCP poll 抓到了 succ66 的亮窗；`systemctl stop y700-autoloop` 停掉（原本 cap succ68）。
+- `/tmp/y700-autoloop.log` 记录：`alarm=1798334202` 等（`echo +20 > wakealarm` 被内核转成绝对 epoch，RTC 有效）；每轮 `before fold`/`resumed succ`；user 说自动循环期间“中间条纹屏过一次”（无精确时间）。
+- 44→66 数据：dpusamp4 success44..66 都在（共66文件1..66），fastsamp5 除25缺失（历史）外都在（65文件）。23轮 WDT/Recover/nvt_check 0 → **无 A 型**。fast44..66 已下载到本地（8.78MB）。
+- **status0 的 0x2000/0x2008/0x200b 只是 suspend cutoff**：只出现于轮44/50/52/58/62，恰与 dpusamp4 n 低（45-48 vs 正常~55）重合。例：success58 sample start09:16:45.256，异常时段≈anchor+. ~09:16:47.5；journal T7_CRTC en=0 @09:16:47.497 → PM suspend entry @09:16:47.766 → 采样器被冻结。其余18轮 status0正常。不是 B 特异。
+- 记录：用户看见的那次“中间条纹”尚未知道具体轮次（等用户给大概时间或回看）。
