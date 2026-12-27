@@ -591,3 +591,4 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 09:32:55–58 我在一个长 poll loop 中抓到 succ16 并连续/高频 SSH 多次（每秒数次）；之后端口不再 open，直到09:38仍不可达。
 - 推测：高频 SSH 连接使 systemd suspend 被延迟到 alarm 过期后，或者该次 RTC 偶发 failure；两者都可能。**自动循环期间禁止高频 SSH 轮询**。
 - 待用户按电源醒后看 /tmp/y700-autoloop2.log: 是否 alarm set 时间/是否 sleep 超越 alarm、systemctl suspend 返回时间等才能确认。
+- 备好 autoloop3: 用绝对 epoch now+30 设 alarm 并读回校验，log now/alarm；唤醒后等success变化再sleep5；外部不高频轮询。仍待用户按醒 #159 后看 autoloop2 log 确认是否 alarm过期，再决定用 autoloop3。
