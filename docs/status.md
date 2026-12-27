@@ -5086,3 +5086,10 @@ SAMPLE_DONE 07:07:37
   - 仓库只有 README + `nt36532_rek_test.ko`（修改过的 Android 模块），无源码补丁。
 - 对我们的意义：**“ReK”在 Novatek 语境里就是 re-calibration**（对应固件 state A1 的校准阶段），且主机可以在运行期要求控制器重新校准；另一个同厂 TDDI 在 sleep/wake 后会出现“校准状态变坏”的失灵。这给“bit2 掉 0 = 校准/控制器状态异常”添了一条旁证，但不能把 nt36532 的命令值/寄存器语义套到 Y700 的 nt36523 上。
 - 下一步候选（未实施）：在 Y700 固件里找是否存在主机可触发的“重新校准”HOST_CMD（不是 523C 的 class 1/5/0xB 三支，class 2 在 523C 里直接 return）；若存在，可作为超时后的合规恢复手段来验证（但仍不是根因修复）。
+
+### 2026-12-27 16:58–17:17 #178 poll50：NORMAL_RUN 轮询改 50ms 试验 → 未改善（cycle9 WDT）
+
+- 新分支 `y700-a-poll50`（从 `y700-s2idle-baseline`）：只改 `nvt_check_fw_reset_state` 的 NORMAL_RUN 等待——`retry_max` 200→40、`usleep` 10ms→50ms（仍是 2s 窗；INIT 等待不变）。假设：主机 10ms 一次的 SPI 轮询可能在干扰固件 REK。构建 `7.3.10-y700 #178 SMP PREEMPT Sun Dec 27 16:58:04 CST 2026`，`artifacts/boot/boot-y700-7.3.10-poll50.img` SHA256 `f8c40ed12f97b4f39ec31c6e8fd16f599c388532cdfbf6d1cdbc5e714af05065`；刷 boot_a、回读、重启确认 #178。
+- 基线内核没有 A-DIAG 行，另写了 `work/adiag_loop_base.sh`（同款循环，但命中条件加 NVTFAIL/WDT 增长）。首次启动因 Windows 写文件把脚本变成 CRLF（`id: $'river': no such user`）失败；改回 LF 重传后 17:09 重新启动。
+- 结果：cycle1–8 正常；**cycle9（17:14:35）HIT：WDT=1，NVTFAIL=0，A_TIMEOUT=0**。dmesg 683.31s `Recover for fw reset, FD`→`WDT all-0xFD/0xFE`；PM suspend exit 681.86s；**没有 `error, retry`** → NORMAL_RUN 检查又是过了的，WDT 在 exit 后 ~1.45s。→ poll50 没消除失败（9 轮 1 次 WDT，和 baseline 的 1/9–1/50 同量级），**“主机轮询干扰 REK”假设不支持**；又见一次 WDT-without-timeout。
+- 17:17 已刷回 `s2idleb1` #164，回读 boot_a SHA=`93c674d3…`，重启确认 #164；succ=0 fail=0、dpms On、brightness 102、gdm3 active、无 diag unit、A-DIAG=0、WARNING=0、taint=0。测试停止无残留。
