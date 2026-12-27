@@ -325,4 +325,6 @@ timeout：A1、event **0x66**（CC18），gp1324=0、DE60=0（**无 9F6**），A
 8. 8F14 的 DF1C!=2 清 mask 循环（#172 的时间线上 8F14 未在 bit2 掉 0 之前看到异常；且 3F040 等指纹不显示 E3AE 运行）。
 9. 固定超时/定时器解释（4 次 bit2 掉 0 的时刻 30/130/197/303ms 无固定值；与 WiFi、亮度、PM exit 后的时间也无恒定关系）。
 
+**新候选（未验证）**：`nvt_check_fw_reset_state` 的状态读回偶尔会被 SPI 毛刺污染——adiag7 的 TL24 就出现一整条全 `0xFE` 的坏样本（同一读路径）。若毛刺值落在 `0xA3..0xAF`（`RESET_STATE_MAX`）就会被当成功 → 随后 IRQ 读到 `0xFD` 帧 → **WDT-without-timeout**。可在检查成功时记录最终 `buf[1]` 值/SPI 重试次数来验证。
+
 **仍未解释**：`0x3F061` bit2 掉 0 的硬件触发；为什么有的现场 9F6 会跑、有的不跑；以及 #176–#178 新出现的“NORMAL_RUN 检查通过后 ~1–2s WDT”（WDT-without-timeout，可能与采样量有关，也可能是同一故障的另一条路径）。
