@@ -10,7 +10,7 @@
 - 固件/硬件状态：只读 MMIO **0x3F061 bit2 从 1 掉到 0**；#179 的时间线显示 bit2 掉 0 可比 9F6 置位早约 38 ms。成功周期全程 0x3F061 bit2=1，3F042=00。
 - 两种已观察子型：
   - **9F6-positive**：`sub_9F6` 向量进入 → `DE60(1)` → `8632(r0=2)` → `E3AE(r0=2)`；全量 `3F042=C0`，但 `3F040/3F041/3F0DA` 仍 00，`2FEF6` 全程 00、`2FEF0=12` → CPU 卡在 ISR 内等 `[0x2FEF6]==0xEC`；mask 尚未被清。代表：#169/#170/#171/#173/#174b。
-  - **9F6-negative**：gp1324=0、DE60 计数=0、**3F042=00**、3F040=00；AC6/8FC 计数在 3F061 bit2 掉 0 同刻停止。无 8632/E3AE、无 mask clear；更像 TDDI/中断源停止。代表：#167/#168/#172/#174a。
+  - **9F6-negative**：gp1324=0、DE60 计数=0、**3F042=00**、3F040=00；AC6/8FC 计数在 3F061 bit2 掉 0 同刻停止。**注意：`3F042=00` 不能证明没有 8632/E3AE**（`E48C(0,0)` 也写 0）；`3F040=00` 只能证明 E3AE 未走到 e420。因此“无 8632/E3AE、无 mask clear”的旧结论降级；只剩“未观察到 9F6（gp1324/DE60=0）”。代表：#167/#168/#172/#174a。
 - 已否决/降级的候选：加长等待/超时重下；只等 REK 就提前开 IRQ（#75 触发 WDT）；在 panel init 末尾重写 touch-sync 页（#175 32 轮 2 WDT）；NORMAL_RUN 轮询改 50 ms（#178 cycle9 WDT）；缺 HOST_CMD set_charger（固件 class5 只改 0x2C2F0 bit2，未看到与 REK 关联）；90FA→9050→113D0 的 mask-clear 路径（实测 2C4BE=0）；固定超时/定时器解释。
 - 不能把 `0x3F061` 的位义、`3F061` 掉 0 的硬件触发、或“为什么有的现场 9F6 跑/不跑”写成已证事实。
 
@@ -67,7 +67,7 @@
 | H3 | 主线 off-command 等待 **70 ms** 短于 vendor `10+120 ms`，suspend 时 TDDI 未完成 sleep-in 就被 reset | vendor DTBO 明确写 10/120；主线代码明确 70 | 尚未试验；A 型只在 r5 后暴露可能只是之前 IBB 失败掩盖 | 中 |
 | H4 | 主线等 A3 且 IRQ disabled，vendor 只等 A1 并提前 enable IRQ/发 HOST_CMD；存在 host↔firmware 依赖倒置 | vendor 流程明确；HOST_CMD class5/0xB 只改状态位，未找到 REK 依赖 | #75 只提前开 IRQ 触发 WDT；HOST_CMD 消费者未见 REK 路径；9F6-negative 的硬件状态丢失不像 host 命令 | 低–中 |
 | H5 | 原厂 `fps120` 命令缺失（0x26/0x01 0xb0 vs 0x30）或 DFPS/刷新率相关状态影响 touch sync | vendor 有明确 fps60/fps120 命令；0x2a/0x23 是 touch sync 页 | vendor 不每次 resume 重发 fps120；0x26/0x01 语义未知；其他固定 120Hz panel 也写 0xb0 | 低–中 |
-| H6 | 固件内部 bug/竞争导致 `0x3F061` bit2 掉 0（非显示/电源侧） | bit2 是固件只读；9F6-positive 卡在 E3AE wait | 9F6-negative 无 8632/E3AE、AC6/8FC 同刻停，更像外部硬件状态；需先解释 bit2 来源 | 低–中 |
+| H6 | 固件内部 bug/竞争导致 `0x3F061` bit2 掉 0（非显示/电源侧） | bit2 是固件只读；9F6-positive 卡在 E3AE wait 是 bit2 掉 0 后的次生 | 3F042=00 不能证明无 8632/E3AE；bit2 无固件写者；需先解释硬件状态来源 | 低 |
 | H7 | 其他交叉模块（DSI PHY 时序、HSA/porch、clock flags、runtime PM、SPI 干扰、PMIC 电源噪声） | 原厂 panel-phy-timings/clockrate 与主线 generic 计算可能不同；跨模块因素多 | 目前无直接日志证据；SPI pinctrl/init sequence 已逐项对齐 | 待审 |
 
 ## 4. 下一步（静态/调研，不做硬件试验）
@@ -86,3 +86,28 @@
 - 不再重复 s2idle 抓取、改超时、改轮询间隔、重下固件、sync 页重写等已经证明无效或非合规的试验。
 - 不从其它机型照搬电压/电流/时序/GPIO；不恢复 r4 的删 LAB/IBB；不修改电压/电流/时钟/电源轨数值。
 - 不把“屏能亮/没有 dmesg error/50 轮通过”当作 A 型根因修复；必须解释 `0x3F061` bit2 与 REK 卡点，或提供标准 API 的合规恢复设计并保留未验证标注。
+
+## 6. 阶段性收敛（2026-12-27 20:0x，尚未实机验证）
+
+### 6.1 目前最强的结构性根因假设
+
+- vendor `01.dts` 的 panel supply entries 是 `dsi_panel_pwr_supply`（`vddio/vdd/lab/ibb` 四路都上/下电），不是不含 vdd 的 `dsi_panel_pwr_supply_lab_ibb`。
+- vendor `qpnp-amoled-regulator` 对 AB/IBB 的 enable/disable 只是软件标志；硬件由 SWIRE/PBS 控制。真正被 vendor 每次 unprepare/prepare 上下电的是 **vddio/vdd（RPMH LDO）**，另有 **KTZ8866 LCD bias/hw_en**。vendor 从不写 0xdc46/0xde46/0xdc47/0xde78。
+- 主线把 PM8150L 绑到 `qcom,pmi8998-lab-ibb`，该驱动直接写 0xdc46/0xde46 enable bit，并在 resume 时 poll `is_enabled`。r3 的 `ibb: Enabled check timed out`/`-110` 与“state 显示 disabled 但屏正常”都说明它不匹配 PM8150L 的 SWIRE 语义。
+- r5/0064 为绕过该 timeout 让 **四路电源全部跨 suspend 保留**。于是 vendor 实际每次 suspend 都会做的 vddio/vdd（以及 KTZ8866 bias）power cycle 在主线消失了；TDDI/触摸 MCU 只剩 panel reset + SPI 0x69 软复位。**最可能的 A 型根因是“r5 电源保留 workaround + PM8150L AB/IBB 驱动语义错配”导致 TDDI 未按 vendor 方式完整 power-cycle，进而使 0x3F061 bit2 在 REK 中偶发掉 0；9F6-positive 的 E3AE/2FEF6 死等是次生。**
+- 证据强度：结构差异是强证据；`0x3F061 bit2` 与 power-cycle 的因果仍是中–强推断，缺一次受控实机验证。不能把此结论写成已证。
+
+### 6.2 已准备的候选补丁（WSL 分支 `y700-a-candidate`，基于 `y700-s2idle-baseline`，未刷机、未合并 master）
+
+- **P1 DTS**：删掉 `&pm8150l { labibb { compatible="qcom,pmi8998-lab-ibb"; ... } }`；在根节点建 `lab`/`ibb` 两个 `regulator-fixed`（`regulator-always-on; regulator-boot-on;`，无 GPIO、无电压写），panel 的 `lab-supply`/`ibb-supply` 仍指向这两个 label。理由：与 vendor 的“AB/IBB 软件 only、硬件 SWIRE”语义一致，Linux 不再写 0xdc46/0xde46；`always-on/boot-on` 防止 fixed regulator 注册后无人使用而被 regulator late cleanup 关掉。注意：r4 同时禁用了 labibb 节点，不能简单用 late cleanup 解释 r4 花屏；这里只是防止新方案自身踩 late cleanup。
+- **P2 panel driver**：删除 `rails_kept` 字段和 keep_rails 分支；`prepare` 恢复 vendor 顺序 vddio→20ms→vdd→lab→ibb→20ms→reset→init，`unprepare` 恢复逆序 disable。`lab/ibb` 是 fixed always-on，disable 为 core no-op；`vddio/vdd` 是真实 RPMH LDO，会重新 power-cycle。
+- **P2 同补丁的 off timing**：`nt36523_disable()` 改为 `0x28→msleep(10)→0x10→msleep(120)`，与 vendor `qcom,mdss-dsi-off-command` 的 10ms/120ms 对齐（原主线为两条命令后只 msleep(70)）。
+- **P3（未做，建议单列）**：按 vendor 的 KTZ8866 `lcd_set_bias` 序列建模/恢复 LCD bias 上下电（0x0c=0x28、0x0d=0x1e、0x0e=0x1e、0x09=0x9c→21.5ms→0x9e；关 0x9c→21.5ms→0x98→215ms；hw_en gpio 62 随面板开关）。不要与 P1/P2 混为一次验证。
+- **P4（未做，低优先）**：在 panel init/首帧后补 vendor `fps120` 命令（`0x2a/0x23=0x0d`、`0x26/0x01=0x30`、回 0x10）。vendor 只在切 120 时发，不是每次 resume；不太像 A 根因。
+
+### 6.3 风险与边界
+
+- 去 `qcom-labibb` 会丢掉该驱动的 SC/OCP IRQ recovery；但本机 DTS 没有 over-current-protection 约束，panel 也没有调用 `regulator_set_over_current_protection`；vendor 同样没有软件 OCP，PMIC PBS 硬件短路保护仍在。DTS 的 SC/OCP interrupts 是从 pmi8998 镜像来的，PM8150L 上是否有效未验证。
+- 主线 RPMH vddio/vdd 在 probe 时 voltage_selector=-ENOTRECOVERABLE、enabled=-EINVAL；首次 enable 只发 enable vote，不重设电压；panel 也没人调用 set_voltage，所以 disable/enable 只切 enable vote，不改电压（已读 `qcom-rpmh-regulator.c` 确认）。这使恢复 vddio/vdd 循环相对安全，但仍需实机确认。
+- fixed lab/ibb 必须 `always-on`（或 boot-on）；否则 fixed regulator 注册后无人使用会被 regulator late cleanup 关掉。不要只删 supply。r4 花屏原因不能简单归于此（r4 同时禁用了 labibb 节点）。
+- 当前构建状态见 status；在用户明确同意前不刷机、不把候选补丁写进正式 `patches/` 或 master。
