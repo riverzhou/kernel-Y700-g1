@@ -604,3 +604,10 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - #160 UTS 09:44:35；boot后先做1次 RTC s2idle(succ1, 未开sampler) → journal 3条 RTDBG，成功醒。
 - 随后 autoloop2 从1→26（sampler覆盖2..26 25轮）：succ26 fail0，WDT0，WARNING0；RTDBG=53（每轮约+2）；dpusamp4 n=54–56 完整；fast lines612–737。数据 rt1-* 已下载 201MB。
 - **尚无视觉 ground truth**（用户未看这些轮次）；不能说 B 修复。仅为因果诊断 build，**非正式合规修复**，未把它做成 clean baseline。
+
+## 48. 2026-12-27 10:09–10:18 #160 rt1（skip inactive commit runtime get/put）自动50轮：用户目视 0条纹
+- watcher 在最后时刻已切到 autoloop50：start10:09:09 succ32 → end10:18:42 succ82（50轮, RTC ~25s）。
+- **用户在场看屏：50轮都没有条纹**（“50轮跑完了，没有条纹屏”）。
+- 全程 #160：succ1→82；WDT0，WARNING0，RTDBG=165。第2..82有sampler数据；extrawatch从27起有。
+- 统计：历史诱发率模糊（#157 3/29、#158 2/16、#158后reboot14/41等）；若按~1/9，50轮无条纹概率~0.3%. 但用户有过去40轮正常经历，**仍不能定案**；是支持“inactive commit空runtime周期为B因素/根源”的强信号。
+- 该 msg_atomic skip 是诊断性改动（无 upstream; 含 pr_err），待清理成候选 fix、并考虑再确认。

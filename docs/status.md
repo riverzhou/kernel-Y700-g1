@@ -4894,3 +4894,6 @@ SAMPLE_DONE 07:07:37
 ### 2026-12-27 09:40 #159 v4 autoloop2 完成 succ1→31（31轮），WDT=0，数据完整
 
 ### 2026-12-27 09:44–10:01 #160 rt1 诊断（skip inactive commit runtime get/put）succ1→26：WARNING0/WDT0/RTDBG53
+
+### 2026-12-27 10:18 #160 rt1 自动50轮（succ32→82）用户目视无条纹 → 强支持信号（未定案）
+- 用户“50轮跑完了，没有条纹屏”；最终succ82 WDT0 WARNING0 RTDBG165；autoloop50 done。
