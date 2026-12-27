@@ -644,3 +644,9 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 100轮后空闲 dpms=Off（11:20:10），用户按电源点亮：gnome screensaver inactive 11:20:34、dpms=On，**succ 仍100（没有新 s2idle）**。
 - **用户确认屏正常**。WDT0/WARNING0/BUG0。
 - 此路径在 #161（无 h2）曾两次出现条纹（succ8 后首次 screen-on；以及 10:38 空闲 DPMS on）；h2 下现在100轮 s2idle + 该 DPMS-on 路径均无条纹。是 h2 正面的进一步证据（仍非机械论证）。
+
+## 54. 归因严谨性缺口（11:34）
+- #161 = clean#151 + v4 + **skip**（无 h2）→ succ8 条纹、之后DPMS-on条纹。
+- #162 = clean#151 + v4 + **h2**（无 skip）→ 100轮 s2idle 无条纹 + DPMS-on 正常。
+- 两者同时差 **skip 被移除** 与 **h2 被加入** → 不是单变量对照。不能单凭这组对比断言“h2 修了 B”。
+- 需要 **ctrl 对照**：clean#151+v4（809f5847d，无 skip 无 h2）作为空白基线，再看能否复现条纹；或 h2+skip 复测。未控制前 h2 只是“很有希望的候选”。

@@ -4916,3 +4916,5 @@ SAMPLE_DONE 07:07:37
 ### 2026-12-27 11:16 审计证据： #162 的 journal ESD recovery=0/NORMAL_RUN错误=0/WDT0；P7未触发；找 vendor dsi_panel 源码未果
 
 ### 2026-12-27 11:20 #162 h2: 100轮后空闲 DPMS off→on 用户确认正常（无新s2idle；此前#161此路径条纹）
+
+### 2026-12-27 11:34 归因严谨性： #161==clean+v4+skip；#162==clean+v4+h2 → 同时改变两变量，不是单变量对照；需 clean#151+v4 空白对照
