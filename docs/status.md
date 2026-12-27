@@ -4885,3 +4885,8 @@ SAMPLE_DONE 07:07:37
 
 ### 2026-12-27 v4 替换 + 编译
 - WSL 撤 early 4e895→apply官方 v4 `25b6e178b`(8 files +52/−1)；patches/0028 与README更新；build_final BUILD_RC=0（Image）。未刷机。
+
+### 2026-12-27 09:22 #159 (v4) 启动；09:25–09:27 autoloop2 succ0→6成功；重启循环到31
+- 刷 v4 boot image 到 boot_a，SHA回读OK；重启确认为 #159 SMP PREEMPT Sun Dec 27 09:22:15 CST 2026。success重置0。
+- 重新部署 dpusamp4/fastsamp5；autoloop2（等success真正变化→sleep5→下一轮）成功：alarm 每隔25s RTC 唤醒 succ1→6；09:27:53 被poll抓到并停。6轮 dpusamp4 n=54–56, fast changes593–718，WDT=0。
+- 6轮数据已下载 `work/v4-dpusamp4-success1..6.txt`、`work/v4-fastsamp5-success1..6.txt`（48.3MB）。随后再次启动 autoloop2 从 succ6→31。
