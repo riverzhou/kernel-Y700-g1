@@ -179,3 +179,14 @@
 1. 先把 `nvt_update_firmware: Update firmware success!`、`nvt_check_fw_reset_state` 的 A1/A3、`Recover for fw reset`/WDT、`resume firmware did not reach REK` 按同一单调时间排序，确认“下载成功”是否真的到 REK/正常，以及 IRQ 是否在状态成功后才开。公开 TB323FU PR300 正是修这个状态门槛；我们的驱动在 NORMAL_RUN timeout 后仍会 enable_irq/置 awake，是一个应单独评估的错误处理缺陷（不是已证 A 根因）。
 2. 分辨 all-FD/FE 重载调用点：resume 的固件启动、IRQ 的 WDT 恢复、还是健康检查 worker。yunluo #1 维护者明确说仅靠现有日志分不清调用点；我们的日志有 `nvt_ts_work_func` WDT 路径和 `nvt_check_fw_reset_state` 路径，但还需要看是否所有重载都由 WDT 触发。
 3. 用第一条异常事件判断因果方向：同窗检索 `dsi_err_worker`、`vblank timeout`、`wait for commit done returned -110`、KWin/Mutter EINVAL、`SPI transfer timed out`、`CH STOP completion timeout`。Y700 现有 A 型日志没有这些显示/SPI 错误；若以后现场出现，需转向显示管线。
+
+### 7.5 现有日志时间轴：NORMAL_RUN timeout 后驱动仍开 IRQ，WDT 是次生放大路径
+
+逐条旧日志显示（只读）：
+
+- `adiag12`：`nvt_check_fw_reset_state` timeout（266.876819）→ `firmware not NORMAL_RUN`（266.886638，+10ms）→ `Unknown pen format id 0xBE`（266.927622，+51ms）→ `WDT lastok`/`Recover for fw reset`（266.937783，+61ms）。
+- `adiag9`：timeout 83.171757 → `firmware not NORMAL_RUN` 83.184089（+12ms）→ Unknown pen 0xBE 83.223322（+52ms）→ Recover 83.234094（+62ms）→ `WDT all-0xFD/0xFE` 83.234327（+63ms）。
+- `adiag7`：timeout 260.695408 → error 260.699705（+4ms）→ Unknown pen 260.739733（+44ms）→ Recover 260.750037（+55ms）。
+- `adiag12b`、`adiag10`：同窗口只有 timeout/`firmware not NORMAL_RUN`，没有 WDT；说明 WDT 不是每次 timeout 必然发生。
+
+代码事实：`nvt_ts_resume()` 在 `nvt_check_fw_reset_state(NORMAL_RUN)` 返回错误后只打印 `firmware not NORMAL_RUN`，仍继续 `nvt_irq_enable(true)`、置 `bTouchIsAwake=1`。随后 IRQ 读到 all-FD/FE 帧，`nvt_ts_work_func` 走 WDT→`nvt_update_firmware`。这正对应 TB323FU PR300 描述的错误处理缺陷（“固件下载/REK 未成功仍标 awake 并开 IRQ”）；PR300 的做法是 download+REK 失败就不置 awake/不开 IRQ。**这是一个应单独修的错误处理/放大路径，不是已证 A 型根因**；它解释了为何部分 timeout 现场会在 40–60ms 后升级为 WDT/固件重载，但不能解释 timeout 本身为什么发生。
