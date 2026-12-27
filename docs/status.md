@@ -4779,3 +4779,5 @@ SAMPLE_DONE 07:07:37
 
 - dpusamp4 captured1 n=54；fastsamp5 captured1 changes=629（354KB）active；用户正常唤醒。
 - 已存 work/fastsamp5-success1.txt；发 b2。
+
+### 2026-12-27 08:13:46 b2（succ=2）：正常；dpusamp4 captured2 n=56；fastsamp5 captured2 changes=618
