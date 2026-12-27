@@ -4746,3 +4746,9 @@ SAMPLE_DONE 07:07:37
 ### 2026-12-27 07:57:20 #158 第12次（succ=12）：正常 → 第13次
 
 ### 2026-12-27 07:57:42 #158 第13次（succ=13）：正常 → 第14次
+
+### 2026-12-27 #158 第14次（succ=14）：**纯 B 条纹**；DSI-first 干净对照全 normal；新增 fast sampler
+
+- 用户：条纹 黑屏 亮背光；无WDT → 纯B。
+- DSI-first 对照 s6/s13：ctld0同normal(artifact已解)；PHY PLL校准差异同 normal s7 波动 → 无stripe特异。
+- 新增 fastsamp4（success变化后2.5s，24个关键reg高频变化记录）；已调度第15次。
