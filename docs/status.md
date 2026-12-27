@@ -5069,3 +5069,11 @@ SAMPLE_DONE 07:07:37
 - **cycle28（16:21:10，succ=28）捕获 A-DIAG TIMEOUT**：retry=201 state A1 event **62**，PRE A0 04；TL：t=7ms A0 51 f61=04 → t=24ms A1 62 f61=04 13c4=0A f403=01 → **t=41ms f61=00 g1324=01 ac6a=01 ac6b=0B de60=01** → 之后到 TL200（t=2344ms）冻结。与 #173/#174b 相同的 **early 9F6-positive** 子型。
 - 新字段：**全部 61 条采样 gv=0000、g11ce=00、g1547=01**。gv=0 是因为 TL 采样在 `sub_8B28` 写 gpF5C 之前（8B28 只在 9AA2 里、一轮结束时调用一次，落在采样点之间/成功边界）；g11ce=1 同样只瞬时存在。→ 这个探针这样加看不到“校准测量值”；要看得把 0x2C73C 加进 **TIMEOUT 全量快照**（超时时 8B28 已跑过）。`g1547=01` 全程成立。
 - 16:22 已刷回 `s2idleb1` #164，回读 boot_a SHA=`93c674d3…`，重启确认 #164；succ=0 fail=0、dpms On、brightness 102、gdm3 active、无 diag unit、A-DIAG=0、WARNING=0、taint=0。测试停止无残留。
+
+### 2026-12-27 16:24–16:54 #177（adiag11）：gpF5C 加入 TIMEOUT 全量快照；第37周期捕获（9F6-positive，~130ms 冻结）
+
+- WSL `y700-a-diag` commit `9f3c739ab`：全量快照 44→47 项，加 `0x2C73C/0x2C4CA/0x2C151`（gpF5C/gp11CE/gp1547）。构建 `7.3.10-y700 #177 SMP PREEMPT Sun Dec 27 16:24:30 CST 2026`，`artifacts/boot/boot-y700-7.3.10-adiag11.img` SHA256 `072c2b248cf600c407377536c01f97f849f6a04d430cb5c6701d5e6058540874`。刷 boot_a、回读、重启确认 #177。
+- 16:25 起跑 200 轮；**cycle13 WDT=1、cycle27 WDT=2（均 WDT-without-timeout：无 A-DIAG TIMEOUT、无 error, retry）**——与 #176 一样，多出来的采样之后这种“检查已过、之后 WDT”的变体更常见了。
+- **cycle37（16:50:23，succ=37）捕获 A-DIAG TIMEOUT**（timeout_count=47，即 47 行快照）：retry=201 state A1 event **62**，PRE A0 00；TL：t=5ms A0 04 f61=04 → t=18ms A1 62 f61=04 13c4=0D f403=01 → t=31ms A1 62 f61=1C ac6a=01 ac6b=8B → t=43ms A1 62 f61=04 → **t=133ms A1 62 f61=00 g1324=01 ac6a=02 ac6b=8C de60=01** → 冻结到 TL200。又是 **9F6-positive**（f61 04/1C 交替到 120ms 左右才掉 0）。LASTOK retry=14 state=A3 event=0C n=14。
+- **gpF5C 在 PRE/MID/TIMEOUT 全量快照里都是 00**（0x2C73C 数据 `00 00 00 00 00`）；TL 采样也是 0。→ 要么 8B28 在这个路径里没被调用（9AA2 的 gp11CE 分支没走），要么测量值真是 0；该探针仍没给出“校准测量越界→再跑一轮”的证据。gp11CE 在快照里也是 00。
+- 16:54 已刷回 `s2idleb1` #164，回读 boot_a SHA=`93c674d3…`，重启确认 #164；succ=0 fail=0、dpms On、brightness 102、gdm3 active、无 diag unit、A-DIAG=0、WARNING=0、taint=0。测试停止无残留。
