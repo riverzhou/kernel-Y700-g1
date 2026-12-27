@@ -4774,3 +4774,8 @@ SAMPLE_DONE 07:07:37
 
 - dpsamp4 20Hz 全量 + fastsamp5 3kHz 安全版 都 systemd-run active; 发一次 s2idle (y700-sleep-b1)。
 - fastsamp5: DSI/PHY mmap; DPU CTL/SSPP 只 debugfs; no fork/remap; 压测 3014次/s。
+
+### 2026-12-27 08:13 b1（重启后第1次，succ=1）：正常；fastsamp5安全版成功 captured 1 changes=629
+
+- dpusamp4 captured1 n=54；fastsamp5 captured1 changes=629（354KB）active；用户正常唤醒。
+- 已存 work/fastsamp5-success1.txt；发 b2。
