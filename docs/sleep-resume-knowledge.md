@@ -585,3 +585,9 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - `patches/0028-...patch` 替换为 v4 导出；`patches/README` 行 0028 更新为 v4/`25b6e178b`。
 - `work/build_final.sh` 全量构建（olddefconfig+dtb+Image）到 `BUILD_RC=0`。**尚未刷机**。devcfg (#158) 诊断树仍带 T7/T5 等（本 rebuild 包含它们）。
 - 还需更新 docs 中“early 已足够、无改进”旧表述为“改用官方 v4 以保持 upstream 对齐；效果相同”。
+
+## 45. #159 v4 上 autoloop2：succ1→16 成功；随后未醒（疑似我的高频 SSH 轮询干扰）
+- #159 boot后 09:25:06 autoloop2 started succ0→6；后重启从6→16，日志 woke succ7…16每25s 正常，数据完整。
+- 09:32:55–58 我在一个长 poll loop 中抓到 succ16 并连续/高频 SSH 多次（每秒数次）；之后端口不再 open，直到09:38仍不可达。
+- 推测：高频 SSH 连接使 systemd suspend 被延迟到 alarm 过期后，或者该次 RTC 偶发 failure；两者都可能。**自动循环期间禁止高频 SSH 轮询**。
+- 待用户按电源醒后看 /tmp/y700-autoloop2.log: 是否 alarm set 时间/是否 sleep 超越 alarm、systemctl suspend 返回时间等才能确认。
