@@ -110,6 +110,7 @@
 - **目前最直接的代码级矛盾**：`qcom-labibb` 的 IBB `enable_mask=0xC0`、`enable_val=0x80` 会在 `regulator_enable(ibb)` 时**清掉 bit6（SWIRE_RDY）并置 bit7（MODULE_EN）**；downstream `qpnp-labibb` 明确把 bit6 命名为 `SWIRE_RDY`，vendor `qpnp-amoled` 从不写 0xdc46。若硬件/ bootloader 已把 bit6 置 1，主线既会读回 `0xC0` 导致 `is_enabled` 超时，也可能破坏 SWIRE 控制。这是比“没 power-cycle”更直接的语义冲突；P1（去掉 qcom-labibb 对 AB/IBB 的直接写）正是针对它。
 - r5/0064 为绕过 timeout 又让 **四路电源全部跨 suspend 保留**，vendor 每次 suspend 的 vddio/vdd（以及 KTZ8866 bias）power cycle 在主线消失；TDDI 只剩 panel reset + SPI 0x69 软复位。**这可能是第二个促成因素**，但公开检索发现“保留 rails 跨 suspend”有其它机型的 vendor/上游先例（例如 Pixel 3 lg-sw43408 在审补丁），且没有 Novatek 一手文档要求每次 resume 必须完整 power cycle。因此不能把“缺 power-cycle”单独当已证根因；P2 是恢复 vendor 语义/降低风险，优先级低于 P1。
 - 证据强度：SWIRE_RDY/bit6 语义冲突是强代码证据；`0x3F061 bit2` 掉 0 与它的因果仍是中–强推断，缺一次受控实机验证。不能把此结论写成已证。9F6-positive 的 E3AE/2FEF6 死等是次生。
+- 外部类比（不是 Y700 证据）：Xiaomi Pad 6 Pro `liuqin` #40 是 NT36523/32 同模组 **全黑屏+触摸死、DSI/panel 零错误、NVT 卡 0xA0**，触发是 warm reboot（非 s2idle），作者推测热重启时 unprepare 未执行、面板/触摸保持上电，复位不足以恢复内部状态。它不能证明 Y700 根因，但与我们“rails_kept 保持上电/reset 不足以复位 TDDI”的候选方向一致（见 §7.2）。
 
 ### 6.2 已准备的候选补丁（WSL 分支 `y700-a-candidate`，基于 `y700-s2idle-baseline`，未刷机、未合并 master）
 
