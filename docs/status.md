@@ -4899,3 +4899,5 @@ SAMPLE_DONE 07:07:37
 - 用户“50轮跑完了，没有条纹屏”；最终succ82 WDT0 WARNING0 RTDBG165；autoloop50 done。
 
 ### 2026-12-27 10:33 #161 clean candidate（v4+skip）succ8 条纹 → skip假设推翻；manual50c stopped at succ10
+
+### 2026-12-27 10:52 #162 h2（reset-under-lock）50轮半手工完成 succ0→50：WDT0/WARNING0；数据全

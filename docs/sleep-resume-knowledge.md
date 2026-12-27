@@ -626,3 +626,9 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 注：#161 clean candidate 于 succ8 (10:33:13) 已有一次条纹；故 skip 候选已经被否。
 - **用户确认**（后续）：这次是屏幕自动熄灭后按电源键点亮造成的 → **普通 DPMS on 条纹**（非 s2idle、非纯非休自发）。与 #158 08:56 一致：s2idle 后，后续 DPMS on 也可触发 B。
 - => “纯 DPMS off→on 不出”只在没经历s2idle时成立；s2idle 会留下某种持续的易感状态（一直持续到重启？）。
+
+## 51. 2026-12-27 10:39–10:52 #162 h2 候选（reset-under-modeset-lock）50轮半手工测试完成
+- #162 = clean #151 + v4(809f5847d) + h2 c52d7f70d: drm_atomic_helper_resume() 把 drm_mode_config_reset() 移到 DRM_MODESET_LOCK_ALL_BEGIN 后（modeset 锁内），基于 #2 假设（reset 无锁 vs IRQ/commit 竞争）。
+- 10:42:32 manual50c(sleep6)从 succ0 开始；10:52:12 done 50 rounds succ=50；fail0；WDT0、WARNING0、BUG0。dpusampclean/fastclean/extrawatch 各50份（约200MB）已下载 work/h2-*。
+- 用户全程配合按电源（50轮）；截至本记录未见用户报告条纹（待用户明确确认）。若确认无条纹 → h2 50轮暂未复现；#161(no h2) 是8轮内两条纹（succ8 + 后续DPMS on）。
+- 仍为候选，不可定案。下一步需考虑更长期验证/对照；#1 skip 候选已被 #161 否定。
