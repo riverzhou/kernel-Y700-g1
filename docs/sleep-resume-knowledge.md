@@ -632,3 +632,4 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 10:42:32 manual50c(sleep6)从 succ0 开始；10:52:12 done 50 rounds succ=50；fail0；WDT0、WARNING0、BUG0。dpusampclean/fastclean/extrawatch 各50份（约200MB）已下载 work/h2-*。
 - 用户全程配合按电源（50轮）；截至本记录未见用户报告条纹（待用户明确确认）。若确认无条纹 → h2 50轮暂未复现；#161(no h2) 是8轮内两条纹（succ8 + 后续DPMS on）。
 - 仍为候选，不可定案。下一步需考虑更长期验证/对照；#1 skip 候选已被 #161 否定。
+- **用户确认（10:53）**：“50次做完了，这次没有条纹”；登录查日志：succ50 fail0、WDT/NVT0、WARNING0/BUG0、dpmsOn，manual50c done/inactive。→ #162 h2 首轮50次无条纹得到目视确认。
