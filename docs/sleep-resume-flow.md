@@ -54,3 +54,8 @@ Bridge/panel 层：
   - 日志却 `DSI_CFG` 在 `reusing...` 前 0.34ms → 仍矛盾。
 - 下一步：加 **ORDER printk** 在 `dsi_mgr_bridge_pre_enable` 入口/exit、`nt36523_prepare` 入口/exit、`dsi_mgr_bridge_enable` 入口、`dsi_ctrl_enable` 入口、`nt36523_enable` 入口；一次 resume 就能确定实际顺序（也可能发现两个/额外 commit）。
 - 同时想对比“纯 DPMS off→on”的次序，确认 resume 是否走不同路径。
+
+## 2026-12-27 20:1x 顺序更正（以本节为准）
+
+- `nt36523_probe()` 设置 `panel.prepare_prev_first = true`（`include/drm/drm_panel.h:262–269`），`panel_bridge` 将其传给 `bridge.pre_enable_prev_first`。其含义是 **DSI 控制器先 prepare，再 prepare panel**，所以本机实际顺序是 **DSI pre_enable（PHY/host power_on，不启 video）→ panel prepare（reset+init）→ DPU encoder enable → DSI bridge enable（启动 video）→ panel enable → follower → touch resume_work**。
+- 本文件前面“按 reverse 遍历所以 panel prepare 先于 DSI pre_enable”的推断已过时；`docs/sleep-resume-knowledge.md` 后段（05:53 日志 ORDER）和 `docs/panel-init-race-audit.md` §1 已按实际顺序更正。关闭侧 `panel unprepare` 在 DSI post_disable 之前（`prepare_prev_first=true` 对称），`nt36523_disable` 的 0x28/0x10 在 DSI video 仍 enabled 时发出，见 `docs/panel-init-race-audit.md` §1.4。

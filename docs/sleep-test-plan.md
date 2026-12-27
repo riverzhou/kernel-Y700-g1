@@ -90,3 +90,7 @@
 - **禁止 fork 探测反复读断电 MMIO**。
 - 安全方式：DPU blocks 用 debugfs（ctld0 读速 ~7000/s；20Hz sampler 已安全16轮）；DSI/PHY 的 /dev/mem 在之前10+轮安全（仍谨慎）。
 - 一次 stipe 前停手：出现条纹立即停试验，no reboot。
+
+## 2026-12-27 20:1x 顺序更正
+
+- 本文件旧“预期正确顺序 panel_prepare_enter → dsi_pre_enable_enter”已过时。`prepare_prev_first=true` 下实际顺序是 **DSI pre_enable → panel prepare → DPU encoder enable → DSI bridge enable（video）→ panel enable → follower → touch resume_work**；见 `docs/panel-init-race-audit.md` §1。B 型条纹已解决，本测试计划仅作历史记录，不再执行。

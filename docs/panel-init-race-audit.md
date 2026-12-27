@@ -12,19 +12,19 @@
 2. `drm_atomic_helper_commit_encoder_bridge_pre_enable()` → 遍历 bridge chain 的所有 pre_enable
 3. `drm_atomic_helper_commit_encoder_bridge_enable()` → encoder atomic_enable + 遍历 bridge chain 的所有 enable
 
-bridge chain 的 pre_enable 用 `drm_atomic_bridge_chain_pre_enable()`（`drm_bridge.c:984`，reverse list）；enable 用 `drm_atomic_bridge_chain_enable()`（`drm_bridge.c:1053`，forward list）。
+bridge chain 的 pre_enable 用 `drm_atomic_bridge_chain_pre_enable()`（`drm_bridge.c:984`）；enable 用 `drm_atomic_bridge_chain_enable()`（`drm_bridge.c:1053`，forward list）。**注意 `prepare_prev_first`**：Y700 `nt36523_probe()` 设置 `pinfo->panel.prepare_prev_first = true`（`panel-novatek-nt36523.c:1309`），`panel_bridge` 把它传给 `bridge.pre_enable_prev_first`（`bridge/panel.c:302`）。该字段的含义是“**前一个控制器（DSI）先 prepare，再 prepare panel**”（`include/drm/drm_panel.h:262–269`），因此 DSI pre_enable 在 panel prepare **之前**。
 
-**实际顺序（重要：与 dsi_manager.c 注释相反）**：
+**实际顺序（`prepare_prev_first=true`）**：
 
-1. `panel_bridge_atomic_pre_enable()` → `drm_panel_prepare()`
-2. `dsi_mgr_bridge_pre_enable()` → PHY/host power_on（`dsi_ctrl_enable`）但**不启动 video**
+1. `dsi_mgr_bridge_pre_enable()` → PHY/host power_on（`dsi_ctrl_enable`）但**不启动 video**
+2. `panel_bridge_atomic_pre_enable()` → `drm_panel_prepare()`
 3. DPU encoder 的 `atomic_enable`（KICKOFF/_helper）
 4. `dsi_mgr_bridge_enable()` → `msm_dsi_host_enable()`（此时才 `dsi_op_mode_config(...,true)` 启动 video）
 5. `panel_bridge_atomic_enable()` → `drm_panel_enable()` → follower → 触摸 resume_work
 
-依据：`dsi_mgr_bridge_attach()` 把 `next_bridge` attach 在 DSI bridge 之后（`dsi_manager.c:469`；`drm_bridge_attach` 用 `list_add(..., &previous->chain_node)`，所以 chain 顺序 encoder→dsi→next_bridge（panel））。pre_enable 是 reverse 遍历 → 先 panel bridge，后 dsi bridge。`docs/status.md` 第122轮也用日志更正过这一点。`dsi_manager.c:307–321` 注释里 “pre_enable runs before drm_panel_prepare” 与当前 chain 方向不符（Shio commit cd0333a59 的描述也如此），**应以实际寄存器顺序为准**；该 commit 把 video 启动移到 atomic_enable 的结论仍合理（panel prepare 在 video 之前）。
+依据：`dsi_mgr_bridge_attach()` 把 `next_bridge` attach 在 DSI bridge 之后（`dsi_manager.c:469`），所以 chain 顺序 encoder→dsi→next_bridge（panel）；无 `pre_enable_prev_first` 时 pre_enable 是 reverse 遍历（panel 先），但 Y700 的 `prepare_prev_first=true` 把顺序改为 DSI pre_enable 先、panel prepare 后。`dsi_manager.c:307–321` 的 “pre_enable runs before drm_panel_prepare” 与本机 `prepare_prev_first=true` 一致；旧版本段“panel prepare 先于 DSI pre_enable”的推断已更正。video 启动仍被移到 DSI bridge 的 `enable`（第4步），所以 panel prepare 仍在 video start 之前，触摸 resume_work 仍在 panel enable 之后。
 
-### 1.1 DSI 侧 pre_enable（在 panel prepare 之后）
+### 1.1 DSI 侧 pre_enable（在 panel prepare 之前）
 
 `dsi_mgr_bridge_pre_enable()`（`drivers/gpu/drm/msm/dsi/dsi_manager.c:287`）：
 - 仅 master DSI 执行；bonded 双 DSI 的 slave 直接返回。
@@ -34,7 +34,7 @@ bridge chain 的 pre_enable 用 `drm_atomic_bridge_chain_pre_enable()`（`drm_br
   3. bonded 的 dsi1 同样 `msm_dsi_host_power_on`
   4. 两条 link `msm_dsi_phy_toggle_resync_fifo(phy)`
   5. `msm_dsi_host_enable_irq(host)`（对双路都开）
-- **这里刻意不启动 video mode**；video mode 推迟到 `dsi_mgr_bridge_enable()` 的 `msm_dsi_host_enable()`。这样 panel prepare（复位 + 456条LP DCS init）发生在 video start 之前。代码注释声称 pre_enable 先于 panel_prepare，但由 chain 方向可证相反（见上）。
+- **这里刻意不启动 video mode**；video mode 推迟到 `dsi_mgr_bridge_enable()` 的 `msm_dsi_host_enable()`。这样 DSI PHY/host 先进入 LP-11，再执行 panel prepare（复位 + 471 条 LP DCS payload），最后才 video start；与 `prepare_prev_first` 的文档一致（见上）。
 
 ### 1.2 panel prepare（真正的“面板初始化”）
 
@@ -206,7 +206,7 @@ bridge chain 的 pre_enable 用 `drm_atomic_bridge_chain_pre_enable()`（`drm_br
 
 ## 10.1 2026-12-27 12:45 内核代码复核：panel follower 的顺序与厂商 vmlinux 对照
 
-- **实际 DRM core 顺序（不是推测）**：`drivers/gpu/drm/drm_panel.c` `drm_panel_enable()` 在持 `panel->follower_lock` 时先调用 `panel->funcs->enable`（若有），再 `backlight_enable()`，**最后**才遍历 followers 调用 `panel_enabled`（270–278行）。Y700 的 `nt36523_panel_funcs`（`panel-novatek-nt36523.c:1191–1194`）只有 `.disable/.prepare/.unprepare`，**没有 `.enable`**。因此当前 core 的正常串行路径是：`nt36523_prepare`（reset+init）→ DSI video enable → `drm_panel_enable`（无 panel enable 回调、先 backlight）→ `nt36xxx_panel_enabled` → `flush_workqueue(event_wq)` → `queue_work(resume_work)`。故 P4/H1b 的“重传固件与 panel reset/init 抢跑”在当前主线实现中**不成立**（异步只是安排在 panel enable 之后，不是与 reset 并发）；不能以加 delay 解释A。对应的关闭侧 `drm_panel_disable()`（315–337行）先调用 followers 的 `panel_disabling`，再 backlight/panel->disable；`nt36xxx_panel_disabling` 先 flush 再同步 `nvt_ts_suspend`，也未重叠。
+- **实际 DRM core 顺序（不是推测）**：`drivers/gpu/drm/drm_panel.c` `drm_panel_enable()` 在持 `panel->follower_lock` 时先调用 `panel->funcs->enable`（若有），再 `backlight_enable()`，**最后**才遍历 followers 调用 `panel_enabled`（270–278行）。Y700 的 `nt36523_panel_funcs`（`panel-novatek-nt36523.c:1191–1194`）只有 `.disable/.prepare/.unprepare`，**没有 `.enable`**。因此当前 core 的正常串行路径是：`DSI pre_enable`（PHY/host power_on）→ `nt36523_prepare`（reset+init）→ DSI video enable → `drm_panel_enable`（无 panel enable 回调、先 backlight）→ `nt36xxx_panel_enabled` → `flush_workqueue(event_wq)` → `queue_work(resume_work)`。故 P4/H1b 的“重传固件与 panel reset/init 抢跑”在当前主线实现中**不成立**（异步只是安排在 panel enable 之后，不是与 reset 并发）；不能以加 delay 解释A。对应的关闭侧 `drm_panel_disable()`（315–337行）先调用 followers 的 `panel_disabling`，再 backlight/panel->disable；`nt36xxx_panel_disabling` 先 flush 再同步 `nvt_ts_suspend`，也未重叠。
 - **共享 TDDI 的表述修正**：驱动层没有给触摸节点独立 reset-gpios 只能说明触摸 driver 不单独拉线，**不能推出 panel reset 不会复位 TDDI 触摸区**。`nt36523_unprepare()` 在 `panel-novatek-nt36523.c:1125–1132` 明确把 panel reset 拉低（逻辑1）；厂商/同芯片资料都说该 TDDI 的 panel reset 会清触控SRAM，这正是要把重下固件放在 prepare 之后的原因。当前用 panel follower 正是正确方向；之前“共享复位线排除”仅能理解为驱动不重复操作同一GPIO。
 - **当前内核 driver 在 resume 中的实际行为**（`nt36xxx.c:1973–2034`）：持 `ts->lock` → `nvt_update_firmware()` → 无论 `nvt_update_firmware` 返回什么都继续 `nvt_check_fw_reset_state(NORMAL_RUN)`（ret 被第二次调用覆盖；download失败仍检查）→ 即使 A3 检查失败也 `nvt_irq_enable(true)`、清/排 ESD、`bTouchIsAwake=1`、`disable_pen_input_device(false)` →解锁。`nvt_check_fw_reset_state`（549–584）每次读 EVENT_BUF+0x60六字节，间隔10ms，NORMAL_RUN上限200次(~2s)。它只读取观察，不主动让固件走REK；返回失败后下一层只做了“开IRQ让WDT救”，没有合规恢复设计。
 - **官方原版内核 vmlinux 对照（`work/stock-4.19.elf`，IDA Hex-Rays已确认）**：

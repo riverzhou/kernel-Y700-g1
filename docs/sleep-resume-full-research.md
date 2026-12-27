@@ -185,3 +185,7 @@ vendor 00.dts 的 `qcom,mdss_dsi_nt36523_panel_vid` 节点确有：
 - vendor DT：`mdss-dsi-reset-sequence = <0x01 0x0a 0x00 0x0a 0x01 0x0a 0x00 0x0a 0x01 0x14>`
 - `nt36523_reset()`（panel-novatek-nt36523.c:989）注释：“Matches the vendor reset sequence <1 10><0 10><1 10><0 10><1 20>”；代码 GPIO_ACTIVE_LOW: logical0=high; usleep 10–11/10–11/10–11/10–11/20–21 ms。
 - → reset 时序/极性一致，**排除**（之前待核）。
+
+## 2026-12-27 20:1x 顺序更正
+
+- 旧文“panel prepare → dsi bridge pre_enable”推断错误。Y700 `prepare_prev_first=true`，实际是 **DSI pre_enable（PHY/host power_on，不启 video）→ panel prepare（reset+init）→ DPU encoder enable → DSI bridge enable（启动 video）→ panel enable → touch resume_work**。详见 `docs/panel-init-race-audit.md` §1 与 `docs/sleep-resume-knowledge.md` 的 05:53 ORDER 日志。
