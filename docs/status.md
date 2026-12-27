@@ -4857,3 +4857,5 @@ SAMPLE_DONE 07:07:37
 ### 2026-12-27 08:38:xx b36（succ=36）：正常；两个sampler OK → b37
 
 ### 2026-12-27 08:38:47 b37（succ=37）：正常；dpusamp4 n=53；fastsamp5 changes=612 → b38
+
+### 2026-12-27 08:39:16 b38（succ=38）：正常；dpusamp4 n=53；fastsamp5 changes=658 → b39
