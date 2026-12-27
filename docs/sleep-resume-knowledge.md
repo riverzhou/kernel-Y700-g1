@@ -639,3 +639,8 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 三sampler各100份；51..100数据下载约197.7MB到 work/h2-*；dpusampclean n93–118、fastclean lines959–1308（完整）。
 - **用户确认**（11:10 左右）：“50轮做完了，没有异常。” → #162 h2 下累计100轮无异常/无条纹（succ1→100）。
 - 用户方向（新）：GPU/上层正常，直觉问题在**面板**；要求逐行理清面板初始化流程（驱动+固件），逐项核对竞态。
+
+## 53. 2026-12-27 11:20 #162 h2：s2idle 后普通 DPMS on 验证正常
+- 100轮后空闲 dpms=Off（11:20:10），用户按电源点亮：gnome screensaver inactive 11:20:34、dpms=On，**succ 仍100（没有新 s2idle）**。
+- **用户确认屏正常**。WDT0/WARNING0/BUG0。
+- 此路径在 #161（无 h2）曾两次出现条纹（succ8 后首次 screen-on；以及 10:38 空闲 DPMS on）；h2 下现在100轮 s2idle + 该 DPMS-on 路径均无条纹。是 h2 正面的进一步证据（仍非机械论证）。

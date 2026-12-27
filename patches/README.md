@@ -404,3 +404,5 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
 - 理由：#151（不含 h2）的 clean candidate 在 s2idle succ=8 出现条纹，随后普通 DPMS on 又出现（#161）；#162 h2 在用户确认下 **succ1→100 连续100轮 s2idle 无条纹**，WDT0/WARNING0/BUG0。`drm_mode_config_reset` 的 crtc/plane reset 会 free 旧 state 再重建；原代码在锁外做，可能与并发 commit 竞争。本补丁把它串行化。
 - 状态：**候选/未定案**。需要更长期/对照验证与动态机制证据；不改动 panel/DSI init 时序。原有 #151 的 rails_kept 行为、v4 补丁均保留。
 - 设备当前 boot：`#162` 即 clean #151 + v4 + h2（无调试点）。
+
+**2026-12-27 11:20 追加验证**：#162 h2 的100轮 s2idle 后，空闲 DPMS off→用户按电源点亮（succ仍100、无新s2idle）屏正常。此前 #161（无 h2）该路径曾条纹。h2 仍未最终定案。
