@@ -40,6 +40,7 @@
   - `qcom,swire-control` 只让 set/get_voltage 返回 0，硬件偏置由 SWIRE/PMIC 控制。
 - 主线 DTS 却把 `pm8150l/labibb` 绑定为 `qcom,pmi8998-lab-ibb`，用 `drivers/regulator/qcom-labibb-regulator.c`：`enable/disable` 直接写 `0xdc46`/`0xde46` 的 enable bit，`is_enabled` 读该 bit。r3 的 `ibb: Enabled check timed out` / `-110` 与“`/sys/class/regulator/*/state` 显示 disabled 但屏正常”都与这一语义不匹配一致。
 - **`IBB_ENABLE_CTL` 位义**：公开 downstream `qpnp-labibb-regulator.c` 定义 `IBB_ENABLE_CTL_MASK = BIT(7)|BIT(6)`、`IBB_ENABLE_CTL_SWIRE_RDY = BIT(6)`、`IBB_ENABLE_CTL_MODULE_EN = BIT(7)`。主线 `qcom-labibb` 的 IBB descriptor 是 `enable_mask = 0xC0`、`enable_val = 0x80`，所以 `regulator_enable(ibb)` 会 **清掉 bit6（SWIRE_RDY）并置 bit7**；vendor 的 `qpnp-amoled` 从不写这个寄存器。只要硬件把 bit6 置 1（SWIRE 控制就绪），主线读回 `0xC0` 而 `is_enabled` 期望 `0x80`，就会报 `Enabled check timed out`；同时清 bit6 本身可能破坏 SWIRE 控制。来源：<https://raw.githubusercontent.com/LineageOS/android_kernel_oneplus_sm8250/master/drivers/regulator/qpnp-labibb-regulator.c>（`REG_IBB_ENABLE_CTL` 定义与 `qpnp_ibb_regulator_*`/`qpnp_labibb_regulator_probe`）。
+- 对 r3 的更精确解释：第一次 boot 时若 `0xdc46` 的 bit6=0、bit7=1（或硬件不立即置回），`regulator_enable` 写 0x80 后读回 0x80 可以成功；`unprepare` 写 0（清 bit7），resume 时硬件/SWIRE 若把 bit6 置 1，则 `regulator_enable` 写 0x80 会清 bit6、但硬件再置回，读回 0xC0，`is_enabled` 期望 0x80 → 10s timeout；此时轨可能仍由 SWIRE 供电（与“state 显示 disabled 但屏正常”一致）。这是纯软件语义错配，不一定是硬件没起来；尚无 r3 的 0xdc46 原始读数可最终确认。
 - r5/0064 只是不再 disable，仍保留 boot 时对 0xdc46/0xde46 的初始写；尚未证明这些写与 A 型直接相关，但这是**原厂/主线一个明确、未解决的结构性差异**，而且可能是 r3 IBB timeout 的根因，而不是“必须永远保留电源轨”。
 
 ### 2.2 原厂 KTZ8866 LCD bias 上下电，主线只做背光
