@@ -4876,3 +4876,9 @@ SAMPLE_DONE 07:07:37
 ### 2026-12-27 08:56 新发现：s2idle 后普通 DPMS off→on 也可以条纹（08:56 条纹；09:00 正常）
 - 08:52 b42 s2idle 正常退出并 on 正常；08:55:03 idle DPMS off；08:56:22 普通 DPMS on→条纹（succ=42不变）；08:59:23 idle off；09:00:23 按电源普通 on→正常。
 - 已存 live-stripe42.txt；09:00 normal DPMS-on watcher: dpmsfast-watch42.txt (1468 changes) + dpmsfull-watch42.txt (24.8MB)。
+- 更正：09:00 的 dpmsfast/dpmsfull watcher **发现 dpms=On 后 sleep(3)再break**，导致真正 transition没采到（fast只到 ctrl171，无ctrl173）→ 这份不能当完整DPMS-on时序基线。修脚本后重试。
+
+### 2026-12-27 09:07+ 用户授权自动化（外出吃饭）
+- 用户：要出门吃饭，问能否自动继续研究测试 → **已授权自动循环**（此前的“不得未授权自动循环”限制解除，仅限本次研究）。
+- b43（success→43）已调度且设备在 s2idle；WoL magic packet失败；等待用户按一次电源。之后可用 RTC wakealarm 自动循环（每轮到醒后等6s再下一轮；success+25 上限；脚本 work/autoloop.sh）。
+- 注意无用户在场时“视觉条纹”无 ground truth；只能全量采数据、之后用户回忆/对照。
