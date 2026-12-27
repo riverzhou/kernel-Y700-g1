@@ -650,3 +650,10 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - #162 = clean#151 + v4 + **h2**（无 skip）→ 100轮 s2idle 无条纹 + DPMS-on 正常。
 - 两者同时差 **skip 被移除** 与 **h2 被加入** → 不是单变量对照。不能单凭这组对比断言“h2 修了 B”。
 - 需要 **ctrl 对照**：clean#151+v4（809f5847d，无 skip 无 h2）作为空白基线，再看能否复现条纹；或 h2+skip 复测。未控制前 h2 只是“很有希望的候选”。
+
+## 55. 2026-12-27 11:30 ctrl1 #163（clean#151+v4，无h2/无skip）单变量对照：succ6 条纹 + WDT
+- 用户：“第六次就条纹了，要不就是第七次；条纹了我就没继续开”。
+- journal 对齐：PM exit **11:30:11.788（succ6）** → 之后 11:30:13.184 `Unknown pen format id 0xFE (frame 1)`；13.200 `Recover for fw reset, FD`；13.588 `WDT all-0xFD/0xFE frame; reloading firmware`。→ **条纹在succ6，伴随A型WDT（晚1.4s）**（#161 skip时条纹无WDT）。
+- 随后 PM exit 11:31:42.5 succ7、11:31:54.6 succ8、11:32:06.0 succ9（用户说条纹后没继续开；可能是我请按一次电源让它醒时多按的3次；需问用户7/8/9屏是否正常）。
+- #163 kernel（clean#151+v4, 809f5847d）boot 11:23:31；ctrl1 succ9；WDT=2（两行含WDT?），WARNING0 BUG0。数据1–9已下载 work/ctrl1-*（36.3MB）。
+- **单变量对照**：#163（无h2）succ6 条纹+WDT；#162 h2（same base+h2）100轮s2idle无条纹+WDT0 + DPMS-on正常。h2 now 有真正的同基线对照支持。
