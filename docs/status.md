@@ -4901,3 +4901,5 @@ SAMPLE_DONE 07:07:37
 ### 2026-12-27 10:33 #161 clean candidate（v4+skip）succ8 条纹 → skip假设推翻；manual50c stopped at succ10
 
 ### 2026-12-27 10:52 #162 h2（reset-under-lock）50轮半手工完成 succ0→50：WDT0/WARNING0；数据全
+
+### 2026-12-27 11:08 #162 h2 第二轮50轮完成 succ51→100，累计100轮无异常；按用户方向转面板初始化竞态逐行审查
