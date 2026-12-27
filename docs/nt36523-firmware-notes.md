@@ -290,3 +290,13 @@ BFS(IDA CodeRefs) 最短路：
 - sub_230C / sub_27BE: 填 0x3F7C0..3F7C8 + 触发 3F7CC或3F7CB=1，再循环等该位归零（期间写3F04A=0x55）。与 sub_24C2 同类 mailbox 通信。
 - sub_FD32: 表扫描/极值区间检查（按 t 数组，0x216..窗），写 gp+0x1808..1814的候选值。
 - sub_CB96: 读 0x174BC/0x174CC 常量表，按 r0 选 lane；按 gp-D664 数量做线性插值/修正，最后 sub_227C。
+
+### 2026-12-27 13:12 **重大修正：sub_9A36 先设 A1 → sub_9A02 自旋等 0x3F403==0 → 之后才调用 sub_9176**
+
+- `sub_9A36`: nullsub4(4,0x61) → gp-1503=4 → **sub_49A6(0xA1)** [写0x2FE60=0xA1] → gp1464→sub_523C(0x2C170,0x2C2F0,0) → gp1579==1时 88A6/E74A → gp13BC=2、gp1410=2 → **jal sub_9A02** → nullsub(4,0x68) → **jal sub_9176** → E73E → sub_8312 → sub_858E(2) → nullsub(4,0x69) → ret.
+- `sub_9A02`（核心）：
+  9a04 sub_858E(0xF); 9a0a nullsub(4,0x62); 9a12 写 **0x3F04A=0x55**; 9a16..9a1a:
+  `lbi r0,[0x3F403]; bnez r0, loc_9A18` → **自旋等 0x3F403==0**；
+  9a1c..9a34: sub_49B6(0x82)、sub_49B6(0x83)、sub_433A(1)、sub_49B6(0x84); ret.
+- 因为 A1 在 `9a46..9a4a` 已经写入 0x2FE60，而 host 是异步 SPI 读 0x2FE60，**若卡在 9A02 等 0x3F403，host 看到的就是永远 A1，而且根本没到 9176**。此前只盯 9176 的 gp13C4 结论不完整。
+- 0x3F403==0 这个 gate 也反复出现在 1171C/1057A/D3F8(EF98)/C8C4 等 → **0x3F403 很可能是关键公共握手/忙标志**。下一步：追踪谁写/清 0x3F403（寄存器可能 hardware/gpio/timeout）；读 sub_433A/858E/49B6；若阈值/超时缺少重试→可解释 A1。
