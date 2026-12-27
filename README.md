@@ -1,5 +1,7 @@
 # Lenovo Legion Y700 Gen1 (TB-9707F) — Linux 7.3.10-y700 / Ubuntu 26.04.1 ARM64 移植
 
+> **2026-12-27 19:3x A 型深读（进行中，无新试验）**：复核本机 `01.dts` 发现原厂用 `qcom,qpnp-amoled-regulator`（AB/IBB `qcom,swire-control`，enable/disable 仅软件状态）而主线把 PM8150L 绑定到 `qcom,pmi8998-lab-ibb`（直接写 0xdc46/0xde46）；原厂另有 KTZ8866 LCD bias 上下电、off-command `0x28 wait10ms→0x10 wait120ms`、fps120 命令等主线未做的时序/状态。以上是**候选结构差异，尚未证明与 0x3F061 bit2 掉 0 的因果**。汇总与调研计划见 [docs/a-type-deep-audit-20261227.md](docs/a-type-deep-audit-20261227.md)，详细证据见 docs/status.md 末尾。设备仍在 #164 clean baseline，未刷机。
+
 > **2026-12-27 11:37 新 s2idle baseline（tag `y700-7.3.10-s2idle-baseline`）：kernel #164 `s2idleb1`** — clean#151 + v4 + h2（`drm_atomic_helper_resume()` 把 `drm_mode_config_reset()` 移进 modeset 锁内）。单变量对照：#163 无 h2 第6次出条纹+WDT；h2 版100轮s2idle无条纹、WDT0，此后 DPMS-on 正常；新 baseline #164 又完成50轮无条纹。**但 #164 的 succ50 出现 A 型 NVT `NORMAL_RUN` timeout(0xA1) + 黑屏，DPMS off→on 后恢复——A 型根因未解。** 镜像 `artifacts/boot/boot-y700-7.3.10-s2idleb1.img` SHA `93c674d3…`。
 
 > **2026-12-27 14:43 A 型逐 retry 时间线（#172 adiag7）**：第 1 个 s2idle 周期即命中 event=0x62；retry1..30 逐条时间线显示前 ~190ms REK 正常走完 `62→0A→66`（CC18 轮次 38D41=0..3 后清 0），随后新一轮 9176 开头 ~10ms 内 `0x3F061` bit2 掉 0、AC6/8FC 停止、gp12EC 回 0，冻结在 A1/62；本次 gp1324=0、DE60 计数=0（无 9F6）。**AC6 停止是 mask 被清还是中断源停仍未区分**（旧快照未读 3F040）；设备已回 #164 clean baseline。详见 [docs/a-type-static-decision-table.md](docs/a-type-static-decision-table.md) §7 与 docs/status.md 末尾。

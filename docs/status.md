@@ -5115,3 +5115,15 @@ SAMPLE_DONE 07:07:37
 
 - 用 IDA 列出原厂 vmlinux 里 78 个 `nvt_*` 函数，逐项看与 resume 相关的：`nvt_change_mode`/`nvt_polling_hand_shake_status` 只被 `nvt_selftest_open` 调用（自检用，不在 resume 路径）；`nvt_get_fw_info` 只读 EVENT_BUF 的 FWINFO（无写）。原厂 `nvt_check_fw_reset_state`：非 INIT 时 `v5=51`、10ms 一次、接受区间 `a1..0xAF`，与主线同构（主线只是把 51 改成 200）。notifier 的 UNBLANK/SUSPEND 分支逐行看过，除已知差异（check 0xA1、提前 enable_irq、set_charger、restore cmd、tp_completion）外无新步骤。
 - 结论：原厂驱动与主线在 resume 路径的差异仍只有已记录的那几条；未发现新的“原厂做了而主线没做”的步骤。
+
+### 2026-12-27 19:3x A型深读（进行中）：本机原厂 01.dts 用的是 `qcom,qpnp-amoled-regulator`，不是 `qcom,pmi8998-lab-ibb`
+
+- 复核本机 board-id `0x2010008` 对应的 `work/vendor-dtbo-entries/01.dts`（不是 00.dts）：
+  - `qcom,pm8150l@5/qcom,amoled` 的 `compatible = "qcom,qpnp-amoled-regulator"`、`status = "ok"`；子节点 `ab@de00`/`ibb@dc00` 都带 **`qcom,swire-control`**，没有 `qcom,aod-pd-control`。display primary 的 `lab-supply`/`ibb-supply` 指向这两个 phandle。
+  - 原厂 `qpnp-amoled-regulator.c`（IDA 反编译与网上同族 downstream 源码一致）：`qpnp_ab_regulator_enable/disable` 与 `qpnp_ibb_regulator_enable/disable` **只改软件 `enabled` 标志，不写寄存器**；`qpnp_ab_ibb_regulator_set_mode()` 只有 `qcom,aod-pd-control` 存在时才写 `IBB_PD_CTL(0xdc47)` / `AB_LDO_PD_CTL(0xde78)`，本机没有该属性；`qcom,swire-control` 只让 set/get_voltage 返回 0。即 **原厂 AB/IBB 是 SWIRE/PMIC 硬件控制，Linux regulator_enable/disable 不直接开关硬件**。
+  - 主线 DTS 却把 `pm8150l/labibb` 绑定到 `qcom,pmi8998-lab-ibb`（`drivers/regulator/qcom-labibb-regulator.c`），该驱动的 `enable/disable` 直接写 `0xdc46`/`0xde46` 的 enable bit；`is_enabled` 也读该 bit。r3 的 `ibb: Enabled check timed out`/`-110` 与“`/sys/class/regulator/*/state` 显示 disabled 但屏正常”都与 **PM8150L 被按 PMI8998 labibb 语义操作**一致。r5/0064 只是不再 disable，仍保留 boot 时对 0xdc46/0xde46 的初始写；尚未证明这些写与 A 型直接相关，但这是原厂/主线一个明确、未解决的结构性差异。
+- 另两个原厂/主线差异（同样先记为候选，不称根因）：
+  - 原厂 `dsi_panel_power_on()` 会 `turn_on_ktz8866_hw_en(1)` + `lcd_set_bias(1)`，`dsi_panel_post_unprepare()` 会 `lcd_set_bias(0)` + `turn_on_ktz8866_hw_en(0)`；`lcd_set_bias` 通过 KTZ8866 I2C 写 `0x0c=0x28,0x0d=0x1e,0x0e=0x1e,0x09=0x9c→0x9e`（enable）或 `0x09=0x9c→0x98`（disable）。主线 KTZ8866 驱动只做背光；没有 `kinetic,enable-lcd-bias`（该属性会写固定 0x9f，已知是错的），也不在 unprepare/prepare 做 vendor 的 bias 上下电。主线目前靠 bootloader 保留 KTZ8866 bias。
+  - 原厂 `qcom,mdss-dsi-fps120-command`（`page 0x2a/0x23=0x0d`、`page 0x26/0x01=0x30`）由原厂 `sde_encoder_kickoff()` 在 `fps=120 && old_refresh_rate!=120` 时发送；`fps60-command`（`0x23=0x0c`、`0x26/0x01=0x30`）由 `dsi_bridge_enable()` 在 60Hz 时发送。主线只固定 120Hz，`y700_init_sequence` 只把 `0x26/0x01` 写成 init 的 `0xb0`，从不发送 `fps120` 命令（即不会把它改成 0x30）。`0x2a/0x23` 在 init 中已经是 0x0d；差异是 `0x26/0x01` 以及 vendor 的 DFPS 运行时路径。该寄存器语义尚无公开命名，是否与 `0x3F061 bit2`/触摸同步有关仍待查。
+  - 原厂 `dsi_panel_disable()` 对应的 off-command 是 `0x28 wait 10ms`、`0x10 wait 120ms`；主线 `nt36523_disable()` 在两条命令后只 `msleep(70)`。这是纯时序差异，尚未试验；不能把 #175 在 resume 末尾加 sleep 失败当作它已被排除。
+- 以上为 2026-12-27 19:3x 的静态复核，设备未动、未刷机；已派子代理做独立静态审计与元宝联网调研，后续若获得一手资料/证据再更新结论。
