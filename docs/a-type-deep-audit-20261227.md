@@ -145,3 +145,36 @@
 - review（a-static-audit）确认 fixed min=max 后代码/DT/顺序无功能错误；已补 commit message body、Signed-off-by，把 P2/P3 拆开，10ms 改 usleep_range。唯一未决实机风险：r4 曾出现“无 lab/ibb supply 后重启花屏”，若其实是没有 qcom-labibb 的 0x46 enable 就没偏置，fixed 不写硬件可能重演；因此验证应先 P1-only 短轮并目视确认 boot 显示，再 P1+P2，保留 #164 回退。
 - 对照：需要保留 #164 同条件失败率作为基线；不要改亮度/测试频率/唤醒方式，否则失去可比性。
 - 安全：不改电压/电流/时钟数值；不刷 slot b、dtbo、vbmeta；不恢复 r4；候选只从 `y700-a-candidate` 构建，未验证前不写正式 `patches/` 或 master。
+
+## 7. 以 dmesg 错误串为中心的公开调研（2026-12-27 20:1x）
+
+> 用户纠正：**A 型 = resume 后全黑屏，不是条纹；B 型条纹已解决，不属于本轮。** 下面只列 A 型/dmesg 线索；元宝 expert 本轮 240s 超时，以下多为 web_fetch/GitHub API 直接核对的 issue/PR/源码。
+
+### 7.1 没有 Y700 TB-9707F 的直接命中
+
+- GitHub 精确搜 `"firmware not NORMAL_RUN"`、`"WDT all-0xFD"`、`"0xA1" "nvt_check_fw_reset_state"`、`"TB-9707F" s2idle/NT36523/suspend/NVT` 均未查到 A 型全黑屏报告或确认修复。
+- 没有查到公开的同串 A1 卡死日志（`buf[1]=0xA1` 后全黑屏）。
+
+### 7.2 最接近的公开报告（都不是 Y700 直接修复）
+
+- **Xiaomi Pad 6 Pro `liuqin`（SM8475，NT36523/32 同模组）**：<https://github.com/yzddmr6/xiaomipad-6pro-mainline/issues/40>（open，2026-11-15）。**warm reboot，不是 s2idle**，约 50–70% 黑屏+触摸死；系统/SSH 活、Mutter 仍提交帧、背光/面板轨 enabled、**DSI/panel 日志零错误**；日志 `nvt_ts_resume: firmware did not reach ReK: -1`、`nvt_check_fw_reset_state: RETRY_51_TIMES ... buf=0xA0,0x01,0x00,0x32,0x20`、`resume failed closed`。作者后续更正：差别可能是热重启时 unprepare 未执行、面板/触摸保持上电，复位不足以把同模组内部状态拉回；**未确认、无修复**。状态是 **0xA0**、不是 A1，但“保持上电+reset 不足以恢复”与我们的 rails_kept 风险同方向，属同系列/其他机型中证据。
+- **Redmi Pad `yunluo`（MT6789，NT36523 fw02）**：<https://github.com/CoConutMilkSoy/ubuntu-yunluo/issues/1>（open，2026-12-24）。s2idle 后触摸失效/显示异常/后变黑但背光亮；约 6549 条 NT36523 初始化日志，中位重载 136ms，首次 s2idle 后 128ms 即快速重载；维护者在 L83 36 fw01 复现 `firmware reset status 0xa0`、`SRAM boot attempt 1..3 failed -110`、`PM: failed to resume -110`。其解释：面板进睡眠、DSI 视频流停止后，触摸控制器可能持续产生异常帧触发 WDT；显示链路恢复后重新初始化触摸可恢复。社区改动：DRM panel follower、停流前屏蔽触摸中断、普通息屏保留 SRAM、系统恢复等面板启用后再恢复触摸、WDT 恢复限频 5s。**作者明确完整整机 s2idle 恢复/BTIF 挂起仍未解决，主要验证是锁屏/息屏/唤醒**；同芯片、不同平台，非 Y700 直接证据。
+- **Lenovo Legion Tab TB323FU（NT36536，SM8250）**：<https://github.com/ArmadaOS-Freedom/armadaos-freedom/issues/299>、<https://github.com/ArmadaOS-Freedom/armadaos-freedom/pull/300>（社区 PR 2026-12-13 已合并，issue 关闭）。症状是 **s2idle 后触屏失灵，不是全黑屏**。PR 原文：面板断电前通过 SPI 发送深睡命令；固件下载成功并达到 REK 就绪状态后才标记触屏 awake/开中断；区分 SPI 传输错误与控制器超时。旧代码漏发 0x11、download/REK 失败仍置 awake/开 IRQ。**PR 自述完整镜像真机唤醒验证待完成**；REK=A1，不是 A3。它是同厂系、s2idle、触摸 resume 流程的直接社区修复，但不是 Y700，也不证明能修全黑屏。
+- **Xiaomi Pad 6S Pro `sheng`**：<https://github.com/awsl1414/sm8550-mainline/issues/9>（closed，0 评论）。日志同时有 `Recover for fw reset, FD` 和 `nvt_check_fw_reset_state ... buf[1]=0xA0,...`；只是开机 dmesg 分类审查，无黑屏/确认修复。
+- **Lenovo TB710FU（NT36532 TDDI）**：<https://github.com/ArmadaOS-Freedom/armadaos-freedom/issues/48>（open）。作者最初猜显示先挂，实时抓取后更正：Steam 空闲黑屏正常，摸屏可恢复；真正问题是触摸不再上报、摸不醒；背光/DPMS On、NVT IRQ 很少、健康检查到 FW dead 后重刷仍不增加；维护者明确“不能认定为显示上下电故障”。**关键反例：NVT FW dead + 背光/DPMS On + 黑屏，不自动证明触摸 MCU 把显示弄黑。**
+- **Lenovo TB710FU #236**：<https://github.com/ArmadaOS-Freedom/armadaos-freedom/issues/236>（open，2026-11-29）。唤醒后调亮度全黑+背光 On，同秒有 `[NVT-ts] fw health: touch FW dead, re-flashing`、`Update firmware success!`、`kwin_wayland: Failed to find a working output layer configuration: Invalid argument`、`dsi_err_worker: status=c`；维护者解释 0xc 是 DSI FIFO error + MDP FIFO underflow，并明确说与 NVT 每 6 秒重刷“是否有关还没确认”。说明存在显示管线错误与 NVT 重刷同秒的另一条路径。
+- **Samsung M12/Xcover5（NT36525）**：<https://github.com/phhusson/treble_experimentations/issues/2205>（open）。`Recover for fw reset, FE`、all-FE、每次唤醒触摸失效；最后 DTBO 去掉 `novatek,enable_sysinput_enabled` 的 workaround，非确认根因、非黑屏。
+- **SPI controller 卡死**：<https://github.com/slwyts/Project-SunUEFI/issues/63>（Xiaomi Pad 8 Pro/SM8750/NT36532E）。`SPI transfer timed out` → `CH STOP completion timeout` → 持锁阻塞触摸/suspend/panel unprepare，CH_RESET 修复。Y700 A 型日志没有这些串，当前证据弱；若完整 dmesg 出现应优先排除。
+
+### 7.3 对现有 Y700 日志的再扫描（只读旧日志，无新试验）
+
+- 对 `work/adiag*-dmesg.txt` 围绕首次 A 型事件 ±5s 及全文件检索 `dsi_err_worker|vblank|wait for commit|SPI transfer timed out|CH STOP|GPI termination|CTP_SPI_READ failed|geni_spi|arm-smmu`：**未发现这些显示/SPI 错误串**；A 型首异常都是 NVT `nvt_check_fw_reset_state` timeout（随后可跟 `firmware not NORMAL_RUN`、Unknown pen 0xBE、Recover/WDT）。
+- 因此现有 Y700 A 型日志与 liuqin #40 类似：**只有 NVT 先错、DSI/DPU/SPI 干净**。这支持继续查 TDDI 同模组固件/电源状态，但按 TB710FU #48/#236 的教训，**仍不能仅凭 NVT 错就断言触摸 MCU 导致了显示全黑**；需要完整 dmesg（含 DSI/DPU/SPI/KWin/Mutter）才能确定方向。
+- 公开源码语义：旧式 vendor 派生 NT36523 驱动在 resume 只等 **A1/REK 且忽略返回值**，仍开 IRQ/置 awake；Novatek 2023 年 NT519XX 提交等 **A3/NORMAL_RUN** 但同样不检查返回。没有查到“vendor 为什么只等 A1”的注释，也没有查到 A1 超时→全黑屏的公开证明。
+- `Unknown pen format id` 的公开命中（TB323FU #16、TB-J606L #14）多为笔格式 F1/F0/02 或笔持续上报，**不是 0xFE/0xBE**；不能把该行单独当作显示黑屏根因或固件死亡证据。
+
+### 7.4 由公开证据得到的三条 dmesg 优先线索
+
+1. 先把 `nvt_update_firmware: Update firmware success!`、`nvt_check_fw_reset_state` 的 A1/A3、`Recover for fw reset`/WDT、`resume firmware did not reach REK` 按同一单调时间排序，确认“下载成功”是否真的到 REK/正常，以及 IRQ 是否在状态成功后才开。公开 TB323FU PR300 正是修这个状态门槛；我们的驱动在 NORMAL_RUN timeout 后仍会 enable_irq/置 awake，是一个应单独评估的错误处理缺陷（不是已证 A 根因）。
+2. 分辨 all-FD/FE 重载调用点：resume 的固件启动、IRQ 的 WDT 恢复、还是健康检查 worker。yunluo #1 维护者明确说仅靠现有日志分不清调用点；我们的日志有 `nvt_ts_work_func` WDT 路径和 `nvt_check_fw_reset_state` 路径，但还需要看是否所有重载都由 WDT 触发。
+3. 用第一条异常事件判断因果方向：同窗检索 `dsi_err_worker`、`vblank timeout`、`wait for commit done returned -110`、KWin/Mutter EINVAL、`SPI transfer timed out`、`CH STOP completion timeout`。Y700 现有 A 型日志没有这些显示/SPI 错误；若以后现场出现，需转向显示管线。
