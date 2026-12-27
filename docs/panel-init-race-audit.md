@@ -197,3 +197,8 @@ bridge chain 的 pre_enable 用 `drm_atomic_bridge_chain_pre_enable()`（`drm_br
 - `build-next/.config` 只有 `CONFIG_DEBUG_KERNEL=y`；**没有 `CONFIG_DRM_DEBUG_MODESET_LOCK`，没有 `CONFIG_PROVE_LOCKING`/`LOCKDEP`**（grep 无输出）。
 - 所以此前“没有 lockdep WARN”**不能作为没有缺锁竞态的证据**；h2 的机制证据仍是源码分析 + 100轮行为学。
 - 可能的后续动态验证：在诊断 build 中启用 `CONFIG_DRM_DEBUG_MODESET_LOCK`（drm_modeset_lock.c:83 的上下文跟踪），对照 pre-h2/h2 是否报 context/lock misuse；注意会改变时序、仅作诊断。
+
+## 10. DRM core 文档对 state 生命周期的约束（11:31）
+- `drm_atomic_state_helper.c:45-66` DOC：“Both the drm core and the atomic helpers assume that there is always the full and correct atomic software state for all connectors, CRTCs and planes available… after system suspend… simplest solution drm_mode_config_reset()… complete recipe in drm_atomic_helper_suspend()/resume().”
+- `drm_atomic.c:49-86` state lifetime：`drm_atomic_commit` 在 prepare/commit 期间持有 old/new state 指针；“object states … kept alive as long as they are active in the device”；resume 时 `drm_mode_config_reset()` 把 object->state 换为 reset 后的新状态。
+- ⇒ 若 reset 在不持锁时把 object->state free/替换，同时有 commit 在创建/使用 state，就违背“总是完整正确 state”的前提，可能 UAF/撕裂。h2 把 reset 放入 `DRM_MODESET_LOCK_ALL_BEGIN` 的锁区，消掉这一窗口；这与 #162 的行为学结果一致（尚无动态抓取）。
