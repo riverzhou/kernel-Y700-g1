@@ -5110,3 +5110,8 @@ SAMPLE_DONE 07:07:37
 
 ### 2026-12-27 17:57–17:59 #179 adiag12 再重跑：cycle3 捕 timeout（9F6-negative，gp1324=0、38D26=0），仍无 WDT-without-timeout
 - 又刷 #179 跑 `adiag_loop_base.sh`：cycle1–2 正常，cycle3 timeout（47 行 A-DIAG TIMEOUT）；gp1324=0、DE60=0 → 9F6-negative；无 WDT → 无 WDTDBG 行。17:59 刷回 #164（succ=0）。
+
+### 2026-12-27 19:15 恢复目标（用户要求继续自动执行，深读源码）— 原厂驱动补读
+
+- 用 IDA 列出原厂 vmlinux 里 78 个 `nvt_*` 函数，逐项看与 resume 相关的：`nvt_change_mode`/`nvt_polling_hand_shake_status` 只被 `nvt_selftest_open` 调用（自检用，不在 resume 路径）；`nvt_get_fw_info` 只读 EVENT_BUF 的 FWINFO（无写）。原厂 `nvt_check_fw_reset_state`：非 INIT 时 `v5=51`、10ms 一次、接受区间 `a1..0xAF`，与主线同构（主线只是把 51 改成 200）。notifier 的 UNBLANK/SUSPEND 分支逐行看过，除已知差异（check 0xA1、提前 enable_irq、set_charger、restore cmd、tp_completion）外无新步骤。
+- 结论：原厂驱动与主线在 resume 路径的差异仍只有已记录的那几条；未发现新的“原厂做了而主线没做”的步骤。
