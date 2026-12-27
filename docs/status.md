@@ -4769,3 +4769,8 @@ SAMPLE_DONE 07:07:37
 - **新因素**：round16 fastsamp got SIGBUS (status=7/BUS) at success后功率域尚未开时读 MMIO 被杀；round17 我们改成 fork safe_probe 循环，反复读физ断的 DPU CTL/SSPP MMIO（子进程 SIGBUS→重试）→ 导致本轮休眠后自动重启。
 - 此前 #157/#158 16轮 s2idle 从无重启；用户确认以前从未遇到。→ **归因于调试 harness（非原发 B 现象）**；不要再把自动重启算作原问题。
 - 决定：**停用 fork probe / 不再在功率域开前用 /dev/mem 读 DPU CTL/SSPP**。安全路线：DPU 走 debugfs（刚测 ctld0 读速 ~7008/s），DSI/PHY 的 /dev/mem 已在之前 10+ 轮安全。20Hz sampler 之前安全。
+
+### 2026-12-27 08:08 部署安全的一锤定音方案（重启后 success=0，新一轮）
+
+- dpsamp4 20Hz 全量 + fastsamp5 3kHz 安全版 都 systemd-run active; 发一次 s2idle (y700-sleep-b1)。
+- fastsamp5: DSI/PHY mmap; DPU CTL/SSPP 只 debugfs; no fork/remap; 压测 3014次/s。
