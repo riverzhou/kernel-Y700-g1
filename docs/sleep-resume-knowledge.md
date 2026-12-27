@@ -618,3 +618,9 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 之后用户按 power 到 succ9/10；10:35:29 harness caught succ10、stop manual50c；设备保持醒着。已收 dpusampclean/fastclean/extrawatch success1..10（39.6MB）；WDT0 WARNING0。
 - success8 fastclean: ctrl171→173=248.0ms；events1081；status0/fifo/clk 分布与7/9/10同型；extrawatch danger0/safe正常/core_clk460MHz/perf0/hwlog1；runtime_status 的首帧“全active”与别轮相位差，不足信号。
 - → **#160 的50轮无条纹不可重复；skip 不是充分修复**。该候选撤销。可能“50轮正常”是运气或 debug printk 的观察者效应。
+
+## 50. #161 clean candidate 之后：success=10 再次条纹（没有新的 s2idle）
+- 10:38:50 用户“现在又条纹了”。succ=10（仍10，未增加），dpms=On；journal 自10:35:30之后没有新的 PM suspend entry/exit → **不是新的 s2idle**。
+- 已抓 live 快照 `work/live-stripe161.txt`（154KB, 10:39, dpusampclean.sample）：dsi0 ctrl=0x173、status0=8、normal 值；danger MDP=0；core_irq 12/5015/11；无 WDT/WARNING。
+- 待用户确认：是否中间空闲自动熄屏→按电源点亮（普通 DPMS on）？若是，与 #158 的“s2idle 后普通 DPMS on 也可条纹”一致；若屏从未熄，则 B 可在非休眠自发出现（更强）。
+- 注：#161 clean candidate 于 succ8 (10:33:13) 已有一次条纹；故 skip 候选已经被否。
