@@ -169,3 +169,8 @@ bridge chain 的 pre_enable 用 `drm_atomic_bridge_chain_pre_enable()`（`drm_br
 3. 查 P7：测量 ESD work 是否在 B 条纹窗口里跑过（clean baseline 需加一条 print 或在 debugfs 计数；当前是 NVT_LOG debug 可能 KERN_DEBUG 已关）。
 4. 对 bridge enable 顺序的 DSI vs panel 做记录。
 5. 对 known h2 修复尝试写清“为什么与面板相关”：reset inside locks eliminates concurrent state reset during commit / panel prepare.
+
+## 5. 2026-12-27 11:16 对 #162 100轮运行 journal 的核对
+- `ESD recovery` 计数 **0**、`firmware not NORMAL_RUN` 0、WDT/Recover 0 → **P7 的 ESD 后台固件重载在这100轮没有实际触发**（NVT_LOG 是 pr_debug，成功路径不刷屏；NVT_ERR是pr_err会显示）。
+- journal 仅 2 条 NVT 日志（input: NVTCapacitiveTouchScreen/Pen 注册），1 条 `dsi_dev_probe: dsi_get_phy: phy driver is not ready` 是 boot 早期 probe defer 的 benign 既有提示（之后正常 probe），不是运行期 DSI error。
+- P6 vendor 源码未在现有工程中找到（只有 vendor DTBO/DTS 与旧笔记）；下一步如需验证 P6 要反编译 vendor display 模块或找原始 `dsi_panel` 实现。

@@ -4912,3 +4912,5 @@ SAMPLE_DONE 07:07:37
 ### 2026-12-27 11:15 修正面板初始化审计：实际 order = panel prepare → DSI pre_enable → DPU encoder enable → DSI enable(video) → panel enable
 - 依据 dsi_mgr_bridge_attach 将 next_bridge 插在 DSI 后 + pre_enable reverse（链尾 panel bridge 先）；docs 第122轮日志一致。
 - dsi_manager.c:307 注释/Shio commit message 的 “pre_enable before drm_panel_prepare” 与当前 chain 方向矛盾；video 延后到 atomic_enable 结论仍正确。
+
+### 2026-12-27 11:16 审计证据： #162 的 journal ESD recovery=0/NORMAL_RUN错误=0/WDT0；P7未触发；找 vendor dsi_panel 源码未果
