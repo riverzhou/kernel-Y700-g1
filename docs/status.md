@@ -5218,3 +5218,4 @@ SAMPLE_DONE 07:07:37
 - 新候选 **vendor3 = hybrid**：先等 REK(A1)，在 IRQ 仍 disabled 时发送 charger HOST_CMD 0x50 0x51，然后再等 NORMAL_RUN(A3)，通过后才 enable_irq/awake（并保留 vendor1 的 post-IRQ charger 命令）。假设：vendor1 在 REK 就开 IRQ → 压缩条件下仍可能读到 all-FD 触发 WDT；vendor2 等 A3 后才发 charger → 太晚，固件无法在等 A3 期间得到 vendor 命令；hybrid 兼顾“早发命令”和“A3 才开 IRQ”。`y700-a-vendor3`/`build-a-vendor3` 构建中，尚未刷入。
 - **短周期策略（用户 00:47 同意）**：后续日常筛选/单变量隔离统一用 **短周期 75 轮**（RTC alarm +2s、resume 后 3s、约 7s/轮）；短周期已比长周期更早暴露 vendor1/vendor2 的 WDT。最终候选仍补一次**长周期确认**（例如 50 轮 alarm +30s、sleep 8），因为短周期不是长周期的严格超集。vendor3 构建完成后按短周期 75 轮测试。
 - **用户 00:49 进一步指示**：最终补的长周期确认不用 30s，**RTC alarm +15s 就足够**（约 25s/轮，仍用 `adiag_loop_vendor.sh` 的 sleep 8）；短周期仍为 75 轮 alarm +2s/sleep 3。最终候选计划：短周期 75 轮 + 长周期 50 轮（alarm +15s）。
+- **用户 00:52 指示**：长短周期**各自跑 75 轮**，测试充分一些。最终候选验证改为：短周期 75 轮（alarm +2s、sleep 3，约 7s/轮） + 长周期 75 轮（alarm +15s、sleep 8，约 25s/轮）。
