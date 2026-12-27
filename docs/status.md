@@ -4890,3 +4890,5 @@ SAMPLE_DONE 07:07:37
 - 刷 v4 boot image 到 boot_a，SHA回读OK；重启确认为 #159 SMP PREEMPT Sun Dec 27 09:22:15 CST 2026。success重置0。
 - 重新部署 dpusamp4/fastsamp5；autoloop2（等success真正变化→sleep5→下一轮）成功：alarm 每隔25s RTC 唤醒 succ1→6；09:27:53 被poll抓到并停。6轮 dpusamp4 n=54–56, fast changes593–718，WDT=0。
 - 6轮数据已下载 `work/v4-dpusamp4-success1..6.txt`、`work/v4-fastsamp5-success1..6.txt`（48.3MB）。随后再次启动 autoloop2 从 succ6→31。
+
+### 2026-12-27 09:40 #159 v4 autoloop2 完成 succ1→31（31轮），WDT=0，数据完整

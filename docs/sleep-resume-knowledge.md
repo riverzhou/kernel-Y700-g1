@@ -592,3 +592,9 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 推测：高频 SSH 连接使 systemd suspend 被延迟到 alarm 过期后，或者该次 RTC 偶发 failure；两者都可能。**自动循环期间禁止高频 SSH 轮询**。
 - 待用户按电源醒后看 /tmp/y700-autoloop2.log: 是否 alarm set 时间/是否 sleep 超越 alarm、systemctl suspend 返回时间等才能确认。
 - 备好 autoloop3: 用绝对 epoch now+30 设 alarm 并读回校验，log now/alarm；唤醒后等success变化再sleep5；外部不高频轮询。仍待用户按醒 #159 后看 autoloop2 log 确认是否 alarm过期，再决定用 autoloop3。
+
+## 46. #159(v4) autoloop2 完整31轮（success1→31）完成，数据完整/WDT=0
+- 09:39:58 done max rounds, succ31 fail0, WDT/Recover/nvt_check0, WARNING/dpu error0.
+- dpusamp4/fastsamp5 success1..31齐全（31文件各），full data已下载 work/v4-*；fast status0 无0x2000异常（新等success→sleep5逻辑有效）。
+- autoloop2 8→16 时我误判为“卡住”，实际完整log显示17→31正常每24s；是长poll进程自己卡住不输出，设备一直正常。
+- 未观察到用户报告条纹（用户外出吃饭期间）。#159 v4 是否改善B需用户回来观察/更大样本判断。
