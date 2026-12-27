@@ -59,6 +59,12 @@
 - **P1+P2（隔离 P2，无 P3）**：cycle10 命中 A0/event01，WDT=0；日志 `work/a-type-hw-p12/`。因此 P2（恢复 vddio/vdd 循环但缺少 vendor 的 KTZ8866 bias/hw_en 上下电）与 A0 相关；P3 不参与该失败。
 - 下一步：等 **P1+P3**（fixed rails + vendor off timing，保留 rails_kept）结果，看 P3 是否改善原始 A1；并实现/测试 **P4（KTZ8866 lcd_set_bias/hw_en）**，验证“完整 vendor 电源循环（P1+P2+P4）”是否消除 A0/A1。
 
+### 4.3 2026-12-28 00:xx 后：vendor resume/charger 方向与短周期
+
+- vendor1（REK 放行 + charger HOST_CMD）长周期 150 轮通过，但 alarm +2s 短周期在 cycle40 命中 WDT；vendor2（A3+charger）短周期 cycle12 WDT；vendor3（REK→charger→A3→IRQ）短周期 cycle13 WDT；vendor4（REK→charger→A3→IRQ，无 A3 后重发）短周期 cycle68 A1 timeout。**没有候选通过短周期 75 轮，不能称修复。**
+- baseline #164 用 alarm +2s 短周期对照时设备从约 01:17 起无法 SSH/无唤醒，疑似 RTC alarm 在 suspend 真正进入前被消费（测试 race），不一定是 A 型；设备需物理电源键恢复。
+- **短周期改为 alarm +5s、sleep3（约 10s/轮）**，仍在用户要求的 6–10s/轮范围；长周期为 alarm +15s、sleep8（约 25s/轮）。两种都跑 75 轮。设备恢复后先重跑 baseline alarm5 对照，再测 vendor4/vendor1 alarm5 与 long15。
+
 ## 5. 阶段 B（P1+P2+P3 最终组合）
 
 - 使用已构建的 WSL 分支 `y700-a-candidate`（commits `3c4190855` / `33d1dd639` / `3c6522e02`）Image/DTB；只写 boot_a、回读、重启、boot 安全确认（fixed rails + vddio/vdd 循环；无 panel init/IBB 错误）。
