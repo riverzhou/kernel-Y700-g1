@@ -125,3 +125,10 @@
 - 元宝第 2 轮（已核对来源）：vendor 正常路径确实会关四轨；off-command `0x28 wait10ms/0x10 wait120ms` 是通行值（主线 nt36672a 等也用 120ms）；`#175` 在 resume init 后加 sleep 失败不能否定 off 侧时序。主线 KTZ8866 只在 probe 时可选写一次 0x09=0x9F（bit0 EXT_EN），vendor 是运行时 0x9c→0x9e/0x98 上下电；KTZ8866 datasheet 位义见 <https://www.kinet-ic.com/uploads/KTZ8866-04b.pdf>。
 - 元宝第 3 轮（touch-sync/0x3F061/ReK/0x69/Black Alps）因 Browser MCP 30s eval 超时未完成；本轮**没有新的公开一手资料**能命名 0x3F061 或证实 ReK=recalibration/0x23 0x00；既有本地固件静态结论仍是唯一依据。
 - 未查到 SM8250+NT36523+s2idle 的精确类似报告或确认修复；也未查到 `drm_panel_follower` vs notifier 导致 TDDI resume 失败的公开报告。不要引用未合入的在审补丁当已修复。
+
+### 6.5 候选验证计划（**只写计划，未执行；用户要求不再做试验**）
+
+- 预测：若根因是主线 `qcom-labibb` 清 SWIRE_RDY/直接写 0xdc46，P1 就应使 `0x3F061 bit2` 不再偶发掉 0；若还涉及缺 vddio/vdd power-cycle，则需 P1+P2 才能消除 A 型。两者都基于 vendor 一手语义，但都未实机验证。
+- 最小验证（仅在用户以后明确允许时）：只写 boot_a 刷候选 boot（保留 #164/s2idleb1 回滚），先确认 `uname` 为新构建、dmesg 无 `qmi8998-lab-ibb`/`qcom-lab-ibb` probe、出现 fixed lab/ibb；用与 #164 相同的 100–200 轮 s2idle loop（RTC、屏幕保持 active、低亮度）记录 `nvt_check_fw_reset_state` timeout/WDT 计数、`0x3F061 bit2` 采样、display/DPMS 恢复、suspend_stats。若 100+ 轮 NVT timeout/WDT=0 且 0x3F061 bit2 不再掉 0，才可进入更大样本确认；否则按 P1-only / P1+P2 / P3 KTZ8866 bias / P4 fps120 逐项定位，不要一次堆改动。
+- 对照：需要保留 #164 同条件失败率作为基线；不要改亮度/测试频率/唤醒方式，否则失去可比性。
+- 安全：不改电压/电流/时钟数值；不刷 slot b、dtbo、vbmeta；不恢复 r4；候选只从 `y700-a-candidate` 构建，未验证前不写正式 `patches/` 或 master。
