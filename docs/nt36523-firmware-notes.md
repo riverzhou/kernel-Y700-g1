@@ -251,3 +251,14 @@ BFS(IDA CodeRefs) 最短路：
 - `sub_96A6`: 调 sub_9646 延时（gp-1816*0x186A0 参数）
 - `sub_93A8`: `if gp-F5E==1 return 1; else return (1 < gp-1575)`（bool）
 - 仍未读：DB3C/E3AE（大）、D0C4、DEDA、DEFE、D3F8、10C78、10DEE、10CE...等；198可达列表继续推进。
+
+### 2026-12-27 12:35 继续逐行：DB3C/E3AE/D0C4/DEDA/DEFE/D3F8/10C78 系
+
+- `sub_DB3C` (198B): 组装共享寄存器邮箱（0x3F...）后写0x3F04A=0x55、置 **0x3F140=1**，然后 `lbi; beqc #1, loc_DBFA` 自旋等 [0x3F140]!=1。若一直为1会卡这里。是 where event/queue packing ends.
+- `sub_E3AE` (222B): r7==2时先 sub2296; 有 `0x2FEF6==0xEC` 等待环, sub_24C2; 写0x3F00E/3F01A=0、0x3F040=OR(r6,r7)，0x3F04A=0x55；r7==2还要等 sub_E646 返回0；清中断掩码；DF1C==0时写3F046=0；最后写 3F0DA=低 nibble 等 & r10、3F0ED & 3F041=0x55。是事件/IRQ发送尾段。
+- `sub_D0C4`: state4 时按 gp1588 从 0x2FExx+2/+3取值，若 gp1523==2 且值>=4 减3；否则取 [r0+4]；返回。
+- `sub_DEDA`: 写入组合字到 GP128C+3F06E，并置 0x3F06D=5；`sub_DEFE`: 清0x3F06D=0。
+- `sub_D3F8` (state4 内 sub_D3F8 分支): 跑 sub_F506/gp1410=1/清gp1314，循环 gp1314 (若未0则不断 sub8632)；若 early gpF5E!=1 → gpF5E==0才继续 sub2296；在 D438 等 **sub_EF98（0x3F403==0）**，否则循环 8632/写3F04A；之后可能 sub_A98A→sub_24C2，最终 sub_F506 写 state8。
+- `sub_10C78` (big 218B): 以 0x31C20等 0x190字节缓冲反复循环 gp1530<r12；**10CF2: 等 gp13C4==0xA**，随后写回 gp13C4=0xD，按 r7 的 1/2/other 调 sub_FDC2/FE16/10C56；调用 sub_1057A 处理邮箱；循环通过 sub95EE/E330/FF46等。
+- `sub_10DE0`→`sub_10C78`，r6==1→10DEE→sub_1057A→FF76。
+- 这些是 A1 时间窗内可能触及的握手/状态机延续；仍无法单靠静态确定 timeout 卡哪一台。
