@@ -712,3 +712,10 @@ incident-0352 state 与 baseline 差：仅 fb id/address、cursor 位置；plane
 - 补读7CD8(INIT入口第一段)：它初始化gp13BC→38D30、gp1410→38D31、gp1464→38D32，两个目标字节初值都为2，gp1464状态初值0；gp159E=0,gp1547=1；未见写gp13C4。因此读到的gp13BC指针内容正常并不代表握手完成；9A36写2→9A02→9176写1，若ISR未清0则CC18可卡第一/第二等待。
 - 补齐4002/8BD0/81E8：99C4先在DF1C()==2时用4002循环等gp13BC==0（排空上一次异步握手）；条件gp1243=1、gp13C4=A、gp1242=0满足时写C4=D/gp1519=1并调89FE上报。直到13BC非0或r6==2返回。timeout已到A1/event66说明该排空曾成功，不能把全部13BC waits混为一个。8BD0和81E8是初始化包装，内部众多子函数仍未全部读，不能计为已读。
 - 90FA的时序关键：到event66的路径在924e会调用90FA(0x2C4BE)。若[2C4BE]==1→9156→9050→113D0，之后90FA在9166..916a还要等gp13BC==0才返回、才写66；若[2C4BE]!=1→9132直接跳916C返回，不经过该等待/掩码链。若flag=1且113D0走r0=2清mask分支，则“90FA刚成功等过13BC清零，CC18紧接着等不到同一门”高度自洽；flag=0则无此链。旧日志未存[2C4BE]/gp123A，故只能列为待核机制。
+
+## 61. 2026-12-27 12:45 回到内核代码核对：主线顺序明确，厂商逻辑有实质差异
+
+- `drm_panel_enable()`在drm_panel.c:270–278先panel->enable/backlight，再调用followers的panel_enabled；Y700 panel funcs只有disable/prepare/unprepare，没有enable。因此正常串行顺序是 prepare(reset+init)→DSI video enable→panel_enable→backlight→`nt36xxx_panel_enabled`→queue resume_work。`nt36xxx_panel_enabled`(nt36xxx.c:2096)先flush event_wq再queue_work；`drm_panel_disable`先followers panel_disabling再panel disable。故当前内核中触摸重传不与panel reset/init抢跑，不能用“加延迟”当解释。完整源码对照见docs/panel-init-race-audit.md §10.1。
+- 触摸没有reset-gpios只说明不另行拉线，不代表panel reset不会复位TDDI；`nt36523_unprepare`确实将panel reset拉低，panel follower把它重传放after-init正是正确做法。
+- 当前`nvt_ts_resume`(nt36xxx.c:1973)在ts->lock内update firmware→check NORMAL_RUN→失败也只会继续enable IRQ/awake=1/pen、解锁；它没有可用的合规恢复策略。且download ret会被后面check的ret覆盖，失败仍check；这是错误处理事实，不是A根因。
+- 厂商vmlinux回调在update成功后只调用`check(0xA1)`且**忽略返回值**，随即enable_irq/awake=1/unlock，再`complete(&tp_completion)`、`nvt_set_charger(usb)`、queue restore command。vendor的check retry INIT11/其他51，接受[req,0xAF]；我们200且等A3。不能退回只等REK（#75已证WDT）。vendor的后续host命令：set_charger写0x50←0x51(未充电)或0x53(充电)，restore_cmd再set_charger并恢复edge reject/game mode；主线驱动完全没有这三项。若校准需要这些host命令，当前“先等A3、后发命令”可能构成依赖锁死；但无证据命令参与REK，只是新的内核对照假设。

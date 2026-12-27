@@ -153,7 +153,7 @@ bridge chain 的 pre_enable 用 `drm_atomic_bridge_chain_pre_enable()`（`drm_br
 | P1 | 面板 reset/init 与 `drm_mode_config_reset` 并发 | #161 之前 reset 在 modeset 锁外；h2 移入锁内；#161(8轮内出条纹) vs #162 h2 100轮无条纹 | **已有一个强的正面修复**；机制仍需说明；不是面板特有代码 |
 | P2 | `drm_panel_prepare` 双重 prepare | prepared 检查在 mutex 前、锁内不复检（drm_panel.c:142等） | 只有调用者在无 modeset 锁下并发才可能；正常 atomic 路径串行 → **理论/低**；h2 让 reset 不再破坏此串行 |
 | P3 | 面板 & 触摸共享 reset GPIO | panel reset<tlmm75>，触摸只有 irq-gpios，无 reset-gpios；驱动 `reset_gpiod=NULL` | **排除** |
-| P4 | 触摸固件重载与 panel init 重叠 | follower 只在 panel prepare+enable 后 queue_work；`event_wq` max_active=1；NVT_USE_MI_DRM_NOTIFIER=0 | 正常顺序下**不重叠**（但 timing 依赖 core bridge 顺序，需日志再确认 enable 先后） |
+| P4 | 触摸固件重载与 panel init 重叠 | follower 只在 panel prepare+enable 后 queue_work；`event_wq` max_active=1；`NVT_USE_MI_DRM_NOTIFIER=0` | 正常顺序下**不重叠**；§10.1已用 `drm_panel.c:270–278` 源码确认 follower 在 panel enable/backlight 之后 |
 | P5 | panel en/dis 与 touch suspend/resume 并发 | `panel_disabling` 先 flush event_wq，再同步 `nvt_ts_suspend`；panel_enabled 先 flush 再 queue resume_work；follower_lock 串行 follower 回调 | 正常 DRM 路径**串行**；`bTouchIsAwake` plain 变量在临界区外读 → 只有非正常并发才危险 |
 | P6 | panel rail kept + reset sequence when unprepare | keep_rails=true 后 unprepare 只拉 reset gpio1，不断电；下次只 reset+init | **不是竞态，但状态假设强**；若 panel 需要真的掉电才清内部状态，可能残留。需与原厂断电行为对照。 |
 | P7 | ESD delayed work 重载固件与显示并发 | 1500ms delayed work；esd_check 在触摸事件后 true；在 ts->lock 内 update firmware；与 panel prepare无同级锁 | **真实可并发**（display active）。若条纹在持续亮屏任意时刻出现可能是它；观测多为点亮瞬间时分，未定。 |
@@ -199,6 +199,18 @@ bridge chain 的 pre_enable 用 `drm_atomic_bridge_chain_pre_enable()`（`drm_br
 - 可能的后续动态验证：在诊断 build 中启用 `CONFIG_DRM_DEBUG_MODESET_LOCK`（drm_modeset_lock.c:83 的上下文跟踪），对照 pre-h2/h2 是否报 context/lock misuse；注意会改变时序、仅作诊断。
 
 ## 10. DRM core 文档对 state 生命周期的约束（11:31）
+
 - `drm_atomic_state_helper.c:45-66` DOC：“Both the drm core and the atomic helpers assume that there is always the full and correct atomic software state for all connectors, CRTCs and planes available… after system suspend… simplest solution drm_mode_config_reset()… complete recipe in drm_atomic_helper_suspend()/resume().”
 - `drm_atomic.c:49-86` state lifetime：`drm_atomic_commit` 在 prepare/commit 期间持有 old/new state 指针；“object states … kept alive as long as they are active in the device”；resume 时 `drm_mode_config_reset()` 把 object->state 换为 reset 后的新状态。
 - ⇒ 若 reset 在不持锁时把 object->state free/替换，同时有 commit 在创建/使用 state，就违背“总是完整正确 state”的前提，可能 UAF/撕裂。h2 把 reset 放入 `DRM_MODESET_LOCK_ALL_BEGIN` 的锁区，消掉这一窗口；这与 #162 的行为学结果一致（尚无动态抓取）。
+
+## 10.1 2026-12-27 12:45 内核代码复核：panel follower 的顺序与厂商 vmlinux 对照
+
+- **实际 DRM core 顺序（不是推测）**：`drivers/gpu/drm/drm_panel.c` `drm_panel_enable()` 在持 `panel->follower_lock` 时先调用 `panel->funcs->enable`（若有），再 `backlight_enable()`，**最后**才遍历 followers 调用 `panel_enabled`（270–278行）。Y700 的 `nt36523_panel_funcs`（`panel-novatek-nt36523.c:1191–1194`）只有 `.disable/.prepare/.unprepare`，**没有 `.enable`**。因此当前 core 的正常串行路径是：`nt36523_prepare`（reset+init）→ DSI video enable → `drm_panel_enable`（无 panel enable 回调、先 backlight）→ `nt36xxx_panel_enabled` → `flush_workqueue(event_wq)` → `queue_work(resume_work)`。故 P4/H1b 的“重传固件与 panel reset/init 抢跑”在当前主线实现中**不成立**（异步只是安排在 panel enable 之后，不是与 reset 并发）；不能以加 delay 解释A。对应的关闭侧 `drm_panel_disable()`（315–337行）先调用 followers 的 `panel_disabling`，再 backlight/panel->disable；`nt36xxx_panel_disabling` 先 flush 再同步 `nvt_ts_suspend`，也未重叠。
+- **共享 TDDI 的表述修正**：驱动层没有给触摸节点独立 reset-gpios 只能说明触摸 driver 不单独拉线，**不能推出 panel reset 不会复位 TDDI 触摸区**。`nt36523_unprepare()` 在 `panel-novatek-nt36523.c:1125–1132` 明确把 panel reset 拉低（逻辑1）；厂商/同芯片资料都说该 TDDI 的 panel reset 会清触控SRAM，这正是要把重下固件放在 prepare 之后的原因。当前用 panel follower 正是正确方向；之前“共享复位线排除”仅能理解为驱动不重复操作同一GPIO。
+- **当前内核 driver 在 resume 中的实际行为**（`nt36xxx.c:1973–2034`）：持 `ts->lock` → `nvt_update_firmware()` → 无论 `nvt_update_firmware` 返回什么都继续 `nvt_check_fw_reset_state(NORMAL_RUN)`（ret 被第二次调用覆盖；download失败仍检查）→ 即使 A3 检查失败也 `nvt_irq_enable(true)`、清/排 ESD、`bTouchIsAwake=1`、`disable_pen_input_device(false)` →解锁。`nvt_check_fw_reset_state`（549–584）每次读 EVENT_BUF+0x60六字节，间隔10ms，NORMAL_RUN上限200次(~2s)。它只读取观察，不主动让固件走REK；返回失败后下一层只做了“开IRQ让WDT救”，没有合规恢复设计。
+- **官方原版内核 vmlinux 对照（`work/stock-4.19.elf`，IDA Hex-Rays已确认）**：
+  - `nvt_drm_panel_notifier_callback @0xffffff8008b61a68`：未唤醒且 blank=0 时拿 mutex → `nvt_update_firmware("novatek_ts_fw.bin")`；**只有update成功才调用`nvt_check_fw_reset_state(0xA1)`，且返回值未使用** → 无论检查结果都enable_irq、`bTouchIsAwake=1`、解锁、`complete(&tp_completion)`、`nvt_set_charger(usb_in_out)`、`queue_work_on(...,&ts_restore_cmd_work)`。因此 vendor正常从不等A3；不能把“只等REK”直接当修复（#75已证会all-FD/WDT）。
+  - vendor `nvt_set_charger @0xffffff8008b5f7e8` 实际是拉HOST_CMD页后写两字节：未充电路径 `0x50←0x51`，充电路径 `0x50←0x53`（另有20ms sleep/ts lock）；`nvt_restore_cmd_func @0xffffff8008b61fe8`再次 set_charger，再 edge reject/game mode。我们的驱动全文没有 set_charger/restore_cmd（只有pen的0x7B host cmd）。所以“厂商检查后还会发一组host命令”是事实；但现无证据这些命令影响REK校准，不能把它断言为解药。它是需要优先核实的厂商差异（可能只是充电/边拒/游戏模式状态恢复）。
+  - vendor `nvt_update_firmware` 会缓存`request_firmware`并置`request_and_download_normal_complete`，但成功路径仍执行下载；这与当前“每次resume重下”的实质相同。vendor `nvt_check_fw_reset_state @0xffffff8008b5f088` 对INIT=11次、其他=51次，接受`[a1,0xAF]`；我们改成200次并坚持A3，是已知有意差异。
+- **内核侧判定**：当前主线用panel follower放在真正panel enable之后，顺序比旧vendor notifier更清晰，无证据表明内核并发/延迟是A的原因；厂商差别集中在“不等待A3、检查后无条件enable_irq并发后续HOST_CMD”。若A是固件自身REK相位遇某条件不回A3，不能靠搬vendor的放宽判据修复；但若后续host CMD是固件完成校准所需，则当前驱动“等A3在前、发命令在后”可能形成依赖死锁——这是纯从kernel对照得到的新假设，需固件host命令处理路径证实。
