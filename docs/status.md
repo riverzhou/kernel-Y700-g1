@@ -5304,6 +5304,12 @@ SAMPLE_DONE 07:07:37
 - **异步 restore 候选已构建/刷入/开测**：Image `ad9e28c6b5d012993627e5cf8d1a8a406ccaec323eb40e53b07d9ce2fbc73aeb`，boot `artifacts/boot/boot-y700-7.3.10-vendor1full-a3.img` SHA256 `c2cdb82e588d6b13dc946229e49350ee76ab6884943f7168e045069f611d326b`；08:40 只写 boot_a，真实重启 uname `7.3.10-y700 #1`（08:40:12 构建），DPMS On/bright102，电池 89% Discharging。08:41 起 `y700-a-vendor1full-a3-sleep5-run`：alarm +5s、sleep3、75 轮。
 - **异步 restore 候选结果：cycle24 WDT，失败**（08:45:47，succ=24，nf=0，wdt=1；dmesg 无 `failed to restore`/`failed to send resume`，仅 `Recover for fw reset, FD`→`WDT all-0xFD/0xFE`）。日志 `work/a-type-hw-vendor1full-a3-sleep5/`。相比 baseline cycle6 延长但未消除；vendor restore 命令（即使按原厂 unlock 后异步发）不是充分修复。08:46 已回滚 baseline #164。**目前 A 型仍 open，所有已试候选均未通过 75 轮。**
 - Round 15 固件向量表审计：ILM 0x12c 起 64 个入口中 9–52 有效；**45=0x136A**。37–46 为一组 TDDI 外设/事件小 handler（如 46 读 0x3F41C、43/44 调 sub_3A20），45 只做 `858E(0x2B)→空桩→2296→E6AE`，不读任何状态/中断源寄存器，因此静态上无法命名触发它的硬件源；30s 与 6–7s WDT 的 136A 证据不变。没有新的合规修复；不再做无依据的寄存器试值。
+
+### 2026-12-28 08:50 时间相关线索：runtime fps120/同步命令
+
+- 用户提醒“BUG 和时间有关”是线索。136A 都在 panel prepare 后约 **1.05–1.27s** 触发，可能指向 TDDI watchdog/心跳或显示同步超时，而非随机电源噪声。
+- fw-semantics 解码 136A 前 FW_HISTORY 环：`E1 31 0F 10 02 51 B2 B3 43 2B` 中的 `E1/31/0F/10/02` 是 REK/主循环事件，`51` 是 sub_85B0 主循环状态变化，`B2/B3` 是 10CE 异步 ISR，`43` 是 10E4C 状态处理出口；**都是正常 touch 流程**，136A 只是异步落到其后的 fatal interrupt，不能由环推出显示/时钟代码。环上无 display/clock/power 代码。下一步按时间线索验证“原厂 runtime fps120/同步命令”而不是只看 init 值。
+- **新候选 `y700-a-fps120-post`**：之前只把 Y700 init 的 0x26/0x01 0xb0→0x30，未在 display on 后真正发送 vendor runtime fps120 DCS。现在从 baseline #164 重新做：保持 init 不变，在 `y700_init_sequence` 的 DCS 0x29 + msleep10 之后补发 `page 0x2a/0x23=0x0d` + `page 0x26/0x01=0x30`（原厂 `sde_encoder_kickoff` 的 fps120-command 时序）。`build-a-fps120-post` 构建中；如果 136A 是 TDDI 等待 ~1s 的同步/心跳，这个候选应能改善。
 - **08:11 已回滚设备到安全 baseline #164**（`artifacts/boot/boot-y700-7.3.10-s2idleb1.img`）：真实重启 uname `7.3.10-y700 #164`，DPMS On，brightness 102，无 active `y700-a-*` unit，电池 92% Discharging。A 型未解决，不再用 vendor1（其 150/75 通过是运气）。
 
 ### 2026-12-28 08:11 A 型最终分析摘要（当前证据）
