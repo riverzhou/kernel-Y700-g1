@@ -12,6 +12,8 @@ The policy follows the stock DTBO: JEITA FCC/FV ranges (30 W profile),
 step charging, ADC ITERM and VBAT auto-recharge, the Lenovo EXFG
 battery-maintenance FV/recharge steps, the stock HC-mode ICL and the
 BC1.2 SDP/CDP/DCP current tiers.
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+
 ---
  drivers/power/supply/qcom_pm8150b_charger.c | 594 +++++++++++++++++++-
  1 file changed, 567 insertions(+), 27 deletions(-)
@@ -28,7 +30,7 @@ index 61f0a9213..f86eb007c 100755
  module_param(init_hw, bool, 0444);
  MODULE_PARM_DESC(init_hw,
  		 "Run smb5_init_hw() on probe, programming 12 charger registers (default: no)");
-@@ -90,6 +91,31 @@ MODULE_PARM_DESC(set_float_voltage,
+@@ -90,6 +91,35 @@ MODULE_PARM_DESC(set_float_voltage,
  #define SOC_BASED_RECHG_BIT			BIT(1)
  #define CHARGER_INHIBIT_BIT			BIT(0)
  
@@ -46,12 +48,16 @@ index 61f0a9213..f86eb007c 100755
 +#define Y700_VBAT_BASED_RECHG_BIT		BIT(2)
 +#define Y700_ITERM_HI_MA			(-1100)
 +#define Y700_AUTO_RECHARGE_MV			4330
-+/* lenovo-jeita.c handle_jeita(): CHARGE_TERM_CURRENT -1200 mA in the cold
-+ * band (jeita_fcc_index == 0), -1700 mA otherwise (overrides DT -1100). */
++/*
++ * lenovo-jeita.c handle_jeita(): CHARGE_TERM_CURRENT -1200 mA in the cold
++ * band (jeita_fcc_index == 0), -1700 mA otherwise (overrides DT -1100).
++ */
 +#define Y700_ITERM_COLD_MA			(-1200)
 +#define Y700_ITERM_NORMAL_MA			(-1700)
-+/* DTBO pair 4480 mV FV / 4330 mV recharge -> 150 mV delta, kept when the
-+ * hot JEITA band lowers FV to 4200 mV (recharge 4050 mV). */
++/*
++ * DTBO pair 4480 mV FV / 4330 mV recharge -> 150 mV delta, kept when the
++ * hot JEITA band lowers FV to 4200 mV (recharge 4050 mV).
++ */
 +#define Y700_RECHARGE_DELTA_MV			150
 +#define Y700_ADC_ITERM_MASK			32767
 +#define Y700_ITERM_LIMIT_MA			10000
@@ -264,7 +270,7 @@ index 61f0a9213..f86eb007c 100755
  
  	return IRQ_HANDLED;
  }
-@@ -780,14 +873,436 @@ static irqreturn_t smb5_handle_wdog_bark(int irq, void *data)
+@@ -780,14 +873,449 @@ static irqreturn_t smb5_handle_wdog_bark(int irq, void *data)
  
  	power_supply_changed(chip->chg_psy);
  
@@ -613,11 +619,24 @@ index 61f0a9213..f86eb007c 100755
 +		unsigned int mfv = 0, mrchg = 0;
 +
 +		switch (gauge_mv) {
-+		case 4480: mfv = 4490000; mrchg = 4380; break;
-+		case 4400: mfv = 4420000; mrchg = 4250; break;
-+		case 4350: mfv = 4380000; mrchg = 4200; break;
-+		case 4200: mfv = 4250000; mrchg = 4100; break;
-+		default: break;
++		case 4480:
++			mfv = 4490000;
++			mrchg = 4380;
++			break;
++		case 4400:
++			mfv = 4420000;
++			mrchg = 4250;
++			break;
++		case 4350:
++			mfv = 4380000;
++			mrchg = 4200;
++			break;
++		case 4200:
++			mfv = 4250000;
++			mrchg = 4100;
++			break;
++		default:
++			break;
 +		}
 +		if (mfv) {
 +			if (mfv < fv_uv)

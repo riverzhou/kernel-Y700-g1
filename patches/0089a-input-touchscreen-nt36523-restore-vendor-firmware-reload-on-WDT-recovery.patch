@@ -2,7 +2,12 @@ From 918ad9afee9d0532b193a5b9a80f00224895874f Mon Sep 17 00:00:00 2001
 From: River Zhou <riverzhou2000@163.com>
 Date: Sat, 26 Dec 2026 19:26:17 +0800
 Subject: [PATCH] input: nt36523: restore vendor firmware reload on WDT
- recovery
+Restore the vendor firmware reload in the WDT recovery path. The
+previous cleanup left only a message and deferred recovery to the next
+resume, which leaves the touch controller unusable in the current
+session.
+
+Signed-off-by: River Zhou <riverzhou2000@163.com>
 
 ---
  drivers/input/touchscreen/nt36523/nt36xxx.c | 3 ++-

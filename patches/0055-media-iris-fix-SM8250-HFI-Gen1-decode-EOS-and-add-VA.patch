@@ -2,11 +2,17 @@ From df734e4d973622feb62fbfa9c0d91ed252beebcf Mon Sep 17 00:00:00 2001
 From: River Zhou <riverzhou2000@163.com>
 Date: Wed, 23 Dec 2026 08:38:00 +0800
 Subject: [PATCH] media: iris: fix SM8250 HFI Gen1 decode EOS and add VA-API
- support
+support The Lenovo Y700 SM8250 Venus firmware needs a NULL EOS input
+address for H.264/HEVC, tolerates the separate drain marker, and can
+emit a duplicate zero-length capture completion after LAST. Handle those
+without moving the session to ERROR. Add the DISPLAY_DELAY controls, HFI
+output-order property and larger capture pool required by qcom-va-
+driver. Also teach the Gen1 decoder the 0x20002 bit-depth value and
+P010/TP10 buffer formats so HEVC Main10 and VP9 profile 2 decode
+correctly.
 
-The Lenovo Y700 SM8250 Venus firmware needs a NULL EOS input address for H.264/HEVC, tolerates the separate drain marker, and can emit a duplicate zero-length capture completion after LAST. Handle those without moving the session to ERROR.
+Signed-off-by: River Zhou <riverzhou2000@163.com>
 
-Add the DISPLAY_DELAY controls, HFI output-order property and larger capture pool required by qcom-va-driver. Also teach the Gen1 decoder the 0x20002 bit-depth value and P010/TP10 buffer formats so HEVC Main10 and VP9 profile 2 decode correctly.
 ---
  drivers/media/platform/qcom/iris/iris_ctrls.c |  8 ++++
  .../media/platform/qcom/iris/iris_hfi_gen1.c  | 10 ++++
@@ -85,9 +91,9 @@ index f6e9cbfcc..2a56a59fc 100644
 +/* Lab-only A/B for the SM8250 decoder drain address. */
 +static bool iris_gen1_sm8250_null_decoder_eos = true;
 +module_param_named(sm8250_null_decoder_eos,
-+                   iris_gen1_sm8250_null_decoder_eos, bool, 0400);
++		   iris_gen1_sm8250_null_decoder_eos, bool, 0400);
 +MODULE_PARM_DESC(sm8250_null_decoder_eos,
-+                 "Lab: send a NULL HFI Gen1 EOS input address for SM8250 decode");
++		 "Lab: send a NULL HFI Gen1 EOS input address for SM8250 decode");
 +
  static int iris_hfi_gen1_session_drain(struct iris_inst *inst, u32 plane)
  {

@@ -2,7 +2,11 @@ From 0399bbad56fad6c9f5b44327023973098353e353 Mon Sep 17 00:00:00 2001
 From: River Zhou <riverzhou2000@163.com>
 Date: Sat, 26 Dec 2026 09:03:21 +0800
 Subject: [PATCH] input: touchscreen: nt36523: always re-upload firmware on
- resume (revert 0078 skip)
+Always reload the touch firmware on resume instead of trusting an
+already-running firmware image. The resume path needs a fresh firmware
+state after the panel and touch power rails have been reinitialised.
+
+Signed-off-by: River Zhou <riverzhou2000@163.com>
 
 ---
  drivers/input/touchscreen/nt36523/nt36xxx.c | 32 ++-------------------

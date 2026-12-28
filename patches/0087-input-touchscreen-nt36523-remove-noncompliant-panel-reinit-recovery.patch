@@ -2,7 +2,12 @@ From cb654a704e187ec3cc7447f5f131676aa26733aa Mon Sep 17 00:00:00 2001
 From: River Zhou <riverzhou2000@163.com>
 Date: Sat, 26 Dec 2026 19:05:20 +0800
 Subject: [PATCH] input: nt36523: remove noncompliant panel reinit recovery
- entirely
+The panel reinit work called drm_panel_disable/unprepare/prepare/enable
+directly from the touch workqueue, bypassing the DRM modeset state
+machine. Remove that noncompliant recovery path; the touch driver keeps
+its normal resume handling.
+
+Signed-off-by: River Zhou <riverzhou2000@163.com>
 
 ---
  drivers/input/touchscreen/nt36523/nt36xxx.c | 56 +--------------------

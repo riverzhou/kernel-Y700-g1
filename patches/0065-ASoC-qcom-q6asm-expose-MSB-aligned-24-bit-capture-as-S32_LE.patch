@@ -20,6 +20,8 @@ bits: 24-bit ADC resolution in a 32-bit container.
 Verified on Lenovo Legion Y700 (TB-9707F, SM8250), kernel build #62:
 PipeWire with audio.format=S32LE on the microphone shows S32_LE in
 hw_params and captures 24-bit data.
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+
 ---
  sound/soc/qcom/qdsp6/q6afe-dai.c | 13 ++++++++++++-
  sound/soc/qcom/qdsp6/q6asm-dai.c |  4 ++--

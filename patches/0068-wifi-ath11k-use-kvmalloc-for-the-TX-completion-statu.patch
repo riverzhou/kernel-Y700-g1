@@ -2,9 +2,13 @@ From 460fb639d823c14debe09c82aa5b491458eae9e4 Mon Sep 17 00:00:00 2001
 From: River Zhou <riverzhou2000@163.com>
 Date: Fri, 25 Dec 2026 09:49:51 +0800
 Subject: [PATCH] wifi: ath11k: use kvmalloc() for the TX completion status
- buffer
+buffer Backport of the upstream fix by Yunseong Kim: the 1 MiB tx_status
+ring is host-only memory; kvmalloc avoids the order-8 allocation failure
+under the GFP_NOIO restrictions of suspend/resume. Also unwind
+tx_status/idr on allocation failure.
 
-Backport of the upstream fix by Yunseong Kim: the 1 MiB tx_status ring is host-only memory; kvmalloc avoids the order-8 allocation failure under the GFP_NOIO restrictions of suspend/resume. Also unwind tx_status/idr on allocation failure.
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+
 ---
  drivers/net/wireless/ath/ath11k/dp.c | 15 +++++++++++----
  1 file changed, 11 insertions(+), 4 deletions(-)

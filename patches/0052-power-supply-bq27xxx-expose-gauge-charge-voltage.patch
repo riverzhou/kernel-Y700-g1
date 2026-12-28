@@ -9,6 +9,8 @@ expose it as POWER_SUPPLY_PROP_GAUGE_VOLTAGE.
 
 The Y700 charger policy uses it to select the Lenovo EXFG
 battery-maintenance FV/recharge step.
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+
 ---
  drivers/power/supply/bq27xxx_battery.c | 8 ++++++++
  include/linux/power/bq27xxx_battery.h  | 1 +
