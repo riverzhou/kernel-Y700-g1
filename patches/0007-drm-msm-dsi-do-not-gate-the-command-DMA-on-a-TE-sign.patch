@@ -1,7 +1,7 @@
-From aca8ac8286ee37d3d23b1697b325e58d704feb51 Mon Sep 17 00:00:00 2001
+From 1c7681cf4ec86bf1373edcc014d633f03eef6b2f Mon Sep 17 00:00:00 2001
 From: ShioUmiusi <i@seaslug.moe>
 Date: Sat, 7 Nov 2026 05:29:32 +0800
-Subject: [PATCH 7/18] drm/msm/dsi: do not gate the command DMA on a TE signal
+Subject: [PATCH] drm/msm/dsi: do not gate the command DMA on a TE signal
  nobody provides
 
 dsi_ctrl_enable() sets DSI_TRIG_CTRL_TE unconditionally and, on 6G v1.2+,
@@ -19,7 +19,7 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  1 file changed, 12 insertions(+), 5 deletions(-)
 
 diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
-index b292dfd..2d16eec 100644
+index d92659d80..d21438a5b 100644
 --- a/drivers/gpu/drm/msm/dsi/dsi_host.c
 +++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
 @@ -880,14 +880,21 @@ static void dsi_ctrl_enable(struct msm_dsi_host *msm_host,
@@ -49,3 +49,6 @@ index b292dfd..2d16eec 100644
  	dsi_write(msm_host, REG_DSI_TRIG_CTRL, data);
  
  	data = DSI_CLKOUT_TIMING_CTRL_T_CLK_POST(phy_shared_timings->clk_post) |
+-- 
+2.43.0
+

@@ -1,4 +1,4 @@
-From 9af8b31a7b843cd5570e3bd0350948367545a6af Mon Sep 17 00:00:00 2001
+From 35c476a7c37b020f62333a16c68a04ef08c953a1 Mon Sep 17 00:00:00 2001
 From: River Zhou <riverzhou2000@163.com>
 Date: Fri, 25 Dec 2026 06:53:33 +0800
 Subject: [PATCH] ASoC: qcom: q6asm: expose MSB-aligned 24-bit capture as
@@ -20,8 +20,6 @@ bits: 24-bit ADC resolution in a 32-bit container.
 Verified on Lenovo Legion Y700 (TB-9707F, SM8250), kernel build #62:
 PipeWire with audio.format=S32LE on the microphone shows S32_LE in
 hw_params and captures 24-bit data.
-Signed-off-by: River Zhou <riverzhou2000@163.com>
-
 ---
  sound/soc/qcom/qdsp6/q6afe-dai.c | 13 ++++++++++++-
  sound/soc/qcom/qdsp6/q6asm-dai.c |  4 ++--

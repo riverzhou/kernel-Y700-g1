@@ -1,4 +1,4 @@
-From 15c11e576c57db7cae7b696957bc8facda6b3c4e Mon Sep 17 00:00:00 2001
+From 014b38da960d77b19dd4c79dbe2b8261f177f4d7 Mon Sep 17 00:00:00 2001
 From: River Zhou <riverzhou2000@163.com>
 Date: Wed, 23 Dec 2026 07:08:40 +0800
 Subject: [PATCH] power: supply: bq27xxx: expose the gauge charge voltage
@@ -9,8 +9,6 @@ expose it as POWER_SUPPLY_PROP_GAUGE_VOLTAGE.
 
 The Y700 charger policy uses it to select the Lenovo EXFG
 battery-maintenance FV/recharge step.
-Signed-off-by: River Zhou <riverzhou2000@163.com>
-
 ---
  drivers/power/supply/bq27xxx_battery.c | 8 ++++++++
  include/linux/power/bq27xxx_battery.h  | 1 +

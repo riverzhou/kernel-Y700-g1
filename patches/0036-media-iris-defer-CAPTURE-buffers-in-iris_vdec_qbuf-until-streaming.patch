@@ -1,4 +1,4 @@
-From f7970738f07293487d6e16f96d3f351cefa8536e Mon Sep 17 00:00:00 2001
+From aa2f09380bf4fce9d74ddb41fbf9ad409751fb0d Mon Sep 17 00:00:00 2001
 From: Jiekai He <i@seaslug.moe>
 Date: Sun, 13 Dec 2026 10:47:29 +0800
 Subject: [PATCH] media: iris: defer CAPTURE buffers in iris_vdec_qbuf() until
@@ -30,10 +30,10 @@ Signed-off-by: Jiekai He <i@seaslug.moe>
  1 file changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/media/platform/qcom/iris/iris_vdec.c b/drivers/media/platform/qcom/iris/iris_vdec.c
-index 9e228b704..0f6b560ae 100644
+index 7f89e745a..cc67ebead 100644
 --- a/drivers/media/platform/qcom/iris/iris_vdec.c
 +++ b/drivers/media/platform/qcom/iris/iris_vdec.c
-@@ -440,7 +440,8 @@ int iris_vdec_qbuf(struct iris_inst *inst, struct vb2_v4l2_buffer *vbuf)
+@@ -430,7 +430,8 @@ int iris_vdec_qbuf(struct iris_inst *inst, struct vb2_v4l2_buffer *vbuf)
  		iris_set_ts_metadata(inst, vbuf);
  
  	q = v4l2_m2m_get_vq(inst->m2m_ctx, vb2->type);

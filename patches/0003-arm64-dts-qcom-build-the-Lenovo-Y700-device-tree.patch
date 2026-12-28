@@ -1,7 +1,7 @@
-From 129dbfd2ef5cb6e2e37a7aef4121f5b1237af07d Mon Sep 17 00:00:00 2001
+From b396bdd2eae230b7b12b2d298092a15a55116c15 Mon Sep 17 00:00:00 2001
 From: ShioUmiusi <i@seaslug.moe>
 Date: Sat, 7 Nov 2026 05:29:32 +0800
-Subject: [PATCH 3/18] arm64: dts: qcom: build the Lenovo Y700 device tree
+Subject: [PATCH] arm64: dts: qcom: build the Lenovo Y700 device tree
 
 The Legion Y700 Gen1 is an SM8250-AC (kona v2.1) tablet with 8 GiB of RAM,
 a Novatek NT36523 panel driven over two 3-lane DSI links in C-PHY mode, and
@@ -18,6 +18,8 @@ defer the panel with it.
 
 Signed-off-by: ShioUmiusi <i@seaslug.moe>
 ---
+ arch/arm64/boot/dts/qcom/Makefile | 1 +
+ 1 file changed, 1 insertion(+)
 
 diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
 index 1c86e7e98..651b681f7 100644
@@ -31,3 +33,6 @@ index 1c86e7e98..651b681f7 100644
  dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-mtp.dtb
  dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-samsung-r8q.dtb
  dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-samsung-x1q.dtb
+-- 
+2.43.0
+

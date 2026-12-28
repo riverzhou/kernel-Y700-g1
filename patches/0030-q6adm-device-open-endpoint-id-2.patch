@@ -1,6 +1,7 @@
+From 065139796a31d663787351015461511a63244afc Mon Sep 17 00:00:00 2001
 From: Jiekai He <i@seaslug.moe>
 Date: Mon, 7 Dec 2026 22:21:00 +0800
-Subject: [PATCH 2/2] ASoC: qcom: q6adm: mark endpoint_id_2 unused in device open
+Subject: [PATCH] ASoC: qcom: q6adm: mark endpoint_id_2 unused in device open
 
 ADM_CMD_DEVICE_OPEN_V5 describes up to two AFE endpoints. A legacy
 device session uses only endpoint_id_1; the second endpoint is unused
@@ -26,6 +27,7 @@ Signed-off-by: Jiekai He <i@seaslug.moe>
  1 file changed, 2 insertions(+)
 
 diff --git a/sound/soc/qcom/qdsp6/q6adm.c b/sound/soc/qcom/qdsp6/q6adm.c
+index db0ae71f2..7b1dd689d 100644
 --- a/sound/soc/qcom/qdsp6/q6adm.c
 +++ b/sound/soc/qcom/qdsp6/q6adm.c
 @@ -29,6 +29,7 @@
@@ -36,8 +38,7 @@ diff --git a/sound/soc/qcom/qdsp6/q6adm.c b/sound/soc/qcom/qdsp6/q6adm.c
  /* Definition for a legacy device session. */
  #define ADM_LEGACY_DEVICE_SESSION	0
  #define ADM_MATRIX_ID_AUDIO_RX		0
-@@ -348,7 +349,8 @@
- 	pkt->hdr.opcode = ADM_CMD_DEVICE_OPEN_V5;
+@@ -349,6 +350,7 @@ static int q6adm_device_open(struct q6adm *adm, struct q6copp *copp,
  	open->flags = ADM_LEGACY_DEVICE_SESSION;
  	open->mode_of_operation = path;
  	open->endpoint_id_1 = afe_port;
@@ -47,3 +48,4 @@ diff --git a/sound/soc/qcom/qdsp6/q6adm.c b/sound/soc/qcom/qdsp6/q6adm.c
  	open->bit_width = bit_width;
 -- 
 2.43.0
+

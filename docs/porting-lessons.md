@@ -1,16 +1,16 @@
 # Y700 移植与休眠修复经验总结（面向后续移植项目）
 
-> 目的：把 Y700 TB-9707F 从 0 到可日常使用系统（r8/YRB2）的经验、失败路径、
+> 目的：把 Y700 TB-9707F 从 0 到可日常使用系统（r9/YRB3）的经验、失败路径、
 > 休眠系统修复方法沉淀下来，供后续 SM8250/ARM64 平板移植参考。当前正式版本：
-> **Y700 Recovery Baseline 2（YRB2）/ r8**，内核 `7.3.10-y700-rb2 #1`。
+> **Y700 Recovery Baseline 3（YRB3）/ r9**，内核 `7.3.11-y700-rb3 #1`。
 > 详细时间线见 [status.md](status.md)，构建步骤见 [build-from-zero.md](build-from-zero.md)。
 
 ## 1. 先记住结论
 
 1. **A 型和 B 型不是同一个 bug**。B 型（无日志横向色带/条纹）由 0090/h2 修复；
-   A 型（s2idle resume 后全黑屏，NVT timeout/WDT）根因未解，由 0091/YRB2 做
+   A 型（s2idle resume 后全黑屏，NVT timeout/WDT）根因未解，由 0091/YRB2→YRB3 做
    内核级自动恢复兜底。
-2. **YRB2 不是根因修复**。A 型仍会发生；它把“黑屏卡死”变成一次约 0.64s 的
+2. **YRB2/YRB3 不是根因修复**。A 型仍会发生；它把“黑屏卡死”变成一次约 0.64s 的
    display-only DRM recovery，不重启、不跳过 s2idle、不依赖用户态、不改电压/时钟。
 3. **时间线索要测真实 wall time**。s2idle 下 dmesg 的 PM entry/exit 时间差不代表
    休眠时长（时钟停，常见都约 1.6s）；用 loop 日志/单调时钟算实际周期。
@@ -25,7 +25,7 @@
 ## 2. 项目/版本背景
 
 - 设备：Lenovo Legion Y700 Gen1（TB-9707F，SM8250-AC，12GB/256GB）。
-- 系统：Linux 7.3.10-y700 + Ubuntu 26.04.1 ARM64 + 标准 GDM/GNOME 50.1 Wayland。
+- 系统：Linux 7.3.11-y700 + Ubuntu 26.04.1 ARM64 + 标准 GDM/GNOME 50.1 Wayland。
 - 关键基线：
   - `y700-7.3.10-s2idle-baseline`（#164，`ac16bd316`）：B 型修复后的安全基线，
     仍会发生 A 型；是回退首选。
@@ -33,6 +33,9 @@
   - `y700-7.3.10-r8`（YRB2，`940352285`）：在 r7 上做全量补丁/配置审计：
     0091 加固（header/Kconfig/指针同步/清理/atomic/防嵌套）、删除重复
     set_drvdata、修复 6 个源文件 mode、单一正式 config。
+  - **`y700-7.3.11-r9`（YRB3，`17be6a1a3`）**：把上述 103 个提交重放到
+    Linux 7.3.11；0075 fastrpc 已在上游，重放时跳过；官方配置关闭
+    `DEBUG_INFO`/`DEBUG_FS`；vmlinux 68M、无 debug sections。
 - 关键 patch：0063（charger suspend guard）、0064（rails_kept）、0090/h2（B 型）、
   0091（DRM recovery）、0092（审计 cleanup）。上游原始 patch 保留原作者。
 
@@ -190,3 +193,29 @@
 5. 发布：commit（River Zhou）→ annotated tag（River Zhou）→ push origin/github →
    `git ls-remote` 核对；保留 r7/#164 回退；最终设备状态记录（DPMS On、brightness、
    battery、无 active unit）。
+
+## 8. 2026-12-28 追加：升级到 Linux 7.3.11 / YRB3 / r9
+
+- 通过代理 + Google kernel mirror 的 git 方式拉取 `v7.3.11`
+  （`5e357b17c0c...`，2026-12-23）；在 `y700-7.3.11-rebase` 上把 7.3.10 的
+  104 个提交 rebase，只有 0075 fastrpc 冲突并确认 **7.3.11 已包含同修复**，跳过；
+  其余 103 个提交按原语义重放（最终重命名分支 `y700-recovery-baseline3`）。
+- 0075（`misc: fastrpc: fix context leak and hang on signal-interrupted invoke`）现在是
+  上游 7.3.11 内容；保留 patch 文件作历史，但不再应用。
+- 7.3.11 的 0028 干净 v4 变为新 commit `07d02227d`；0090/h2 变为 `86f11bf80`；
+  0091/0092 变为 `ca565f49d` / `17be6a1a3`；其余 patch 文件已从 7.3.11 提交重新导出。
+- 官方配置 `y700-rb3.config` 由 r8 配置 `olddefconfig` 生成，并显式关闭：
+  `CONFIG_DEBUG_INFO_NONE=y` + `# CONFIG_DEBUG_INFO is not set`、
+  `# CONFIG_DEBUG_FS is not set`；保留 `CC_OPTIMIZE_FOR_PERFORMANCE=y`、ThinLTO、
+  PREEMPT、schedutil、HZ=250。注意 `DEBUG_INFO` 是隐藏 bool，必须先选
+  `DEBUG_INFO_NONE` 再显式 disable，否则 olddefconfig 会保留 `DEBUG_INFO=y`。
+- r9 构建：`7.3.11-y700-rb3 #1`；Image `59a00fa3...`；boot
+  `boot-y700-7.3.11-r9.img` SHA256 `acab1dba...`；vmlinux 68M（r8 带 debug info
+  766M），无 debug sections。
+- r9 刷机后 GDM 已关闭自动登录（`AutomaticLoginEnable=false`），亮度恢复正常
+  **1234/2047**（旧测试脚本用的 102 太暗，已修正）。半自动 80 轮：手工 Wayland 登录后
+  由 `y700-a-manual80-wait.service` 启动 `y700-a-manual80-run`；每轮 suspend 后等用户
+  按电源键，恢复后 6s 再 suspend，共 80 轮，无 RTC 唤醒。
+- 教训：**亮度“正常”是 1234/2047，不是 102**；文档/脚本不能把旧测试的 brightness 1
+  或恢复值 102 当正常。**自动登录**检查 `/etc/gdm3/custom.conf` 的
+  `AutomaticLoginEnable`，并确认登录 PAM 是 `gdm-password`（手动）而非 `gdm-autologin`。

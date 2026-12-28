@@ -1,6 +1,8 @@
+From c6328a0c3d0e60365d63461efb42a15e483bf22d Mon Sep 17 00:00:00 2001
 From: ShioUmiusi <i@seaslug.moe>
-Subject: [PATCH 5/5] usb: typec: mux: nb7vpq904m: allow board specific equalisation settings
-
+Date: Tue, 22 Dec 2026 10:50:42 +0800
+Subject: [PATCH] usb: typec: mux: nb7vpq904m: allow board specific
+ equalisation settings
 
 The driver defaults suit a short trace, but leave no margin when the
 SuperSpeed pair runs through a hub. Vendors calibrate equalisation, flat
@@ -14,8 +16,11 @@ and a property of the wrong length is refused instead of ignored.
 
 Signed-off-by: ShioUmiusi <i@seaslug.moe>
 ---
+ drivers/usb/typec/mux/nb7vpq904m.c | 99 ++++++++++++++++++++++++++++++
+ 1 file changed, 99 insertions(+)
+
 diff --git a/drivers/usb/typec/mux/nb7vpq904m.c b/drivers/usb/typec/mux/nb7vpq904m.c
-index 13f8fe0..6cfd6ca 100644
+index fca51c342..10630c36a 100644
 --- a/drivers/usb/typec/mux/nb7vpq904m.c
 +++ b/drivers/usb/typec/mux/nb7vpq904m.c
 @@ -24,6 +24,9 @@
@@ -61,7 +66,7 @@ index 13f8fe0..6cfd6ca 100644
  	regmap_update_bits(nb7->regmap, EQ_SETTING_REG(channel),
  			   EQ_SETTING_MASK, FIELD_PREP(EQ_SETTING_MASK, eq));
  	regmap_update_bits(nb7->regmap, OUTPUT_COMPRESSION_AND_POL_REG(channel),
-@@ -388,6 +410,60 @@ out_error:
+@@ -388,6 +410,60 @@ static int nb7vpq904m_parse_data_lanes_mapping(struct nb7vpq904m *nb7)
  	return ret;
  }
  
@@ -122,7 +127,7 @@ index 13f8fe0..6cfd6ca 100644
  static int nb7vpq904m_probe(struct i2c_client *client)
  {
  	struct device *dev = &client->dev;
-@@ -448,6 +524,29 @@ static int nb7vpq904m_probe(struct i2c_client *client)
+@@ -449,6 +525,29 @@ static int nb7vpq904m_probe(struct i2c_client *client)
  	if (ret)
  		goto err_mux_put;
  
@@ -152,3 +157,6 @@ index 13f8fe0..6cfd6ca 100644
  	if (nb7->vcc_supply) {
  		ret = regulator_enable(nb7->vcc_supply);
  		if (ret) {
+-- 
+2.43.0
+

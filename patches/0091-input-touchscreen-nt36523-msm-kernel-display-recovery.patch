@@ -1,4 +1,4 @@
-From 1f008d0a64f46d29dad89231a663efc6e00932fe Mon Sep 17 00:00:00 2001
+From ca565f49d5a2ae93dfd6b50e0b127b5908f6148a Mon Sep 17 00:00:00 2001
 From: River Zhou <riverzhou2000@163.com>
 Date: Mon, 28 Dec 2026 12:48:52 +0800
 Subject: [PATCH] Y700 Recovery Baseline 2 (YRB2): harden DRM display-only

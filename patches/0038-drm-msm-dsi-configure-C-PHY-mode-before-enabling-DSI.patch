@@ -1,7 +1,7 @@
-From 8c0e55f20bc3e188dc771d24c0fdf3a2bde859b8 Mon Sep 17 00:00:00 2001
+From 07b9eb0dc84644e0bd0ffe8c42a3b93dad712559 Mon Sep 17 00:00:00 2001
 From: Jiekai He <i@seaslug.moe>
 Date: Thu, 10 Dec 2026 22:21:42 +0800
-Subject: [PATCH 2/2] drm/msm/dsi: configure C-PHY mode before enabling DSI
+Subject: [PATCH] drm/msm/dsi: configure C-PHY mode before enabling DSI
  controller
 
 In dsi_ctrl_enable(), REG_DSI_CPHY_MODE_CTRL is currently written after
@@ -19,10 +19,10 @@ Signed-off-by: Jiekai He <i@seaslug.moe>
  1 file changed, 3 insertions(+), 3 deletions(-)
 
 diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
-index bf0659233..49af8ec9c 100644
+index 20b1295f1..aff0171b8 100644
 --- a/drivers/gpu/drm/msm/dsi/dsi_host.c
 +++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
-@@ -938,12 +938,12 @@ static void dsi_ctrl_enable(struct msm_dsi_host *msm_host,
+@@ -937,12 +937,12 @@ static void dsi_ctrl_enable(struct msm_dsi_host *msm_host,
  			lane_ctrl | DSI_LANE_CTRL_CLKLN_HS_FORCE_REQUEST);
  	}
  

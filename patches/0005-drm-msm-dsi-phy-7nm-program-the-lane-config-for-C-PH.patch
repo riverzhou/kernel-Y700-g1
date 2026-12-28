@@ -1,8 +1,8 @@
-From 7c2d4c2684d46d34968e9e32c9ddd145466dbe47 Mon Sep 17 00:00:00 2001
+From 596ca823d4a400410c6cde8de1827bcbbbe4ecbb Mon Sep 17 00:00:00 2001
 From: ShioUmiusi <i@seaslug.moe>
 Date: Sat, 7 Nov 2026 05:29:32 +0800
-Subject: [PATCH 5/18] drm/msm/dsi: phy 7nm: program the lane config for C-PHY
- and start the PLL
+Subject: [PATCH] drm/msm/dsi: phy 7nm: program the lane config for C-PHY and
+ start the PLL
 
 Two register writes are missing for a three-lane C-PHY link.
 
@@ -23,7 +23,7 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  1 file changed, 12 insertions(+), 2 deletions(-)
 
 diff --git a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
-index 5d805a7..43f9182 100644
+index 5d805a797..43f9182a3 100644
 --- a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
 +++ b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
 @@ -1096,7 +1096,9 @@ static int dsi_7nm_phy_enable(struct msm_dsi_phy *phy,
@@ -56,3 +56,6 @@ index 5d805a7..43f9182 100644
  
  	if (phy->cphy_mode)
  		writel(BIT(6), base + REG_DSI_7nm_PHY_CMN_GLBL_CTRL);
+-- 
+2.43.0
+

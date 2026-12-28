@@ -1,4 +1,4 @@
-From 075dad7b1914fabf9e8e66d325eea0be280c7f8c Mon Sep 17 00:00:00 2001
+From f4f4103764f86e012d7134a3b8a392fb6fa9ca12 Mon Sep 17 00:00:00 2001
 From: Jiekai He <i@seaslug.moe>
 Date: Sun, 13 Dec 2026 15:43:13 +0800
 Subject: [PATCH] ASoC: qcom: qdsp6: q6afe-dai: vote LPASS MACRO and DCODEC
@@ -23,7 +23,7 @@ Signed-off-by: Jiekai He <i@seaslug.moe>
  1 file changed, 80 insertions(+), 12 deletions(-)
 
 diff --git a/sound/soc/qcom/qdsp6/q6afe-dai.c b/sound/soc/qcom/qdsp6/q6afe-dai.c
-index 13b0346..ce7e9eb 100644
+index 13b034663..ce7e9ebcd 100644
 --- a/sound/soc/qcom/qdsp6/q6afe-dai.c
 +++ b/sound/soc/qcom/qdsp6/q6afe-dai.c
 @@ -31,6 +31,9 @@ struct q6afe_dai_data {

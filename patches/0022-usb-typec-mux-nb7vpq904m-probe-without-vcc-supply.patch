@@ -1,6 +1,8 @@
+From e3dab8b783821bd444a2bcd7bc0bc6a05c38e489 Mon Sep 17 00:00:00 2001
 From: ShioUmiusi <i@seaslug.moe>
-Subject: [PATCH 3/5] usb: typec: mux: nb7vpq904m: probe without a described vcc supply
-
+Date: Tue, 22 Dec 2026 10:50:42 +0800
+Subject: [PATCH] usb: typec: mux: nb7vpq904m: probe without a described vcc
+ supply
 
 The driver asks for the vcc supply with devm_regulator_get_optional(),
 then treats every error as fatal, including -ENODEV, which is what an
@@ -16,11 +18,14 @@ calls, so that a supply that was never enabled is not disabled either.
 
 Signed-off-by: ShioUmiusi <i@seaslug.moe>
 ---
+ drivers/usb/typec/mux/nb7vpq904m.c | 28 +++++++++++++++++++++-------
+ 1 file changed, 21 insertions(+), 7 deletions(-)
+
 diff --git a/drivers/usb/typec/mux/nb7vpq904m.c b/drivers/usb/typec/mux/nb7vpq904m.c
-index ff3d6f6..13f8fe0
+index a1f609968..fca51c342 100644
 --- a/drivers/usb/typec/mux/nb7vpq904m.c
 +++ b/drivers/usb/typec/mux/nb7vpq904m.c
-@@ -421,8 +421,16 @@ static int nb7vpq904m_probe(struct i2c_client *client)
+@@ -422,8 +422,16 @@ static int nb7vpq904m_probe(struct i2c_client *client)
  				     "unable to acquire enable gpio\n");
  
  	nb7->vcc_supply = devm_regulator_get_optional(dev, "vcc");
@@ -39,7 +44,7 @@ index ff3d6f6..13f8fe0
  
  	nb7->typec_switch = fwnode_typec_switch_get(dev->fwnode);
  	if (IS_ERR(nb7->typec_switch))
-@@ -440,9 +448,13 @@ static int nb7vpq904m_probe(struct i2c_client *client)
+@@ -441,9 +449,13 @@ static int nb7vpq904m_probe(struct i2c_client *client)
  	if (ret)
  		goto err_mux_put;
  
@@ -56,7 +61,7 @@ index ff3d6f6..13f8fe0
  
  	gpiod_set_value(nb7->enable_gpio, 1);
  
-@@ -479,7 +491,8 @@ err_switch_unregister:
+@@ -480,7 +492,8 @@ static int nb7vpq904m_probe(struct i2c_client *client)
  
  err_disable_gpio:
  	gpiod_set_value(nb7->enable_gpio, 0);
@@ -66,7 +71,7 @@ index ff3d6f6..13f8fe0
  
  err_mux_put:
  	typec_mux_put(nb7->typec_mux);
-@@ -501,7 +514,8 @@ static void nb7vpq904m_remove(struct i2c_client *client)
+@@ -502,7 +515,8 @@ static void nb7vpq904m_remove(struct i2c_client *client)
  
  	gpiod_set_value(nb7->enable_gpio, 0);
  
@@ -76,3 +81,6 @@ index ff3d6f6..13f8fe0
  
  	typec_mux_put(nb7->typec_mux);
  	typec_switch_put(nb7->typec_switch);
+-- 
+2.43.0
+

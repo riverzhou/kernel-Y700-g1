@@ -1,8 +1,8 @@
-From f889eb6dbe32ce8635ad5c1b943c033c5dc2e127 Mon Sep 17 00:00:00 2001
+From e2a688ad1358ab88f621b84c6f1bcbbe8f8c4dcc Mon Sep 17 00:00:00 2001
 From: ShioUmiusi <i@seaslug.moe>
 Date: Sat, 7 Nov 2026 05:29:32 +0800
-Subject: [PATCH 6/18] clk: qcom: dispcc-sm8250: do not park the MDP clock
- source at init
+Subject: [PATCH] clk: qcom: dispcc-sm8250: do not park the MDP clock source at
+ init
 
 clk_rcg2_shared_ops parks a clock in its init callback by switching the
 parent to XO. That is the right thing for a clock nobody has claimed yet, but
@@ -20,7 +20,7 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  1 file changed, 7 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/clk/qcom/dispcc-sm8250.c b/drivers/clk/qcom/dispcc-sm8250.c
-index fdc0732..4fe615b 100644
+index fdc07323f..4fe615b15 100644
 --- a/drivers/clk/qcom/dispcc-sm8250.c
 +++ b/drivers/clk/qcom/dispcc-sm8250.c
 @@ -564,7 +564,13 @@ static struct clk_rcg2 disp_cc_mdss_mdp_clk_src = {
@@ -38,3 +38,6 @@ index fdc0732..4fe615b 100644
  	},
  };
  
+-- 
+2.43.0
+

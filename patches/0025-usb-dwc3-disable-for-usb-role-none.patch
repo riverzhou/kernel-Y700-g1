@@ -1,5 +1,7 @@
+From 55f21aa43fb0eeaa804ab1b0fc268878013ee715 Mon Sep 17 00:00:00 2001
 From: John Keeping <jkeeping@inmusicbrands.com>
-Subject: [RFC/PATCH 1/2] usb: dwc3: disable for USB_ROLE_NONE
+Date: Tue, 22 Dec 2026 10:50:42 +0800
+Subject: [PATCH] usb: dwc3: disable for USB_ROLE_NONE
 
 [EXTERNAL PRIOR ART - external-carried for build; author John Keeping <jkeeping@inmusicbrands.com> (2025-07-10 RFC); NOT our upstream submission]
 
@@ -15,7 +17,7 @@ Signed-off-by: John Keeping <jkeeping@inmusicbrands.com>
  2 files changed, 1 insertion(+), 7 deletions(-)
 
 diff --git a/drivers/usb/dwc3/core.c b/drivers/usb/dwc3/core.c
-index fd5c2cd36..da887d3c4 100644
+index f977bc3ee..5c8bbd0c9 100644
 --- a/drivers/usb/dwc3/core.c
 +++ b/drivers/usb/dwc3/core.c
 @@ -181,9 +181,6 @@ static void __dwc3_set_mode(struct work_struct *work)
@@ -44,3 +46,6 @@ index f3e37d383..58f85330f 100644
  		break;
  	}
  
+-- 
+2.43.0
+

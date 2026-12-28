@@ -1,11 +1,11 @@
 # 移植状态与实验记录
 
-> **当前正式状态（2026-12-28）：`y700-7.3.10-r8` / YRB2** — 内核
-> `7.3.10-y700-rb2 #1`，boot `artifacts/boot/boot-y700-7.3.10-r8.img` SHA256
-> `bc1b43d236cf58fc98c2b9b6d51f908ad0d814cf0a676cba640591ded5036cd5`；唯一配置
-> `kernel/config/y700-rb2.config`。最新记录见文末 **2026-12-28 13:00 全量审计正式版
-> r8**；本文其余早期章节是历史时间线。A 型根因仍 open，YRB2 是内核级兜底，
-> 不是根因修复。
+> **当前正式状态（2026-12-28）：`y700-7.3.11-r9` / YRB3** — 内核
+> `7.3.11-y700-rb3 #1`，boot `artifacts/boot/boot-y700-7.3.11-r9.img` SHA256
+> `acab1dbadbfc22036f86b158c4644b9180b4dcc7e2ef90252d2d5a691b782767`；唯一配置
+> `kernel/config/y700-rb3.config`（无 DEBUG_INFO/DEBUG_FS）。最新记录见文末
+> **2026-12-28 7.3.11 rebase / YRB3 / r9**；本文其余早期章节是历史时间线。A 型根因
+> 仍 open，YRB3 是内核级兜底，不是根因修复。
 
 时间均为 Asia/Shanghai（2026-12-22）。大日志在 `work/`（gitignore）。
 可复用的经验/踩坑集中版见 [docs/lessons-learned.md](lessons-learned.md)。
@@ -5395,3 +5395,31 @@ SAMPLE_DONE 07:07:37
   `docs/porting-lessons.md`、`docs/patch-config-audit.md`；lessons-learned 追加
   A/B、时间线索、失败候选与 YRB2 方法学。A 型根因仍 open；YRB2 是用户批准的
   内核级兜底，不是上游合规根因修复。
+
+### 2026-12-28 7.3.11 rebase / YRB3 / r9
+
+- **上游升级**：通过代理 + Google kernel mirror 的 git 方式拉取 `v7.3.11`
+  （commit `5e357b17c0c...`，2026-12-23）。把 r8 的 104 个提交 rebase 到
+  7.3.11：**0075 fastrpc 已在上游 7.3.11，重放时跳过**；其余 103 个提交按原语义
+  重放。新分支 `y700-recovery-baseline3`（从 `y700-7.3.11-rebase` 重命名），
+  commit `17be6a1a3`。`git range-diff` 仅显示 0075 被丢弃，其余对应一致。
+- **patch 复查**：82 个 patch 文件已从 7.3.11 提交重新导出；0028 变为干净 v4
+  `07d02227d`；0090/h2 `86f11bf80`；0091/0092 `ca565f49d` / `17be6a1a3`；
+  0075 保留为“已上游、历史”文件。最终树仍无重复 set_drvdata、6 个源文件 mode
+  100644，无 A-DIAG/TEST 诊断。
+- **唯一正式配置** `kernel/config/y700-rb3.config`：由 r8 配置 olddefconfig 生成；
+  显式关闭 `CONFIG_DEBUG_INFO`（`CONFIG_DEBUG_INFO_NONE=y`、`# CONFIG_DEBUG_INFO
+  is not set`）和 `CONFIG_DEBUG_FS`；保留 `CC_OPTIMIZE_FOR_PERFORMANCE=y`、
+  ThinLTO、PREEMPT、schedutil、HZ=250。vmlinux 68M（r8 带 debug info 766M），
+  `objdump -h` debug sections=0。
+- **r9 构建/刷机**：uname `7.3.11-y700-rb3 #1`（构建 13:31:22）；Image SHA256
+  `59a00fa314cc39b91fe5e79b9e74729173483c5aba5f1b8e0413e43ce7578c23`；boot
+  `artifacts/boot/boot-y700-7.3.11-r9.img` SHA256
+  `acab1dbadbfc22036f86b158c4644b9180b4dcc7e2ef90252d2d5a691b782767`；只写
+  boot_a，重启确认 uname、DPMS On。`scripts/build_boot.sh` 已更新为 7.3.11/r9/rb3。
+- **回归环境**：GDM `AutomaticLoginEnable=false`（手工登录）；亮度恢复
+  **1234/2047**（之前测试脚本恢复 102 太暗，已修正）。安装
+  `y700-a-manual80-wait.service` + `y700-a-manual80-loop.sh`：用户手工 Wayland 登录后
+  启动 `y700-a-manual80-run`；每轮 suspend 等用户按电源键，恢复后等 6s 再下一轮，
+  共 80 轮；不设 RTC 闹钟；脚本每轮把亮度设 1234。**测试进行中**（用户手工按电源
+  键唤醒），结果待回填；不要提前写成通过。

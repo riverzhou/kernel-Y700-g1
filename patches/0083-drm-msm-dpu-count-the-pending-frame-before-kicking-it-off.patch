@@ -1,4 +1,4 @@
-From 497b60a9648090f3e9efaa6d9529c478192bff7d Mon Sep 17 00:00:00 2001
+From 2dafbe3023a1500f13ce69c2b92f15d8760c65ef Mon Sep 17 00:00:00 2001
 From: River Zhou <riverzhou2000@163.com>
 Date: Sat, 26 Dec 2026 09:47:01 +0800
 Subject: [PATCH] drm/msm/dpu: count the pending frame before kicking it off
@@ -8,8 +8,6 @@ dpu_crtc_frame_event_work() sees frame_pending==0 and ignores it.  The
 following increment is never matched, leaving frame_pending stuck at 1 and
 dpu_crtc_disable() timing out after 60ms.  Increment before the kickoff
 and undo it if the clone-mode kickoff fails.
-Signed-off-by: River Zhou <riverzhou2000@163.com>
-
 ---
  drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c | 18 +++++++++++-------
  1 file changed, 11 insertions(+), 7 deletions(-)

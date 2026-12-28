@@ -1,4 +1,4 @@
-From f0d1ffd349a29c3badaefa4b00fc0548a04ed896 Mon Sep 17 00:00:00 2001
+From 6b7872eaa554723af837343530f7ceb94409b301 Mon Sep 17 00:00:00 2001
 From: Jiekai He <i@seaslug.moe>
 Date: Sun, 13 Dec 2026 14:36:24 +0800
 Subject: [PATCH] soundwire: qcom: follow PCM sample width on RX and keep 1-bit
@@ -21,7 +21,7 @@ Signed-off-by: Jiekai He <i@seaslug.moe>
  3 files changed, 34 insertions(+), 8 deletions(-)
 
 diff --git a/drivers/soundwire/Kconfig b/drivers/soundwire/Kconfig
-index 196a7da..6de8b2b 100644
+index 196a7daaa..6de8b2b93 100644
 --- a/drivers/soundwire/Kconfig
 +++ b/drivers/soundwire/Kconfig
 @@ -50,6 +50,7 @@ config SOUNDWIRE_INTEL
@@ -33,7 +33,7 @@ index 196a7da..6de8b2b 100644
  	help
  	  SoundWire Qualcomm Master driver.
 diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
-index 55678a3..2bcbab3 100644
+index c5e48e8a8..267fcb1cc 100644
 --- a/drivers/soundwire/qcom.c
 +++ b/drivers/soundwire/qcom.c
 @@ -1149,6 +1149,19 @@ static const struct sdw_master_ops qcom_swrm_ops = {
@@ -111,7 +111,7 @@ index 55678a3..2bcbab3 100644
  		dais[i].ops = &qcom_swrm_pdm_dai_ops;
  		dais[i].id = i;
 diff --git a/sound/soc/codecs/wcd938x-sdw.c b/sound/soc/codecs/wcd938x-sdw.c
-index e5ad368..4901244 100644
+index e5ad36841..4901244f7 100644
 --- a/sound/soc/codecs/wcd938x-sdw.c
 +++ b/sound/soc/codecs/wcd938x-sdw.c
 @@ -17,6 +17,7 @@

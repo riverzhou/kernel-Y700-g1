@@ -1,6 +1,7 @@
+From 049c508ff701612ff43e20db1b599d0e48c4ff09 Mon Sep 17 00:00:00 2001
 From: Jiekai He <i@seaslug.moe>
 Date: Mon, 7 Dec 2026 22:20:00 +0800
-Subject: [PATCH 1/2] ASoC: qcom: q6afe: widen cdc_dma_cfg.sample_rate to u32
+Subject: [PATCH] ASoC: qcom: q6afe: widen cdc_dma_cfg.sample_rate to u32
 
 struct q6afe_cdc_dma_cfg.sample_rate is u16, but the value written into
 it comes from params_rate() (unsigned int) and is then copied into the
@@ -23,9 +24,10 @@ Signed-off-by: Jiekai He <i@seaslug.moe>
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/sound/soc/qcom/qdsp6/q6afe.h b/sound/soc/qcom/qdsp6/q6afe.h
+index 0b8c3ec13..1ac70eb62 100644
 --- a/sound/soc/qcom/qdsp6/q6afe.h
 +++ b/sound/soc/qcom/qdsp6/q6afe.h
-@@ -197,7 +197,7 @@
+@@ -197,7 +197,7 @@ struct q6afe_tdm_cfg {
  };
  
  struct q6afe_cdc_dma_cfg {
@@ -36,3 +38,4 @@ diff --git a/sound/soc/qcom/qdsp6/q6afe.h b/sound/soc/qcom/qdsp6/q6afe.h
  	u16	num_channels;
 -- 
 2.43.0
+

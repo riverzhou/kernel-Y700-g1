@@ -1,8 +1,8 @@
-From 19ae4d94a8db3cc6f20c3899e957a97f7f656c19 Mon Sep 17 00:00:00 2001
+From ccdeb7a8505c6cfca295bcf24bc2da398d9e6812 Mon Sep 17 00:00:00 2001
 From: ShioUmiusi <i@seaslug.moe>
 Date: Sat, 7 Nov 2026 05:29:32 +0800
-Subject: [PATCH 12/18] drm/panel: novatek-nt36523: support the additional
- supply rails
+Subject: [PATCH] drm/panel: novatek-nt36523: support the additional supply
+ rails
 
 Panels in this family are not all powered from vddio alone. The vendor
 dsi_panel_pwr_supply entries for the NT36523 describe four rails - vddio,
@@ -21,7 +21,7 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  1 file changed, 81 insertions(+), 2 deletions(-)
 
 diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36523.c b/drivers/gpu/drm/panel/panel-novatek-nt36523.c
-index 23a2ae0..4a168dd 100644
+index 23a2ae0f1..4a168dd35 100644
 --- a/drivers/gpu/drm/panel/panel-novatek-nt36523.c
 +++ b/drivers/gpu/drm/panel/panel-novatek-nt36523.c
 @@ -33,6 +33,9 @@ struct panel_info {
@@ -149,3 +149,6 @@ index 23a2ae0..4a168dd 100644
  	pinfo->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
  	if (IS_ERR(pinfo->reset_gpio))
  		return dev_err_probe(dev, PTR_ERR(pinfo->reset_gpio), "failed to get reset gpio\n");
+-- 
+2.43.0
+

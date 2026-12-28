@@ -1,4 +1,4 @@
-From 71e613f973d19085c302e55c5aca9c4d9e9540b5 Mon Sep 17 00:00:00 2001
+From 670c1c822102e407e8d3ad3be43e26b37814ca30 Mon Sep 17 00:00:00 2001
 From: Jiekai He <i@seaslug.moe>
 Date: Mon, 14 Dec 2026 06:05:05 +0800
 Subject: [PATCH] usb: typec: qcom-pmic-typec: fix Hard Reset frame type,

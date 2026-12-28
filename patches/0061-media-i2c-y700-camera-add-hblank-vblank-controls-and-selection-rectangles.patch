@@ -1,10 +1,8 @@
-From ecf2f366c79bd902d25ef2f08333fe3af32db921 Mon Sep 17 00:00:00 2001
+From c6a1bc7c473454381b996cafaa1276506e796678 Mon Sep 17 00:00:00 2001
 From: River Zhou <riverzhou2000@163.com>
 Date: Wed, 23 Dec 2026 13:52:39 +0800
 Subject: [PATCH] media: i2c: y700-camera: add hblank/vblank controls and
  selection rectangles
-
-Signed-off-by: River Zhou <riverzhou2000@163.com>
 
 ---
  drivers/media/i2c/y700-camera.c | 77 ++++++++++++++++++++++++++++++++-

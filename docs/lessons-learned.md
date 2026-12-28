@@ -735,3 +735,21 @@
 - 唯一正式配置 `kernel/config/y700-rb2.config`；旧 lean/display/old config 删除；
   `olddefconfig` 会改变 35 项（LTO/DVB/SQUASHFS 等），必须用最终 `.config`。
 - 构建脚本 `scripts/build_boot.sh` 修正 cmdline、BUILD_DIR、initramfs-next、r8 输出。
+
+## 24. 2026-12-28：升级 Linux 7.3.11 / YRB3 / r9
+
+- 通过代理 + Google kernel mirror 的 git 方式拉取 `v7.3.11`（`5e357b17c0c...`）。
+  把 r8 的 104 个提交 rebase 到 7.3.11；只有 0075 fastrpc 冲突，确认 7.3.11
+  已包含同修复后跳过；其余 103 个提交重放，最终 commit `17be6a1a3`。
+- 82 个 patch 文件重新导出；0028 新 commit `07d02227d`，0090 `86f11bf80`，
+  0091/0092 `ca565f49d`/`17be6a1a3`；0075 作为“已上游”历史保留，不再应用。
+- 正式配置 `y700-rb3.config`：关闭 `DEBUG_INFO`/`DEBUG_FS`。注意 `DEBUG_INFO` 是
+  隐藏 bool：必须 `CONFIG_DEBUG_INFO_NONE=y` + 显式 `--disable DEBUG_INFO`，
+  只 `--disable DEBUG_INFO` 会被 olddefconfig 重新选回 `DEBUG_INFO=y`。
+- 优化项：`CC_OPTIMIZE_FOR_PERFORMANCE=y`（-O2）、ThinLTO、PREEMPT、schedutil、
+  HZ=250；**不是** O3/PGO/BOLT。vmlinux 68M（r8 带 debug info 766M），
+  debug sections=0。
+- r9 uname `7.3.11-y700-rb3 #1`；boot SHA256 `acab1dba...`；已刷 boot_a。
+- 回归环境教训：GDM 手工登录需 `AutomaticLoginEnable=false`；正常亮度是
+  **1234/2047**，不是测试脚本用过的 102。80 轮半自动：登录后启动，每轮手工电源键
+  唤醒，恢复后 6s 再 suspend，无 RTC 闹钟。测试进行中，未提前记通过。

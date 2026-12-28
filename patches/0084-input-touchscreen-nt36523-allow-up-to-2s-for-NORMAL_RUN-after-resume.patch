@@ -1,4 +1,4 @@
-From 46f51f3c891afd82262f2e50cba0d72230ef7423 Mon Sep 17 00:00:00 2001
+From 34d91c337cc6ef905fc8a67bb35d1551e666efc3 Mon Sep 17 00:00:00 2001
 From: River Zhou <riverzhou2000@163.com>
 Date: Sat, 26 Dec 2026 10:29:09 +0800
 Subject: [PATCH] input: touchscreen: nt36523: allow up to 2s for NORMAL_RUN
@@ -8,8 +8,6 @@ The 50x10ms NORMAL_RUN wait can expire while the firmware is still doing
 REK/baseline (observed buf[1]=0xA1 at retry51).  That schedules a panel
 reinit which may then race the next system suspend (DSI -22, SPI -108).
 Wait up to 200x10ms.
-Signed-off-by: River Zhou <riverzhou2000@163.com>
-
 ---
  drivers/input/touchscreen/nt36523/nt36xxx.c | 4 +++-
  1 file changed, 3 insertions(+), 1 deletion(-)

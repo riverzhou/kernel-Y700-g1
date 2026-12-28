@@ -1,4 +1,4 @@
-From 4a3d8ad9069b35c6954676d4240ed2be3c256699 Mon Sep 17 00:00:00 2001
+From 0d92a0602900d6fece8549df0504745a7cdb0efb Mon Sep 17 00:00:00 2001
 From: Jiekai He <i@seaslug.moe>
 Date: Sun, 13 Dec 2026 14:36:25 +0800
 Subject: [PATCH] ASoC: qcom: q6asm: send V3 PCM format block and support
@@ -20,7 +20,7 @@ Signed-off-by: Jiekai He <i@seaslug.moe>
  3 files changed, 41 insertions(+), 9 deletions(-)
 
 diff --git a/sound/soc/qcom/qdsp6/q6asm-dai.c b/sound/soc/qcom/qdsp6/q6asm-dai.c
-index 4f09fdd..77487e7 100644
+index 2866fcf00..2055a7b36 100644
 --- a/sound/soc/qcom/qdsp6/q6asm-dai.c
 +++ b/sound/soc/qcom/qdsp6/q6asm-dai.c
 @@ -63,6 +63,13 @@ struct q6asm_dai_rtd {
@@ -79,7 +79,7 @@ index 4f09fdd..77487e7 100644
  		},							\
  		.name = "MultiMedia"#num,				\
  		.id = MSM_FRONTEND_DAI_MULTIMEDIA##num,			\
-@@ -281,7 +296,7 @@ static int q6asm_dai_prepare(struct snd_soc_component *component,
+@@ -284,7 +299,7 @@ static int q6asm_dai_prepare(struct snd_soc_component *component,
  		ret = q6asm_media_format_block_multi_ch_pcm(
  				prtd->audio_client, prtd->stream_id,
  				runtime->rate, runtime->channels, NULL,
@@ -88,7 +88,7 @@ index 4f09fdd..77487e7 100644
  	} else if (substream->stream == SNDRV_PCM_STREAM_CAPTURE) {
  		ret = q6asm_enc_cfg_blk_pcm_format_support(prtd->audio_client,
  							   prtd->stream_id,
-@@ -507,10 +522,25 @@ static int q6asm_dai_hw_params(struct snd_soc_component *component,
+@@ -509,10 +524,25 @@ static int q6asm_dai_hw_params(struct snd_soc_component *component,
  		prtd->bits_per_sample = 16;
  		break;
  	case SNDRV_PCM_FORMAT_S24_LE:
@@ -115,7 +115,7 @@ index 4f09fdd..77487e7 100644
  }
  
 diff --git a/sound/soc/qcom/qdsp6/q6asm.c b/sound/soc/qcom/qdsp6/q6asm.c
-index de0bd8f..afadc4e 100644
+index 8dde9a3b9..9bd59db6b 100644
 --- a/sound/soc/qcom/qdsp6/q6asm.c
 +++ b/sound/soc/qcom/qdsp6/q6asm.c
 @@ -40,6 +40,7 @@
@@ -135,7 +135,7 @@ index de0bd8f..afadc4e 100644
  	u8 channel_mapping[PCM_MAX_NUM_CHANNEL];
  } __packed;
  
-@@ -953,7 +954,7 @@ int q6asm_open_write(struct audio_client *ac, uint32_t stream_id,
+@@ -955,7 +956,7 @@ int q6asm_open_write(struct audio_client *ac, uint32_t stream_id,
  		open->dec_fmt_id = ASM_MEDIA_FMT_MP3;
  		break;
  	case FORMAT_LINEAR_PCM:
@@ -144,7 +144,7 @@ index de0bd8f..afadc4e 100644
  		break;
  	case SND_AUDIOCODEC_FLAC:
  		open->dec_fmt_id = ASM_MEDIA_FMT_FLAC;
-@@ -1083,7 +1084,7 @@ int q6asm_media_format_block_multi_ch_pcm(struct audio_client *ac,
+@@ -1085,7 +1086,7 @@ int q6asm_media_format_block_multi_ch_pcm(struct audio_client *ac,
  					  uint32_t stream_id,
  					  uint32_t rate, uint32_t channels,
  					  u8 channel_map[PCM_MAX_NUM_CHANNEL],
@@ -153,7 +153,7 @@ index de0bd8f..afadc4e 100644
  {
  	struct asm_multi_channel_pcm_fmt_blk_v2 *fmt;
  	struct apr_pkt *pkt;
-@@ -1105,6 +1106,7 @@ int q6asm_media_format_block_multi_ch_pcm(struct audio_client *ac,
+@@ -1107,6 +1108,7 @@ int q6asm_media_format_block_multi_ch_pcm(struct audio_client *ac,
  	fmt->bits_per_sample = bits_per_sample;
  	fmt->sample_rate = rate;
  	fmt->is_signed = 1;
@@ -162,7 +162,7 @@ index de0bd8f..afadc4e 100644
  	channel_mapping = fmt->channel_mapping;
  
 diff --git a/sound/soc/qcom/qdsp6/q6asm.h b/sound/soc/qcom/qdsp6/q6asm.h
-index 6fafda5..bc57140 100644
+index 6fafda5bd..bc57140ae 100644
 --- a/sound/soc/qcom/qdsp6/q6asm.h
 +++ b/sound/soc/qcom/qdsp6/q6asm.h
 @@ -114,7 +114,7 @@ int q6asm_media_format_block_multi_ch_pcm(struct audio_client *ac,

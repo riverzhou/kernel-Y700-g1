@@ -1,6 +1,8 @@
+From e9efe54a108379a15a04f0ed3ee7e80cdcefa5a6 Mon Sep 17 00:00:00 2001
 From: ShioUmiusi <i@seaslug.moe>
-Subject: [PATCH 2/5] usb: typec: mux: nb7vpq904m: stop touching the chip during removal
-
+Date: Tue, 22 Dec 2026 10:50:42 +0800
+Subject: [PATCH] usb: typec: mux: nb7vpq904m: stop touching the chip during
+ removal
 
 Unregistering the typec switch, mux and retimer makes the class emit a
 final state notification, which ends up in nb7vpq904m_set() and writes
@@ -16,8 +18,11 @@ Fixes: 88d8f3ac9c67 ("usb: typec: add support for the nb7vpq904m Type-C Linear R
 Cc: stable@vger.kernel.org  # 6.5+
 Signed-off-by: ShioUmiusi <i@seaslug.moe>
 ---
+ drivers/usb/typec/mux/nb7vpq904m.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
 diff --git a/drivers/usb/typec/mux/nb7vpq904m.c b/drivers/usb/typec/mux/nb7vpq904m.c
-index f989e00..ff3d6f6
+index cd76dff2a..a1f609968 100644
 --- a/drivers/usb/typec/mux/nb7vpq904m.c
 +++ b/drivers/usb/typec/mux/nb7vpq904m.c
 @@ -65,6 +65,8 @@ struct nb7vpq904m {
@@ -39,7 +44,7 @@ index f989e00..ff3d6f6
  	switch (nb7->mode) {
  	case TYPEC_STATE_SAFE:
  		regmap_write(nb7->regmap, GEN_DEV_SET_REG,
-@@ -489,6 +494,8 @@ static void nb7vpq904m_remove(struct i2c_client *client)
+@@ -490,6 +495,8 @@ static void nb7vpq904m_remove(struct i2c_client *client)
  {
  	struct nb7vpq904m *nb7 = i2c_get_clientdata(client);
  
@@ -48,3 +53,6 @@ index f989e00..ff3d6f6
  	typec_retimer_unregister(nb7->retimer);
  	typec_switch_unregister(nb7->sw);
  
+-- 
+2.43.0
+

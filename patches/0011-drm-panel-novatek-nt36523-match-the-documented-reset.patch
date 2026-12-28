@@ -1,7 +1,7 @@
-From e13ca0daff1bedc2d43db353817b1501081732a4 Mon Sep 17 00:00:00 2001
+From 8925f44f0d60422eec8524b09ffc02c558c18230 Mon Sep 17 00:00:00 2001
 From: ShioUmiusi <i@seaslug.moe>
 Date: Sat, 7 Nov 2026 05:29:32 +0800
-Subject: [PATCH 11/18] drm/panel: novatek-nt36523: match the documented reset
+Subject: [PATCH] drm/panel: novatek-nt36523: match the documented reset
  sequence
 
 nt36523_reset() drives two reset pulses (assert, release, assert, release) and
@@ -20,7 +20,7 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  1 file changed, 16 insertions(+), 8 deletions(-)
 
 diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36523.c b/drivers/gpu/drm/panel/panel-novatek-nt36523.c
-index 34b9123..23a2ae0 100644
+index 34b9123d3..23a2ae0f1 100644
 --- a/drivers/gpu/drm/panel/panel-novatek-nt36523.c
 +++ b/drivers/gpu/drm/panel/panel-novatek-nt36523.c
 @@ -983,14 +983,22 @@ static const struct panel_desc j606f_boe_desc = {
@@ -54,3 +54,6 @@ index 34b9123..23a2ae0 100644
  }
  
  static int nt36523_prepare(struct drm_panel *panel)
+-- 
+2.43.0
+

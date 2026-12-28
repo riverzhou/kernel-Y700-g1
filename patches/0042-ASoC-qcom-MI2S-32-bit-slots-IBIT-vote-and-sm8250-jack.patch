@@ -1,4 +1,4 @@
-From 07abc60413e4764dbe8efd7ae56c22c803f8287b Mon Sep 17 00:00:00 2001
+From 06d98ef4c853ffacb3d65273435088aece8c219d Mon Sep 17 00:00:00 2001
 From: Jiekai He <i@seaslug.moe>
 Date: Sun, 13 Dec 2026 14:36:25 +0800
 Subject: [PATCH] ASoC: qcom: SM8250 MI2S 32-bit slots, IBIT clock vote, jack
@@ -23,7 +23,7 @@ Signed-off-by: Jiekai He <i@seaslug.moe>
  4 files changed, 110 insertions(+), 43 deletions(-)
 
 diff --git a/sound/soc/codecs/cs35l45.c b/sound/soc/codecs/cs35l45.c
-index a032bb2..167fabf 100644
+index a032bb23b..167fabf05 100644
 --- a/sound/soc/codecs/cs35l45.c
 +++ b/sound/soc/codecs/cs35l45.c
 @@ -725,7 +725,8 @@ static int cs35l45_asp_hw_params(struct snd_pcm_substream *substream,
@@ -37,10 +37,10 @@ index a032bb2..167fabf 100644
  	if (cs35l45->slot_width)
  		asp_width = cs35l45->slot_width;
 diff --git a/sound/soc/qcom/common.c b/sound/soc/qcom/common.c
-index 587cd70..2fe40a8 100644
+index 6eb538b3f..06a72593e 100644
 --- a/sound/soc/qcom/common.c
 +++ b/sound/soc/qcom/common.c
-@@ -371,6 +371,14 @@ int qcom_snd_wcd_jack_setup(struct snd_soc_pcm_runtime *rtd,
+@@ -418,6 +418,14 @@ int qcom_snd_wcd_jack_setup(struct snd_soc_pcm_runtime *rtd,
  
  	switch (cpu_dai->id) {
  	case LPI_MI2S_RX_0:
@@ -56,7 +56,7 @@ index 587cd70..2fe40a8 100644
  	case TX_CODEC_DMA_TX_1:
  	case TX_CODEC_DMA_TX_2:
 diff --git a/sound/soc/qcom/qdsp6/q6afe-dai.c b/sound/soc/qcom/qdsp6/q6afe-dai.c
-index 9203456..13b0346 100644
+index 920345609..13b034663 100644
 --- a/sound/soc/qcom/qdsp6/q6afe-dai.c
 +++ b/sound/soc/qcom/qdsp6/q6afe-dai.c
 @@ -125,18 +125,79 @@ static int q6afe_usb_hw_params(struct snd_pcm_substream *substream,
@@ -165,7 +165,7 @@ index 9203456..13b0346 100644
  	if (rc < 0)
  		dev_err(dai->dev, "fail to close AFE port (%d)\n", rc);
 diff --git a/sound/soc/qcom/sm8250.c b/sound/soc/qcom/sm8250.c
-index 76dc3a3..ba93032 100644
+index 76dc3a3f4..ba93032d9 100644
 --- a/sound/soc/qcom/sm8250.c
 +++ b/sound/soc/qcom/sm8250.c
 @@ -16,8 +16,6 @@

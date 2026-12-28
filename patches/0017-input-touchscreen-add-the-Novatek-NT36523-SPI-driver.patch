@@ -1,7 +1,7 @@
-From 551e654669e491b115d6de029268492bb625bbda Mon Sep 17 00:00:00 2001
+From f1e17c668974cbb262593bf62a32ec4221c82c40 Mon Sep 17 00:00:00 2001
 From: ShioUmiusi <i@seaslug.moe>
 Date: Thu, 12 Nov 2026 01:55:01 +0800
-Subject: [PATCH 17/18] input: touchscreen: add the Novatek NT36523 SPI driver
+Subject: [PATCH] input: touchscreen: add the Novatek NT36523 SPI driver
 
 The Lenovo Legion Y700 (TB-9707F) has a Novatek NT36523W touch controller
 on SPI14 (0x880000).  This adds the driver and wires it into the build.
@@ -111,7 +111,7 @@ index 000000000..d16afc8f1
 +	nt36xxx_fw_update.o
 diff --git a/drivers/input/touchscreen/nt36523/nt36xxx.c b/drivers/input/touchscreen/nt36523/nt36xxx.c
 new file mode 100644
-index 000000000..de69b44d5
+index 000000000..2f9147f04
 --- /dev/null
 +++ b/drivers/input/touchscreen/nt36523/nt36xxx.c
 @@ -0,0 +1,2128 @@
@@ -2245,7 +2245,7 @@ index 000000000..de69b44d5
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/input/touchscreen/nt36523/nt36xxx.h b/drivers/input/touchscreen/nt36523/nt36xxx.h
 new file mode 100644
-index 000000000..3ad7d47b6
+index 000000000..d1f617634
 --- /dev/null
 +++ b/drivers/input/touchscreen/nt36523/nt36xxx.h
 @@ -0,0 +1,255 @@
@@ -2506,7 +2506,7 @@ index 000000000..3ad7d47b6
 +#endif /* _LINUX_NVT_TOUCH_H */
 diff --git a/drivers/input/touchscreen/nt36523/nt36xxx_fw_update.c b/drivers/input/touchscreen/nt36523/nt36xxx_fw_update.c
 new file mode 100644
-index 000000000..6aab1c021
+index 000000000..6542191df
 --- /dev/null
 +++ b/drivers/input/touchscreen/nt36523/nt36xxx_fw_update.c
 @@ -0,0 +1,843 @@
@@ -3749,3 +3749,6 @@ index 000000000..3f4195d63
 +	{.id = {0xFF, 0xFF, 0xFF, 0x76, 0x66, 0x03}, .mask = {0, 0, 0, 1, 1, 1},
 +		.mmap = &NT36676F_memory_map, .hwinfo = &NT36676F_hw_info}
 +};
+-- 
+2.43.0
+

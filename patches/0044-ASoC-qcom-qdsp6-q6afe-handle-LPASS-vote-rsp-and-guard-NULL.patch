@@ -1,4 +1,4 @@
-From daeb6019149ac4687b8a87cbd34e581da5d3848a Mon Sep 17 00:00:00 2001
+From 7145e053bc4bf7fc2bd52de612b6f310013b1cc3 Mon Sep 17 00:00:00 2001
 From: Jiekai He <i@seaslug.moe>
 Date: Sun, 13 Dec 2026 15:43:13 +0800
 Subject: [PATCH] ASoC: qcom: qdsp6: q6afe: handle LPASS vote/devote basic rsp
@@ -22,7 +22,7 @@ Signed-off-by: Jiekai He <i@seaslug.moe>
  1 file changed, 16 insertions(+)
 
 diff --git a/sound/soc/qcom/qdsp6/q6afe.c b/sound/soc/qcom/qdsp6/q6afe.c
-index 9ac51c3..aaf60be 100644
+index 9ac51c304..aaf60beab 100644
 --- a/sound/soc/qcom/qdsp6/q6afe.c
 +++ b/sound/soc/qcom/qdsp6/q6afe.c
 @@ -1038,6 +1038,13 @@ static int q6afe_callback(struct apr_device *adev, const struct apr_resp_pkt *da

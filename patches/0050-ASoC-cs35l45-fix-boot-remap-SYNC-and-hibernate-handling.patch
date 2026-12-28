@@ -1,4 +1,4 @@
-From aaef679bfb171558c59bded39aaa9685b86d3b60 Mon Sep 17 00:00:00 2001
+From a47556fccaf8b79339b4f30a1793f85bd5943b85 Mon Sep 17 00:00:00 2001
 From: River Zhou <riverzhou2000@163.com>
 Date: Wed, 23 Dec 2026 07:08:39 +0800
 Subject: [PATCH] ASoC: cs35l45: fix boot remap, SYNC and hibernate handling
@@ -10,8 +10,6 @@ Subject: [PATCH] ASoC: cs35l45: fix boot remap, SYNC and hibernate handling
 - add the optional "cirrus,firmware-uid" property so the two Y700
   amplifiers (spk1/spk2) pick their own firmware
 - skip the wm_adsp hibernate path unless the board allows it
-Signed-off-by: River Zhou <riverzhou2000@163.com>
-
 ---
  sound/soc/codecs/cs35l45-tables.c |  2 ++
  sound/soc/codecs/cs35l45.c        | 45 +++++++++++++++++++++++++++++--

@@ -1,7 +1,7 @@
-From 85a6b68a2f776cd70aecd5a4b9c06ccff90d43eb Mon Sep 17 00:00:00 2001
+From fbe9660bcd3dc4fefe571cf99061b66481d728f2 Mon Sep 17 00:00:00 2001
 From: ShioUmiusi <i@seaslug.moe>
 Date: Sat, 7 Nov 2026 05:29:32 +0800
-Subject: [PATCH 9/18] drm/msm/dsi: start video mode after the panel has been
+Subject: [PATCH] drm/msm/dsi: start video mode after the panel has been
  initialised
 
 The DSI bridge starts video mode in atomic_pre_enable(), which runs before
@@ -20,7 +20,7 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  1 file changed, 34 insertions(+), 13 deletions(-)
 
 diff --git a/drivers/gpu/drm/msm/dsi/dsi_manager.c b/drivers/gpu/drm/msm/dsi/dsi_manager.c
-index 71b59f1..c35991d 100644
+index 199cbfb67..1e59c6b32 100644
 --- a/drivers/gpu/drm/msm/dsi/dsi_manager.c
 +++ b/drivers/gpu/drm/msm/dsi/dsi_manager.c
 @@ -280,8 +280,6 @@ static void dsi_mgr_bridge_pre_enable(struct drm_bridge *bridge,
@@ -100,3 +100,6 @@ index 71b59f1..c35991d 100644
  	.atomic_post_disable = dsi_mgr_bridge_post_disable,
  	.mode_set = dsi_mgr_bridge_mode_set,
  	.mode_valid = dsi_mgr_bridge_mode_valid,
+-- 
+2.43.0
+

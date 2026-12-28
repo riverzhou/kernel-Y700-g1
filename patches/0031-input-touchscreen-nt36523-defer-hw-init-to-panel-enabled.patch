@@ -1,4 +1,4 @@
-From 2fa510b425678b8bcf0b35240d11cb350908a4e7 Mon Sep 17 00:00:00 2001
+From f2d609a47d0d89070a6c48fb3743142d6a5e3773 Mon Sep 17 00:00:00 2001
 From: Jiekai He <i@seaslug.moe>
 Date: Sun, 13 Dec 2026 07:06:38 +0800
 Subject: [PATCH] input: touchscreen: nt36523: defer HW init to DRM
@@ -31,7 +31,7 @@ Signed-off-by: Jiekai He <i@seaslug.moe>
  2 files changed, 72 insertions(+), 43 deletions(-)
 
 diff --git a/drivers/input/touchscreen/nt36523/nt36xxx.c b/drivers/input/touchscreen/nt36523/nt36xxx.c
-index de69b44d5..18476926d 100644
+index 2f9147f04..60b86f8af 100644
 --- a/drivers/input/touchscreen/nt36523/nt36xxx.c
 +++ b/drivers/input/touchscreen/nt36523/nt36xxx.c
 @@ -1288,7 +1288,6 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
@@ -249,7 +249,7 @@ index de69b44d5..18476926d 100644
  #endif
  
 diff --git a/drivers/input/touchscreen/nt36523/nt36xxx.h b/drivers/input/touchscreen/nt36523/nt36xxx.h
-index 3ad7d47b6..2aff25b0a 100644
+index d1f617634..5b5df88d8 100644
 --- a/drivers/input/touchscreen/nt36523/nt36xxx.h
 +++ b/drivers/input/touchscreen/nt36523/nt36xxx.h
 @@ -185,6 +185,7 @@ struct nvt_ts_data {

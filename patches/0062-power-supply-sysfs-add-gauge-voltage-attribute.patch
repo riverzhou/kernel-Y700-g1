@@ -1,9 +1,7 @@
-From 0bfcc82367121a00db82714be1719da134c0af70 Mon Sep 17 00:00:00 2001
+From 7d2235ed840cbf5aa4ac0659219a3af9b2fd8f64 Mon Sep 17 00:00:00 2001
 From: River Zhou <riverzhou2000@163.com>
 Date: Wed, 23 Dec 2026 18:10:18 +0800
 Subject: [PATCH] power: supply: add the missing GAUGE_VOLTAGE sysfs attribute
-
-Signed-off-by: River Zhou <riverzhou2000@163.com>
 
 ---
  drivers/power/supply/power_supply_sysfs.c | 1 +

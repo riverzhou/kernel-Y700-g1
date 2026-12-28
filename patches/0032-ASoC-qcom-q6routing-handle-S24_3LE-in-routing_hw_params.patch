@@ -1,4 +1,4 @@
-From 6083f91e80b7cabb3fe12c66196dfcffde7bc902 Mon Sep 17 00:00:00 2001
+From 68040d93a1650079abda07eb35ee14ec6baf7cce Mon Sep 17 00:00:00 2001
 From: Jiekai He <i@seaslug.moe>
 Date: Sun, 13 Dec 2026 09:11:02 +0800
 Subject: [PATCH] ASoC: qcom: q6routing: handle S24_3LE in routing_hw_params()

@@ -1,4 +1,4 @@
-From 6b7608ec7ce75870c54d33923a1be65bbcca4684 Mon Sep 17 00:00:00 2001
+From b794c58462ba8cbe1caf9468f856b6cec8b6a79c Mon Sep 17 00:00:00 2001
 From: Jiekai He <i@seaslug.moe>
 Date: Sun, 13 Dec 2026 14:36:24 +0800
 Subject: [PATCH] drm/msm/dsi: toggle 7nm PHY resync FIFO before panel init
@@ -21,7 +21,7 @@ Signed-off-by: Jiekai He <i@seaslug.moe>
  5 files changed, 38 insertions(+), 4 deletions(-)
 
 diff --git a/drivers/gpu/drm/msm/dsi/dsi.h b/drivers/gpu/drm/msm/dsi/dsi.h
-index 06401fc..d63a7be 100644
+index 06401fc00..d63a7bede 100644
 --- a/drivers/gpu/drm/msm/dsi/dsi.h
 +++ b/drivers/gpu/drm/msm/dsi/dsi.h
 @@ -141,6 +141,7 @@ struct msm_dsi_phy_clk_request {
@@ -33,7 +33,7 @@ index 06401fc..d63a7be 100644
  			struct msm_dsi_phy_clk_request *clk_req,
  			struct msm_dsi_phy_shared_timings *shared_timings);
 diff --git a/drivers/gpu/drm/msm/dsi/dsi_manager.c b/drivers/gpu/drm/msm/dsi/dsi_manager.c
-index 1e59c6b..082b1cf 100644
+index 1e59c6b32..082b1cf83 100644
 --- a/drivers/gpu/drm/msm/dsi/dsi_manager.c
 +++ b/drivers/gpu/drm/msm/dsi/dsi_manager.c
 @@ -240,6 +240,15 @@ static int dsi_mgr_bridge_power_on(struct drm_bridge *bridge)
@@ -66,7 +66,7 @@ index 1e59c6b..082b1cf 100644
  	if (!is_read && IS_SYNC_NEEDED()) {
  		if (id == DSI_0)
 diff --git a/drivers/gpu/drm/msm/dsi/phy/dsi_phy.c b/drivers/gpu/drm/msm/dsi/phy/dsi_phy.c
-index 1fb3899..e7815d6 100644
+index 1fb3899b8..e7815d69a 100644
 --- a/drivers/gpu/drm/msm/dsi/phy/dsi_phy.c
 +++ b/drivers/gpu/drm/msm/dsi/phy/dsi_phy.c
 @@ -734,6 +734,14 @@ void __exit msm_dsi_phy_driver_unregister(void)
@@ -85,7 +85,7 @@ index 1fb3899..e7815d6 100644
  			struct msm_dsi_phy_clk_request *clk_req,
  			struct msm_dsi_phy_shared_timings *shared_timings)
 diff --git a/drivers/gpu/drm/msm/dsi/phy/dsi_phy.h b/drivers/gpu/drm/msm/dsi/phy/dsi_phy.h
-index f5d3e80..d2277a9 100644
+index f5d3e806f..d2277a976 100644
 --- a/drivers/gpu/drm/msm/dsi/phy/dsi_phy.h
 +++ b/drivers/gpu/drm/msm/dsi/phy/dsi_phy.h
 @@ -21,6 +21,7 @@ struct msm_dsi_phy_ops {
@@ -97,7 +97,7 @@ index f5d3e80..d2277a9 100644
  };
  
 diff --git a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
-index 59a7403..319e4e9 100644
+index 59a740303..319e4e94f 100644
 --- a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
 +++ b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
 @@ -472,8 +472,13 @@ static void dsi_pll_disable_global_clk(struct dsi_pll_7nm *pll)

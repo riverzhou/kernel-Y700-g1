@@ -1,4 +1,4 @@
-From 686446af4e1d068e7c94f77cc21aa412ecc1a6d8 Mon Sep 17 00:00:00 2001
+From fb0d996d6e21c11b71daff53815d5085bb9e388b Mon Sep 17 00:00:00 2001
 From: Jiekai He <i@seaslug.moe>
 Date: Sun, 13 Dec 2026 09:13:15 +0800
 Subject: [PATCH] ASoC: qcom: common: set ignore_pmdown_time on DPCM frontends
@@ -26,7 +26,7 @@ Signed-off-by: Jiekai He <i@seaslug.moe>
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/sound/soc/qcom/common.c b/sound/soc/qcom/common.c
-index d9f256d51..587cd7034 100644
+index 83b745f61..6eb538b3f 100644
 --- a/sound/soc/qcom/common.c
 +++ b/sound/soc/qcom/common.c
 @@ -299,7 +299,6 @@ int qcom_snd_parse_of(struct snd_soc_card *card)

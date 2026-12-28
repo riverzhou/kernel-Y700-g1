@@ -1,4 +1,4 @@
-From 592e85b2ea974ca505966dd8f8a6fc413d5d6291 Mon Sep 17 00:00:00 2001
+From 6265e9e1d6c65dcfb2bd76b692d180626d3f7822 Mon Sep 17 00:00:00 2001
 From: River Zhou <riverzhou2000@163.com>
 Date: Wed, 23 Dec 2026 07:08:41 +0800
 Subject: [PATCH] power: supply: pm8150b: add the Y700 charger driver with the
@@ -12,8 +12,6 @@ The policy follows the stock DTBO: JEITA FCC/FV ranges (30 W profile),
 step charging, ADC ITERM and VBAT auto-recharge, the Lenovo EXFG
 battery-maintenance FV/recharge steps, the stock HC-mode ICL and the
 BC1.2 SDP/CDP/DCP current tiers.
-Signed-off-by: River Zhou <riverzhou2000@163.com>
-
 ---
  drivers/power/supply/qcom_pm8150b_charger.c | 594 +++++++++++++++++++-
  1 file changed, 567 insertions(+), 27 deletions(-)

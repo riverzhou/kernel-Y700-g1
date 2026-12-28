@@ -1,4 +1,4 @@
-From da395ced3fdb3ca6e5fdc316b584ca49633acb2e Mon Sep 17 00:00:00 2001
+From ce07dc2f4cd208a2090c786ab0b10ec7b838b5b7 Mon Sep 17 00:00:00 2001
 From: Jiekai He <i@seaslug.moe>
 Date: Fri, 11 Dec 2026 07:06:58 +0800
 Subject: [PATCH] ASoC: codecs: wcd938x: fix wrong RDAC HD2 register in HPHL
@@ -21,7 +21,7 @@ Signed-off-by: Jiekai He <i@seaslug.moe>
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/sound/soc/codecs/wcd938x.c b/sound/soc/codecs/wcd938x.c
-index 1c48335..511d700 100644
+index 9a9ea37ec..6b553eee2 100644
 --- a/sound/soc/codecs/wcd938x.c
 +++ b/sound/soc/codecs/wcd938x.c
 @@ -506,7 +506,7 @@ static int wcd938x_codec_hphl_dac_event(struct snd_soc_dapm_widget *w,

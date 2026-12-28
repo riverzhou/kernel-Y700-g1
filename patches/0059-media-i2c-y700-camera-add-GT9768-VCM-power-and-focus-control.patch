@@ -1,10 +1,8 @@
-From 03ca85ed0359f99e2ae0168fd1d99b664f2b2dd5 Mon Sep 17 00:00:00 2001
+From acf7df31fa2bdb058996126a34f2864181c7a316 Mon Sep 17 00:00:00 2001
 From: River Zhou <riverzhou2000@163.com>
 Date: Wed, 23 Dec 2026 13:32:49 +0800
 Subject: [PATCH] media: i2c: y700-camera: add GT9768 VCM power and focus
  control
-
-Signed-off-by: River Zhou <riverzhou2000@163.com>
 
 ---
  drivers/media/i2c/y700-camera.c | 103 +++++++++++++++++++++++++++++++-

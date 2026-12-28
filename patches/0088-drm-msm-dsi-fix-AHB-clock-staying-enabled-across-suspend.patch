@@ -1,4 +1,4 @@
-From 56c59d8a778f1bff503ad6d8340d171bb56f82f3 Mon Sep 17 00:00:00 2001
+From 9df230ffdef7ef969a85c20b11dd139c964b9abb Mon Sep 17 00:00:00 2001
 From: Arpit Saini <arpit.saini@oss.qualcomm.com>
 Date: Tue, 6 Oct 2026 18:43:53 +0530
 Subject: [PATCH] drm/msm/dsi: fix AHB clock staying enabled across suspend

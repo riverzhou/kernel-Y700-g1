@@ -1,4 +1,16 @@
-# 全量内核补丁与配置审计（YRB2 / r8）
+# 全量内核补丁与配置审计（YRB3 / r9，含 r8 审计历史）
+
+> **2026-12-28 7.3.11 更新**：已把 YRB2/r8 的补丁系列 rebase 到 Linux **7.3.11**，
+> 新正式版为 **YRB3 / r9**（`7.3.11-y700-rb3 #1`，tag `y700-7.3.11-r9` /
+> `y700-7.3.11-recovery-baseline3`）。0075 fastrpc 已在上游 7.3.11，重放时跳过；
+> 其余 103 个提交按原语义重放。82 个 patch 文件已从 7.3.11 提交重新导出；
+> 0019/0027/0072–0074/0075 保留为历史/未应用说明。官方配置改为
+> `kernel/config/y700-rb3.config`，并关闭 `DEBUG_INFO`/`DEBUG_FS`
+> （`CONFIG_DEBUG_INFO_NONE=y`、`# CONFIG_DEBUG_INFO is not set`、
+> `# CONFIG_DEBUG_FS is not set`）。r9 构建 Image SHA256
+> `59a00fa314cc39b91fe5e79b9e74729173483c5aba5f1b8e0413e43ce7578c23`，boot
+> `acab1dbadbfc22036f86b158c4644b9180b4dcc7e2ef90252d2d5a691b782767`，vmlinux 68M
+> 且无 debug sections。下面保留 r8 的完整审计记录作为历史依据。
 
 > 审计时间：2026-12-28。范围：`patches/*.patch`（88 个文件）、
 > `kernel/config/y700-rb2.config`（唯一正式配置）、WSL 最终分支

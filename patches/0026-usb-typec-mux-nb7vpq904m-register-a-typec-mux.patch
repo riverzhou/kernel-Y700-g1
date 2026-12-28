@@ -1,5 +1,8 @@
+From ff6d1b39a2613dbe7c71423a85b957fa33018634 Mon Sep 17 00:00:00 2001
 From: ShioUmiusi <i@seaslug.moe>
-Subject: [PATCH] usb: typec: mux: nb7vpq904m: register a typec mux so mode changes reach the redriver
+Date: Tue, 22 Dec 2026 10:50:42 +0800
+Subject: [PATCH] usb: typec: mux: nb7vpq904m: register a typec mux so mode
+ changes reach the redriver
 
 The nb7vpq904m sits between the USB-C connector and the qmpphy on this
 board.  For the mode the port negotiates to reach the redriver, the driver
@@ -15,9 +18,11 @@ independent implementation kept for this board.
 
 Signed-off-by: ShioUmiusi <i@seaslug.moe>
 ---
+ drivers/usb/typec/mux/nb7vpq904m.c | 39 ++++++++++++++++++++++++++++++
+ 1 file changed, 39 insertions(+)
 
 diff --git a/drivers/usb/typec/mux/nb7vpq904m.c b/drivers/usb/typec/mux/nb7vpq904m.c
-index 6cfd6ca33..494133031 100644
+index 10630c36a..f3d5f7d00 100644
 --- a/drivers/usb/typec/mux/nb7vpq904m.c
 +++ b/drivers/usb/typec/mux/nb7vpq904m.c
 @@ -77,6 +77,7 @@ struct nb7vpq904m {
@@ -65,7 +70,7 @@ index 6cfd6ca33..494133031 100644
  	struct nb7vpq904m *nb7;
  	int ret;
  
-@@ -583,8 +607,22 @@ static int nb7vpq904m_probe(struct i2c_client *client)
+@@ -584,8 +608,22 @@ static int nb7vpq904m_probe(struct i2c_client *client)
  		goto err_switch_unregister;
  	}
  
@@ -88,7 +93,7 @@ index 6cfd6ca33..494133031 100644
  err_switch_unregister:
  	typec_switch_unregister(nb7->sw);
  
-@@ -608,6 +646,7 @@ static void nb7vpq904m_remove(struct i2c_client *client)
+@@ -609,6 +647,7 @@ static void nb7vpq904m_remove(struct i2c_client *client)
  
  	nb7->removing = true;
  
@@ -96,3 +101,6 @@ index 6cfd6ca33..494133031 100644
  	typec_retimer_unregister(nb7->retimer);
  	typec_switch_unregister(nb7->sw);
  
+-- 
+2.43.0
+

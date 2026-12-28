@@ -1,7 +1,7 @@
-From 82dbd09a4910f3e27969adccd2e24f85fd21eb03 Mon Sep 17 00:00:00 2001
+From f762a87c270d899e96f7ff92282e91a65d1d6ef9 Mon Sep 17 00:00:00 2001
 From: Jiekai He <i@seaslug.moe>
 Date: Thu, 10 Dec 2026 22:21:42 +0800
-Subject: [PATCH 1/2] drm/msm/dsi/phy: 7nm: configure slave PHY clock dividers
+Subject: [PATCH] drm/msm/dsi/phy: 7nm: configure slave PHY clock dividers
  before PLL start
 
 In bonded dual-DSI mode, msm_dsi_phy_enable() resets both PHYs and then
@@ -34,10 +34,10 @@ Signed-off-by: Jiekai He <i@seaslug.moe>
  1 file changed, 17 insertions(+), 3 deletions(-)
 
 diff --git a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
-index 9f4383222..1183a227f 100644
+index 43f9182a3..59a740303 100644
 --- a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
 +++ b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
-@@ -533,6 +533,20 @@ static int dsi_pll_7nm_vco_prepare(struct clk_hw *hw)
+@@ -500,6 +500,20 @@ static int dsi_pll_7nm_vco_prepare(struct clk_hw *hw)
  	if (pll_7nm->slave)
  		dsi_pll_enable_pll_bias(pll_7nm->slave);
  
@@ -58,7 +58,7 @@ index 9f4383222..1183a227f 100644
  	/* Start PLL */
  	writel(BIT(0), pll_7nm->phy->base + REG_DSI_7nm_PHY_CMN_PLL_CNTRL);
  
-@@ -758,9 +772,9 @@ static int dsi_7nm_set_usecase(struct msm_dsi_phy *phy)
+@@ -721,9 +735,9 @@ static int dsi_7nm_set_usecase(struct msm_dsi_phy *phy)
  
  /*
   * The post dividers and mux clocks are created using the standard divider and

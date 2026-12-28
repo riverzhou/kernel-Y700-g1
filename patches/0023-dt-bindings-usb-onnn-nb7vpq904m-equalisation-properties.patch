@@ -1,6 +1,8 @@
+From ed57a239caf10dff36e0e344e878964872a030a0 Mon Sep 17 00:00:00 2001
 From: ShioUmiusi <i@seaslug.moe>
-Subject: [PATCH 4/5] dt-bindings: usb: onnn,nb7vpq904m: document equalisation properties
-
+Date: Tue, 22 Dec 2026 10:50:42 +0800
+Subject: [PATCH] dt-bindings: usb: onnn,nb7vpq904m: document equalisation
+ properties
 
 Document the optional per port settings of the redriver equaliser:
 onnn,eq, onnn,flat-gain, onnn,output-comp and onnn,loss-match, plus a
@@ -9,8 +11,11 @@ default for that port.
 
 Signed-off-by: ShioUmiusi <i@seaslug.moe>
 ---
+ .../bindings/usb/onnn,nb7vpq904m.yaml         | 82 +++++++++++++++++++
+ 1 file changed, 82 insertions(+)
+
 diff --git a/Documentation/devicetree/bindings/usb/onnn,nb7vpq904m.yaml b/Documentation/devicetree/bindings/usb/onnn,nb7vpq904m.yaml
-index 25fab5f..0e89290
+index 25fab5fdc..11b9caf8e 100644
 --- a/Documentation/devicetree/bindings/usb/onnn,nb7vpq904m.yaml
 +++ b/Documentation/devicetree/bindings/usb/onnn,nb7vpq904m.yaml
 @@ -20,6 +20,86 @@ properties:
@@ -109,3 +114,6 @@ index 25fab5f..0e89290
              ports {
                  #address-cells = <1>;
                  #size-cells = <0>;
+-- 
+2.43.0
+

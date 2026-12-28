@@ -1,4 +1,4 @@
-From 621f4355bdeb286ed4c6691536e00892ee828da0 Mon Sep 17 00:00:00 2001
+From 349bdf177b675515c07b12910fe166bec8700be7 Mon Sep 17 00:00:00 2001
 From: Jiekai He <i@seaslug.moe>
 Date: Mon, 14 Dec 2026 06:05:04 +0800
 Subject: [PATCH] usb: typec: qcom-pmic-typec: write TYPEC_MODE_CFG and hold

@@ -1,8 +1,8 @@
-From c04edf4587d16ee4cf02b22fdebeb31aa37450c3 Mon Sep 17 00:00:00 2001
+From d9ab31c1ee5915f93092de5bf73eb85d8949312f Mon Sep 17 00:00:00 2001
 From: ShioUmiusi <i@seaslug.moe>
 Date: Sat, 7 Nov 2026 05:29:32 +0800
-Subject: [PATCH 10/18] drm/msm/dsi: keep the video engine down across a
- controller reset
+Subject: [PATCH] drm/msm/dsi: keep the video engine down across a controller
+ reset
 
 dsi_sw_reset() reads DSI_CTRL, toggles the reset, then writes the value it
 read straight back. When Linux takes over a display the bootloader already
@@ -19,9 +19,11 @@ re-enables the video path until the next mode set.
 
 Signed-off-by: ShioUmiusi <i@seaslug.moe>
 ---
+ drivers/gpu/drm/msm/dsi/dsi_host.c | 23 +++++++++++++++++++----
+ 1 file changed, 19 insertions(+), 4 deletions(-)
 
 diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
-index 23aecf4..e5995f0 100644
+index 0245843c2..20b1295f1 100644
 --- a/drivers/gpu/drm/msm/dsi/dsi_host.c
 +++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
 @@ -1135,7 +1135,13 @@ static void dsi_timing_setup(struct msm_dsi_host *msm_host, bool is_bonded_dsi)
@@ -55,7 +57,7 @@ index 23aecf4..e5995f0 100644
  		dsi_write(msm_host, REG_DSI_CTRL, ctrl);
  		wmb();	/* make sure dsi controller enabled again */
  	}
-@@ -1582,7 +1597,7 @@ static void dsi_err_worker(struct work_struct *work)
+@@ -1584,7 +1599,7 @@ static void dsi_err_worker(struct work_struct *work)
  
  	pr_err_ratelimited("%s: status=%x\n", __func__, status);
  	if (status & DSI_ERR_STATE_MDP_FIFO_UNDERFLOW)
@@ -64,7 +66,7 @@ index 23aecf4..e5995f0 100644
  
  	/* It is safe to clear here because error irq is disabled. */
  	msm_host->err_work_state = 0;
-@@ -2474,7 +2489,7 @@ int msm_dsi_host_disable(struct mipi_dsi_host *host)
+@@ -2476,7 +2491,7 @@ int msm_dsi_host_disable(struct mipi_dsi_host *host)
  	 * the cmd engine will be blocked.
  	 * Reset to disable video engine so that we can send off cmd.
  	 */
@@ -73,7 +75,7 @@ index 23aecf4..e5995f0 100644
  
  	return 0;
  }
-@@ -2537,7 +2552,7 @@ int msm_dsi_host_power_on(struct mipi_dsi_host *host,
+@@ -2539,7 +2554,7 @@ int msm_dsi_host_power_on(struct mipi_dsi_host *host,
  	}
  
  	dsi_timing_setup(msm_host, is_bonded_dsi);
@@ -82,3 +84,6 @@ index 23aecf4..e5995f0 100644
  	dsi_ctrl_enable(msm_host, phy_shared_timings, phy);
  
  	msm_host->power_on = true;
+-- 
+2.43.0
+

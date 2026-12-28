@@ -1,4 +1,4 @@
-From ac16bd316a668597d648d1b544051442a114d37a Mon Sep 17 00:00:00 2001
+From 86f11bf80b00deaf8cb86922184406dbca6f14ca Mon Sep 17 00:00:00 2001
 From: River Zhou <riverzhou2000@163.com>
 Date: Sun, 27 Dec 2026 10:38:06 +0800
 Subject: [PATCH] drm/atomic-helper: hold modeset locks while resetting modes
@@ -10,8 +10,6 @@ drm_atomic_helper_resume() calls it before acquiring the modeset locks, so
 a concurrent atomic commit can observe or use state that resume is
 replacing. Move the reset inside the DRM_MODESET_LOCK_ALL_BEGIN() block to
 serialize it with atomic commits.
-Signed-off-by: River Zhou <riverzhou2000@163.com>
-
 ---
  drivers/gpu/drm/drm_atomic_helper.c | 3 +--
  1 file changed, 1 insertion(+), 2 deletions(-)

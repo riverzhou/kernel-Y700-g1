@@ -1,11 +1,9 @@
-From 0934a0ed211d97ab7aeb190596ad23c15008f3b3 Mon Sep 17 00:00:00 2001
+From 4a217019ecb73ebb88786663fae8d6347cf058b0 Mon Sep 17 00:00:00 2001
 From: River Zhou <riverzhou2000@163.com>
 Date: Wed, 23 Dec 2026 08:38:33 +0800
-Subject: [PATCH 56/56] arm64: dts: qcom: y700: enable SLPI, CDSP and Venus
+Subject: [PATCH] arm64: dts: qcom: y700: enable SLPI, CDSP and Venus
 
 SLPI hosts the Snapdragon Sensor Core used by libssc and iio-sensor-proxy. CDSP and Venus are needed for the camera/compute and Iris decode paths. All three use firmware already present in the initramfs/rootfs.
-Signed-off-by: River Zhou <riverzhou2000@163.com>
-
 ---
  arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi | 12 ++++++------
  1 file changed, 6 insertions(+), 6 deletions(-)

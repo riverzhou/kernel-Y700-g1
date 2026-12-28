@@ -1,9 +1,12 @@
 # Kernel config
 
-Only **`y700-rb2.config`** is the official configuration for the current
-**Y700 Recovery Baseline 2 (YRB2) / r8** release. It is the exact
-`olddefconfig`-resolved configuration used to build r8, including
-`CONFIG_LOCALVERSION="-y700-rb2"`.
+Only **`y700-rb3.config`** is the official configuration for the current
+**Y700 Recovery Baseline 3 (YRB3) / r9** release. It is the exact
+`olddefconfig`-resolved configuration used to build r9, including
+`CONFIG_LOCALVERSION="-y700-rb3"`, `CONFIG_DEBUG_INFO_NONE=y`,
+`# CONFIG_DEBUG_INFO is not set`, and `# CONFIG_DEBUG_FS is not set`.
+The build retains `CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y` and ThinLTO;
+it is not an O3/PGO/BOLT build.
 
 The old `y700-abl-lean.config`, `y700-display.config`,
 `y700-old-display-prev.config`, and `y700-old-26patch.config` files are

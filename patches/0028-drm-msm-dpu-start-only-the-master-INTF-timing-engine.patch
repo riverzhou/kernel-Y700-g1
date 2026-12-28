@@ -1,4 +1,4 @@
-From 809f5847d8f17ea89445a8a593fea59e751faae6 Mon Sep 17 00:00:00 2001
+From 07d02227d5d82ec2eb0021d5a7acaca12eb96157 Mon Sep 17 00:00:00 2001
 From: Jiekai He <i@seaslug.moe>
 Date: Tue, 8 Dec 2026 06:55:46 +0000
 Subject: [PATCH] drm/msm/dpu: start only the master INTF timing engine for
