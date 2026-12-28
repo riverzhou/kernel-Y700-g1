@@ -5328,6 +5328,7 @@ SAMPLE_DONE 07:07:37
 - **post-off wait 候选已构建/刷入/开测**：Image `cdacc6038df5ceef1b41bfe7cf8db3f30120ebfa504700fbe2b3b8d00d51f668`，boot `artifacts/boot/boot-y700-7.3.10-postoff-wait.img` SHA256 `0aa5934dc3580a638c8e5c085804ae365aa3a7d8940207290fa32703ee2e1170`；10:08 只写 boot_a，真实重启 uname `7.3.10-y700 #1`（10:08:24 构建），DPMS On/bright102，电池 81% Discharging。10:09 起 `y700-a-postoff-wait-sleep5-run`：alarm +5s、sleep3、75 轮。
 - **post-off wait 300ms 结果：75 轮中前 74 轮通过，第 75 轮 A1 timeout（nf=1,wdt=0）**。10:22:10，succ=75，`buf[1]=0xA1,0x66`、`firmware not NORMAL_RUN`；dmesg 有 75 次 `post-off TDDI settle wait 300ms`（回调确实执行）。日志 `work/a-type-hw-postoff-wait-sleep5/`。**比 baseline cycle6 大幅延长，说明 panel off 后等 TDDI 深睡握手的方向接近根因**，但 300ms 不足以保证 75 全过。
 - **新候选 `y700-a-postoff-wait500`**：同一时间变量，仅把 `panel_unpreparing` 的等待从 300ms 提到 500ms，构建中；若通过 75 轮则得到短休眠修复候选（仍需长休眠/多次复跑验证）。
+- **500ms 候选已构建/刷入/开测**：Image `475952cab3bca4a60338096c8b94da45b9bf04de89c55e6fc1262df1ae6452e1`，boot `artifacts/boot/boot-y700-7.3.10-postoff-wait500.img` SHA256 `11350021297183b8bd7158afee98a791e62bcae968939b67b368e3bb422fd1ab`；10:29 只写 boot_a，真实重启 uname `7.3.10-y700 #1`（10:29:17 构建），DPMS On/bright102，电池 79% Discharging。10:30 起 `y700-a-postoff-wait500-sleep5-run`：alarm +5s、sleep3、75 轮。
 - **08:11 已回滚设备到安全 baseline #164**（`artifacts/boot/boot-y700-7.3.10-s2idleb1.img`）：真实重启 uname `7.3.10-y700 #164`，DPMS On，brightness 102，无 active `y700-a-*` unit，电池 92% Discharging。A 型未解决，不再用 vendor1（其 150/75 通过是运气）。
 
 ### 2026-12-28 08:11 A 型最终分析摘要（当前证据）
