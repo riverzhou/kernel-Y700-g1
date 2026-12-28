@@ -25,7 +25,7 @@ index f619d984d..7a0fa67b1 100644
 +	 * NORMAL_RUN waits for REK baseline; 500ms occasionally misses it and
 +	 * triggers a reinit that then races with the next system suspend.
 +	 */
-+	int32_t retry_max = (check_reset_state == RESET_STATE_INIT) ? 10 : 200;
++	s32 retry_max = (check_reset_state == RESET_STATE_INIT) ? 10 : 200;
  
  	//---set xdata index to EVENT BUF ADDR---
  	nvt_set_page(ts->mmap->EVENT_BUF_ADDR | EVENT_MAP_RESET_COMPLETE);
