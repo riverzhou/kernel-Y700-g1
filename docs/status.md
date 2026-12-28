@@ -5323,6 +5323,8 @@ SAMPLE_DONE 07:07:37
 - **新诊断候选 `y700-a-no-sleepcmd`**：为检验短休眠是否由 touch 的 `HOST_CMD 0x11` 深睡/恢复状态机造成，在 `nvt_ts_suspend` 的 else 分支**跳过 0x11 写入**（仍关 IRQ、仍不启用 gesture wake；resume 仍 `nvt_update_firmware` + 等 NORMAL_RUN）。如果 alarm5/sleep3 短休眠因此通过，说明 0x11 深睡路径是长短休眠差异的关键；如果仍失败，排除 0x11。`build-a-no-sleepcmd` 构建中。
 - **no-0x11 候选已构建/刷入/开测**：Image `10ece034371be452526d59620b80efcb0e033d63fb3bdd71251e5c403889dc7c`，boot `artifacts/boot/boot-y700-7.3.10-no-sleepcmd.img` SHA256 `00e38c52d42f2c2569b590f88fcd4b71c7ea6090f561145e4fe0e5b2bf57a8b6`；09:53 只写 boot_a，真实重启 uname `7.3.10-y700 #1`（09:52:57 构建），DPMS On/bright102，电池 83% Discharging。09:54 起 `y700-a-no-sleepcmd-sleep5-run`：alarm +5s、sleep3、75 轮。
 - **no-0x11 结果：cycle24 A1 timeout，失败**（09:58:04，succ=24，nf=1，wdt=0；`buf[1]=0xA1,0x66`、`firmware not NORMAL_RUN`）。日志 `work/a-type-hw-no-sleepcmd-sleep5/`。跳过 touch 0x11 深睡命令不能修复短休眠，**0x11 深睡/恢复状态机不是唯一/主要原因**；09:58 已回滚 baseline #164。长短休眠差异仍在 TDDI/显示/电源侧；继续做代码/时序审计。
+- **fw-semantics 的 0x2FEF6/EC 结论**：ILM 没有第三方写 0xEC；只有 `sub_E3AE` 在 2296()==0 时写 0xEC；现场 gp1131=1 时它自旋等硬件/DMA/另一核给 EC，且**无超时**；0x11 handler 会等 **两次** 0xEC。`0xEC` 是 mailbox 完成 ack；0x11 handler 没有配对的 24C2 请求，只能由 TDDI 状态决定。host 在 panel off 后没有等待点；在 `panel_disabling` 阶段等会死等，因为 panel disable 还没发。建议在 panel off 之后的 `panel_unpreparing` 路径等待。
+- **新候选 `y700-a-postoff-wait`**：在 touch follower 增加 `panel_unpreparing` 回调（panel off 之后），等待 300ms 后返回，给 TDDI 深睡握手完成时间；用于检验“短休眠 resume 太早”的时序假设。`build-a-postoff-wait` 构建中。
 - **08:11 已回滚设备到安全 baseline #164**（`artifacts/boot/boot-y700-7.3.10-s2idleb1.img`）：真实重启 uname `7.3.10-y700 #164`，DPMS On，brightness 102，无 active `y700-a-*` unit，电池 92% Discharging。A 型未解决，不再用 vendor1（其 150/75 通过是运气）。
 
 ### 2026-12-28 08:11 A 型最终分析摘要（当前证据）
