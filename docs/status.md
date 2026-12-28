@@ -5310,6 +5310,7 @@ SAMPLE_DONE 07:07:37
 - 用户提醒“BUG 和时间有关”是线索。136A 都在 panel prepare 后约 **1.05–1.27s** 触发，可能指向 TDDI watchdog/心跳或显示同步超时，而非随机电源噪声。
 - fw-semantics 解码 136A 前 FW_HISTORY 环：`E1 31 0F 10 02 51 B2 B3 43 2B` 中的 `E1/31/0F/10/02` 是 REK/主循环事件，`51` 是 sub_85B0 主循环状态变化，`B2/B3` 是 10CE 异步 ISR，`43` 是 10E4C 状态处理出口；**都是正常 touch 流程**，136A 只是异步落到其后的 fatal interrupt，不能由环推出显示/时钟代码。环上无 display/clock/power 代码。下一步按时间线索验证“原厂 runtime fps120/同步命令”而不是只看 init 值。
 - **新候选 `y700-a-fps120-post`**：之前只把 Y700 init 的 0x26/0x01 0xb0→0x30，未在 display on 后真正发送 vendor runtime fps120 DCS。现在从 baseline #164 重新做：保持 init 不变，在 `y700_init_sequence` 的 DCS 0x29 + msleep10 之后补发 `page 0x2a/0x23=0x0d` + `page 0x26/0x01=0x30`（原厂 `sde_encoder_kickoff` 的 fps120-command 时序）。`build-a-fps120-post` 构建中；如果 136A 是 TDDI 等待 ~1s 的同步/心跳，这个候选应能改善。
+- **runtime fps120 post 候选已构建/刷入/开测**：Image `6e8c40e81b65141b3a2bebcc3d1b768395959a66b40fd14e0a174d6453b74784`，boot `artifacts/boot/boot-y700-7.3.10-fps120-post.img` SHA256 `556f84f906a36788e25149f30faeea4e7f4920a3153f321ce45c9b6b27f006cb`；09:04 只写 boot_a，真实重启 uname `7.3.10-y700 #1`（09:03:37 构建），DPMS On/bright102，电池 88% Discharging。09:05 起 `y700-a-fps120-post-sleep5-run`：alarm +5s、sleep3、75 轮。
 - **08:11 已回滚设备到安全 baseline #164**（`artifacts/boot/boot-y700-7.3.10-s2idleb1.img`）：真实重启 uname `7.3.10-y700 #164`，DPMS On，brightness 102，无 active `y700-a-*` unit，电池 92% Discharging。A 型未解决，不再用 vendor1（其 150/75 通过是运气）。
 
 ### 2026-12-28 08:11 A 型最终分析摘要（当前证据）
