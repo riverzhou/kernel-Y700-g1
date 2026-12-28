@@ -1,3 +1,4 @@
+From e61703da5700d12e6a0de974c6b77be769357285 Mon Sep 17 00:00:00 2001
 From: ShioUmiusi <i@seaslug.moe>
 Date: Sat, 21 Nov 2026 00:20:32 +0800
 Subject: [PATCH] power: supply: qcom_smbx: add SMB5 (PM8150B) support with a
@@ -32,9 +33,12 @@ under a 5.5 minute GPU load.
 
 Signed-off-by: ShioUmiusi <i@seaslug.moe>
 ---
- drivers/power/supply/Kconfig     |   8 +++---
- drivers/power/supply/qcom_smbx.c |  1203
- 2 files changed, 1203 insertions(+), 134 deletions(-)
+ drivers/power/supply/Kconfig     |    8 +-
+ drivers/power/supply/qcom_smbx.c | 1317 +++++++++++++++++++++++++++---
+ 2 files changed, 1197 insertions(+), 128 deletions(-)
+
+diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
+index b9b7e666f..a7dc3e5eb 100644
 --- a/drivers/power/supply/Kconfig
 +++ b/drivers/power/supply/Kconfig
 @@ -1173,13 +1173,13 @@ config BATTERY_CHARGER_SURFACE_RT
@@ -55,6 +59,8 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  
  config CHARGER_QCOM_PM8150B
  	tristate "Qualcomm PM8150B SMB5 charger driver"
+diff --git a/drivers/power/supply/qcom_smbx.c b/drivers/power/supply/qcom_smbx.c
+index 67fdb4335..a2c6ca5e0 100644
 --- a/drivers/power/supply/qcom_smbx.c
 +++ b/drivers/power/supply/qcom_smbx.c
 @@ -23,6 +23,13 @@
@@ -234,16 +240,15 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  };
  
  struct smb_init_register {
-@@ -370,6 +401,8 @@
- 	u8 mask;
+@@ -371,13 +402,22 @@ struct smb_init_register {
  	u8 val;
  };
-+
-+struct smb_match_data;
  
++struct smb_match_data;
++
  /**
   * struct smb_chip - smb chip structure
-@@ -377,7 +410,14 @@
+  * @dev:		Device reference for power_supply
   * @name:		The platform device name
   * @base:		Base address for smb registers
   * @regmap:		Register map
@@ -259,7 +264,7 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
   * @status_change_work: Worker to handle plug/unplug events
   * @cable_irq:		USB plugin IRQ
   * @wakeup_enabled:	If the cable IRQ will cause a wakeup
-@@ -390,16 +430,49 @@
+@@ -390,18 +430,51 @@ struct smb_chip {
  	const char *name;
  	unsigned int base;
  	struct regmap *regmap;
@@ -291,8 +296,8 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  
 +	struct power_supply_battery_info *batt_info;
  	struct power_supply *chg_psy;
-+};
-+
+ };
+ 
 +struct smb_match_data {
 +	const char *name;
 +	enum smb_generation gen;
@@ -307,10 +312,12 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
 +	u16 icl_status;
 +	unsigned int usbin_current_scale;
 +	const struct smb_init_register *init_seq;
- };
- 
++};
++
  static enum power_supply_property smb_properties[] = {
-@@ -412,14 +485,134 @@
+ 	POWER_SUPPLY_PROP_MANUFACTURER,
+ 	POWER_SUPPLY_PROP_MODEL_NAME,
+@@ -412,14 +485,134 @@ static enum power_supply_property smb_properties[] = {
  	POWER_SUPPLY_PROP_HEALTH,
  	POWER_SUPPLY_PROP_ONLINE,
  	POWER_SUPPLY_PROP_USB_TYPE,
@@ -318,7 +325,7 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
 +	POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD,
 +	POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR,
  };
-+
+ 
 +/*
 + * 只读模式：默认不碰任何充电寄存器。
 + * probe 里 SMB5 的 bring-up 会先 suspend USB 输入、关充电、再按 PMIC 表写限值，
@@ -435,7 +442,7 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
 +	if (sample_ms)
 +		schedule_delayed_work(&sample_work, msecs_to_jiffies(sample_ms));
 +}
- 
++
  static int smb_get_prop_usb_online(struct smb_chip *chip, int *val)
  {
  	unsigned int stat;
@@ -446,7 +453,7 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  	if (rc < 0) {
  		dev_err(chip->dev, "Couldn't read power path status: %d\n", rc);
  		return rc;
-@@ -474,9 +667,80 @@
+@@ -474,9 +667,80 @@ static int smb_apsd_get_charger_type(struct smb_chip *chip, int *val)
  	return 0;
  }
  
@@ -528,7 +535,7 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  	int usb_online = 0;
  	int rc;
  
-@@ -486,49 +750,36 @@
+@@ -486,49 +750,36 @@ static int smb_get_prop_status(struct smb_chip *chip, int *val)
  		return rc;
  	}
  
@@ -554,7 +561,8 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  	}
  
 -	stat[0] = stat[0] & BATTERY_CHARGER_STATUS_MASK;
--
++	stat &= BATTERY_CHARGER_STATUS_MASK;
+ 
 -	switch (stat[0]) {
 -	case TRICKLE_CHARGE:
 -	case PRE_CHARGE:
@@ -574,8 +582,6 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
 -		*val = POWER_SUPPLY_STATUS_UNKNOWN;
 -		return rc;
 -	}
-+	stat &= BATTERY_CHARGER_STATUS_MASK;
-+
 +	return smb_map_charge_status(chip, stat, val);
  }
  
@@ -591,7 +597,7 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  	return rc;
  }
  
-@@ -536,12 +787,13 @@
+@@ -536,12 +787,13 @@ static int smb_set_current_limit(struct smb_chip *chip, unsigned int val)
  {
  	unsigned char val_raw;
  
@@ -608,24 +614,23 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  
  	return regmap_write(chip->regmap, chip->base + USBIN_CURRENT_LIMIT_CFG,
  			    val_raw);
-@@ -602,12 +854,10 @@
+@@ -602,12 +854,10 @@ static void smb_status_change_work(struct work_struct *work)
  static int smb_get_iio_chan(struct smb_chip *chip, struct iio_channel *chan,
  			     int *val)
  {
 -	int rc;
 -	union power_supply_propval status;
--
++	int rc, status;
+ 
 -	rc = power_supply_get_property(chip->chg_psy, POWER_SUPPLY_PROP_STATUS,
 -				       &status);
 -	if (rc < 0 || status.intval != POWER_SUPPLY_STATUS_CHARGING) {
-+	int rc, status;
-+
 +	rc = smb_get_prop_status(chip, &status);
 +	if (rc < 0 || status != POWER_SUPPLY_STATUS_CHARGING) {
  		*val = 0;
  		return 0;
  	}
-@@ -620,7 +870,61 @@
+@@ -620,7 +870,61 @@ static int smb_get_iio_chan(struct smb_chip *chip, struct iio_channel *chan,
  	return iio_read_channel_processed(chan, val);
  }
  
@@ -688,7 +693,7 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  {
  	int rc;
  	unsigned int stat;
-@@ -632,25 +936,32 @@
+@@ -632,25 +936,32 @@ static int smb_get_prop_health(struct smb_chip *chip, int *val)
  		return rc;
  	}
  
@@ -713,8 +718,10 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
 +	else if (stat & SMB2_BAT_TEMP_STATUS_HOT_SOFT_LIMIT_BIT)
  		*val = POWER_SUPPLY_HEALTH_WARM;
 -		return 0;
+-	default:
 +	else
-+		*val = POWER_SUPPLY_HEALTH_GOOD;
+ 		*val = POWER_SUPPLY_HEALTH_GOOD;
+-		return 0;
 +
 +	return 0;
 +}
@@ -726,15 +733,13 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
 +		return smb2_get_prop_health(chip, val);
 +	case SMB5:
 +		return smb5_get_prop_health(chip, val);
- 	default:
--		*val = POWER_SUPPLY_HEALTH_GOOD;
--		return 0;
++	default:
 +		dev_err(chip->dev, "unsupported SMB chip generation\n");
 +		return -EINVAL;
  	}
  }
  
-@@ -670,8 +981,7 @@
+@@ -670,8 +981,7 @@ static int smb_get_property(struct power_supply *psy,
  	case POWER_SUPPLY_PROP_CURRENT_MAX:
  		return smb_get_current_limit(chip, &val->intval);
  	case POWER_SUPPLY_PROP_CURRENT_NOW:
@@ -744,7 +749,7 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  	case POWER_SUPPLY_PROP_VOLTAGE_NOW:
  		return smb_get_iio_chan(chip, chip->usb_in_v_chan,
  					 &val->intval);
-@@ -683,6 +993,18 @@
+@@ -683,6 +993,18 @@ static int smb_get_property(struct power_supply *psy,
  		return smb_get_prop_health(chip, &val->intval);
  	case POWER_SUPPLY_PROP_USB_TYPE:
  		return smb_apsd_get_charger_type(chip, &val->intval);
@@ -763,18 +768,17 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  	default:
  		dev_err(chip->dev, "invalid property: %d\n", psp);
  		return -EINVAL;
-@@ -694,6 +1016,10 @@
- 			     const union power_supply_propval *val)
+@@ -695,12 +1017,58 @@ static int smb_set_property(struct power_supply *psy,
  {
  	struct smb_chip *chip = power_supply_get_drvdata(psy);
-+
+ 
 +	/* 只读模式下即使有人 cset，也不允许任何写。 */
 +	if (!write_enable)
 +		return -EPERM;
- 
++
  	switch (psp) {
  	case POWER_SUPPLY_PROP_STATUS:
-@@ -701,6 +1027,48 @@
+ 		return regmap_update_bits(chip->regmap, chip->base + USBIN_CMD_IL,
  					  USBIN_SUSPEND_BIT, !val->intval);
  	case POWER_SUPPLY_PROP_CURRENT_MAX:
  		return smb_set_current_limit(chip, val->intval);
@@ -823,7 +827,7 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  	default:
  		dev_err(chip->dev, "No setter for property: %d\n", psp);
  		return -EINVAL;
-@@ -713,6 +1081,9 @@
+@@ -713,6 +1081,9 @@ static int smb_property_is_writable(struct power_supply *psy,
  	switch (psp) {
  	case POWER_SUPPLY_PROP_STATUS:
  	case POWER_SUPPLY_PROP_CURRENT_MAX:
@@ -833,34 +837,30 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  		return 1;
  	default:
  		return 0;
-@@ -722,12 +1093,15 @@
+@@ -722,12 +1093,15 @@ static int smb_property_is_writable(struct power_supply *psy,
  static irqreturn_t smb_handle_batt_overvoltage(int irq, void *data)
  {
  	struct smb_chip *chip = data;
 -	unsigned int status;
--
++	int rc;
+ 
 -	regmap_read(chip->regmap, chip->base + BATTERY_CHARGER_STATUS_2,
 -		    &status);
--
--	if (status & CHARGER_ERROR_STATUS_BAT_OV_BIT) {
-+	int rc;
-+
 +	rc = smbx_ov_status(chip);
 +	if (rc < 0) {
 +		dev_err(chip->dev, "could not read overvoltage status: %d\n", rc);
 +		return IRQ_HANDLED;
 +	}
-+
+ 
+-	if (status & CHARGER_ERROR_STATUS_BAT_OV_BIT) {
 +	if (rc) {
  		/* The hardware stops charging automatically */
  		dev_err(chip->dev, "battery overvoltage detected\n");
  		power_supply_changed(chip->chg_psy);
-@@ -770,6 +1144,153 @@
- 		dev_err(chip->dev, "Couldn't pet the dog rc=%d\n", rc);
- 
+@@ -772,6 +1146,153 @@ static irqreturn_t smb_handle_wdog_bark(int irq, void *data)
  	return IRQ_HANDLED;
-+}
-+
+ }
+ 
 +static bool smb_batt_info_has_prop(struct power_supply_battery_info *batt_info,
 +				   enum power_supply_property prop)
 +{
@@ -1006,10 +1006,12 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
 +				     "could not enable USB input\n");
 +
 +	return 0;
- }
- 
++}
++
  static const struct power_supply_desc smb_psy_desc = {
-@@ -779,41 +1300,93 @@
+ 	.name = "pmi8998_charger",
+ 	.type = POWER_SUPPLY_TYPE_USB,
+@@ -779,41 +1300,93 @@ static const struct power_supply_desc smb_psy_desc = {
  		     BIT(POWER_SUPPLY_USB_TYPE_CDP) |
  		     BIT(POWER_SUPPLY_USB_TYPE_DCP) |
  		     BIT(POWER_SUPPLY_USB_TYPE_UNKNOWN),
@@ -1113,7 +1115,7 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  	/* Enable charging */
  	{ .addr = USBIN_OPTIONS_1_CFG, .mask = HVDCP_EN_BIT, .val = 0 },
  	{ .addr = CHARGING_ENABLE_CMD,
-@@ -878,7 +1451,7 @@
+@@ -878,7 +1451,7 @@ static const struct smb_init_register smb_init_seq[] = {
  	 */
  	{ .addr = PRE_CHARGE_CURRENT_CFG,
  	  .mask = PRE_CHARGE_CURRENT_SETTING_MASK,
@@ -1122,7 +1124,7 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  	/*
  	 * This overrides all of the current limit options exposed to userspace
  	 * and prevents the device from pulling more than ~1A. This is done
-@@ -886,20 +1459,262 @@
+@@ -886,20 +1459,262 @@ static const struct smb_init_register smb_init_seq[] = {
  	 */
  	{ .addr = FAST_CHARGE_CURRENT_CFG,
  	  .mask = FAST_CHARGE_CURRENT_SETTING_MASK,
@@ -1392,7 +1394,7 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  		if (rc < 0)
  			return dev_err_probe(chip->dev, rc,
  					     "%s: init command %d failed\n",
-@@ -930,11 +1745,38 @@
+@@ -930,11 +1745,38 @@ static int smb_init_irq(struct smb_chip *chip, int *irq, const char *name,
  	return 0;
  }
  
@@ -1431,7 +1433,7 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  	int rc, irq;
  
  	chip = devm_kzalloc(&pdev->dev, sizeof(*chip), GFP_KERNEL);
-@@ -954,20 +1796,88 @@
+@@ -954,20 +1796,88 @@ static int smb_probe(struct platform_device *pdev)
  		return dev_err_probe(chip->dev, rc,
  				     "Couldn't read base address\n");
  
@@ -1452,9 +1454,6 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
 +	if (IS_ERR(chip->usb_in_i_chan))
  		return dev_err_probe(chip->dev, PTR_ERR(chip->usb_in_i_chan),
  				     "Couldn't get usbin_i IIO channel\n");
--	}
--
--	rc = smb_init_hw(chip);
 +
 +	match_data = device_get_match_data(chip->dev);
 +	if (!match_data)
@@ -1475,8 +1474,9 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
 +			return dev_err_probe(chip->dev, rc,
 +					     "could not read USB input state\n");
 +		chip->initial_usb_suspend = reg & USBIN_SUSPEND_BIT;
-+	}
-+
+ 	}
+ 
+-	rc = smb_init_hw(chip);
 +	rc = regmap_read(chip->regmap,
 +			 chip->base + CHARGING_ENABLE_CMD, &reg);
  	if (rc < 0)
@@ -1525,7 +1525,7 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  
  	supply_config.drv_data = chip;
  	supply_config.fwnode = dev_fwnode(&pdev->dev);
-@@ -978,7 +1888,7 @@
+@@ -978,7 +1888,7 @@ static int smb_probe(struct platform_device *pdev)
  	memcpy(desc, &smb_psy_desc, sizeof(smb_psy_desc));
  	desc->name =
  		devm_kasprintf(chip->dev, GFP_KERNEL, "%s-charger",
@@ -1534,43 +1534,39 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  	if (!desc->name)
  		return -ENOMEM;
  
-@@ -988,28 +1898,55 @@
+@@ -988,28 +1898,55 @@ static int smb_probe(struct platform_device *pdev)
  		return dev_err_probe(chip->dev, PTR_ERR(chip->chg_psy),
  				     "failed to register power supply\n");
  
-+	rc = devm_delayed_work_autocancel(chip->dev,
-+					  &chip->status_change_work,
-+					  smb_status_change_work);
-+	if (rc)
-+		return dev_err_probe(chip->dev, rc,
-+				     "Failed to init status change work\n");
-+
-+	rc = smb_init_irq(chip, &irq, "bat-ov", smb_handle_batt_overvoltage);
-+	if (rc < 0)
-+		return rc;
-+
- 	rc = power_supply_get_battery_info(chip->chg_psy, &chip->batt_info);
- 	if (rc)
- 		return dev_err_probe(chip->dev, rc,
- 				     "Failed to get battery info\n");
- 
--	rc = devm_delayed_work_autocancel(chip->dev, &chip->status_change_work,
--					  smb_status_change_work);
+-	rc = power_supply_get_battery_info(chip->chg_psy, &chip->batt_info);
 -	if (rc)
 -		return dev_err_probe(chip->dev, rc,
--				     "Failed to init status change work\n");
+-				     "Failed to get battery info\n");
 -
+-	rc = devm_delayed_work_autocancel(chip->dev, &chip->status_change_work,
++	rc = devm_delayed_work_autocancel(chip->dev,
++					  &chip->status_change_work,
+ 					  smb_status_change_work);
+ 	if (rc)
+ 		return dev_err_probe(chip->dev, rc,
+ 				     "Failed to init status change work\n");
+ 
 -	rc = (chip->batt_info->voltage_max_design_uv - 3487500) / 7500 + 1;
 -	rc = regmap_update_bits(chip->regmap, chip->base + FLOAT_VOLTAGE_CFG,
 -				FLOAT_VOLTAGE_SETTING_MASK, rc);
 -	if (rc < 0)
 -		return dev_err_probe(chip->dev, rc, "Couldn't set vbat max\n");
 -
--	rc = smb_init_irq(chip, &irq, "bat-ov", smb_handle_batt_overvoltage);
--	if (rc < 0)
--		return rc;
--
+ 	rc = smb_init_irq(chip, &irq, "bat-ov", smb_handle_batt_overvoltage);
+ 	if (rc < 0)
+ 		return rc;
+ 
 -	rc = smb_init_irq(chip, &chip->cable_irq, "usb-plugin",
++	rc = power_supply_get_battery_info(chip->chg_psy, &chip->batt_info);
++	if (rc)
++		return dev_err_probe(chip->dev, rc,
++				     "Failed to get battery info\n");
++
 +	/* 浮充电压也是写，只读模式不碰。 */
 +	if (write_enable && chip->batt_info->voltage_max_design_uv > 0) {
 +		rc = (chip->batt_info->voltage_max_design_uv - 3487500) / 7500 + 1;
@@ -1607,7 +1603,7 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  			   smb_handle_usb_plugin);
  	if (rc < 0)
  		return rc;
-@@ -1028,23 +1965,155 @@
+@@ -1028,23 +1965,155 @@ static int smb_probe(struct platform_device *pdev)
  	if (rc < 0)
  		return dev_err_probe(chip->dev, rc, "Couldn't set wake irq\n");
  
@@ -1767,7 +1763,7 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
  	.driver = {
  		.name = "qcom-smbx-charger",
  		.of_match_table = smb_match_id_table,
-@@ -1054,6 +2123,6 @@
+@@ -1054,6 +2123,6 @@ static struct platform_driver qcom_spmi_smb = {
  module_platform_driver(qcom_spmi_smb);
  
  MODULE_AUTHOR("Casey Connolly <casey.connolly@linaro.org>");
@@ -1775,3 +1771,6 @@ Signed-off-by: ShioUmiusi <i@seaslug.moe>
 +MODULE_DESCRIPTION("Qualcomm SMB2 and SMB5 Charger Driver");
  MODULE_LICENSE("GPL");
  MODULE_IMPORT_NS("IIO_CONSUMER");
+-- 
+2.43.0
+

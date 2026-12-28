@@ -5,6 +5,8 @@ Subject: [PATCH 67/68] wifi: ath11k: don't free HAL SRNG memory when crash
  recovery fails
 
 Backport of the upstream fix by Yunseong Kim: keep the HAL SRNG memory across a failed crash recovery and set ATH11K_FLAG_CRASH_FLUSH so subsequent CE/WMI/DP operations bail out with -ESHUTDOWN instead of using freed rings. This is the error path taken when the suspend/resume crash-recovery reconfiguration fails under GFP_NOIO.
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+
 ---
  drivers/net/wireless/ath/ath11k/core.c | 20 ++++++++++++++------
  1 file changed, 14 insertions(+), 6 deletions(-)

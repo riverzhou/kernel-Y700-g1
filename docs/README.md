@@ -1,0 +1,35 @@
+# Y700 文档索引
+
+当前正式版：**Y700 Recovery Baseline 2（YRB2）/ r8**（`7.3.10-y700-rb2 #1`）。
+
+## 先读
+
+- [../README.md](../README.md)：项目总览、当前状态、快速构建与发布。
+- [../AGENTS.md](../AGENTS.md)：协作规则、作者/隐私/安全、发布流程。
+- [safety.md](safety.md)：硬件安全红线。
+- [build-from-zero.md](build-from-zero.md)：从 0 到完整系统的操作手册。
+- [porting-lessons.md](porting-lessons.md)：移植与休眠修复经验总结。
+- [patch-config-audit.md](patch-config-audit.md)：全量 patch/config 审计。
+
+## 当前状态与记录
+
+- [status.md](status.md)：完整时间线、实验/失败记录；当前 r8 在文末。
+- [lessons-learned.md](lessons-learned.md)：历史踩坑；§23 为 A/B/YRB2 总结。
+- [../patches/README.md](../patches/README.md)：补丁清单、来源、顺序与审计。
+- [../kernel/config/README.md](../kernel/config/README.md)：唯一正式配置说明。
+
+## 子系统
+
+- [audio-design-goals.md](audio-design-goals.md)：音频；
+- [sensors-video.md](sensors-video.md)：传感器、视频硬解；
+- [camera-bringup.md](camera-bringup.md)、[camera-isp-dsp-research.md](camera-isp-dsp-research.md)：相机；
+- [charging.md](charging.md)：充电与电池安全；
+- [ubuntu-install.md](ubuntu-install.md)：Ubuntu rootfs 安装；
+- [boot-optimization.md](boot-optimization.md)：ABL-DTB、启动优化；
+- [power-suspend-chinese.md](power-suspend-chinese.md)：桌面/中文环境（休眠历史以当前文档为准）。
+
+## 历史/研究资料
+
+`status.md` 和 `docs/` 中较早的 A 型/B 型研究、硬件测试计划、交叉驱动调研是证据与历史，
+不是当前构建指令；当前结论以 README、build-from-zero、porting-lessons、
+patch-config-audit、status 末尾 r8 节为准。

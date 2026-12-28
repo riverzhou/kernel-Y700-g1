@@ -4,6 +4,8 @@ Date: Sat, 26 Dec 2026 09:03:21 +0800
 Subject: [PATCH] input: touchscreen: nt36523: always re-upload firmware on
  resume (revert 0078 skip)
 
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+
 ---
  drivers/input/touchscreen/nt36523/nt36xxx.c | 32 ++-------------------
  1 file changed, 3 insertions(+), 29 deletions(-)

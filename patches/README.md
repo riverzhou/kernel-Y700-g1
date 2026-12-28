@@ -1,18 +1,40 @@
-# Kernel patch 清单与审计（r6 最终版，2026-12-24）
+# Kernel patch 清单与审计（YRB2 / r8 正式版，2026-12-28）
 
-基线：上游 Linux v7.3.10（`ea5adf2e9e93`），WSL 源码树 `/home/<user>/y700/linux`，
-分支 `y700-7.3.10`。v7.3.10 之上共 62 个提交：ShioUmiusi 的 48 个编号 patch 中
-应用 **46** 个（跳过 0019、0027），再叠加我们整理后的 **16 个**提交
-（`0049`–`0064`，线性、每个提交一个逻辑主题）。
+当前正式版本：**Y700 Recovery Baseline 2（YRB2）/ r8**，内核 `7.3.10-y700-rb2 #1`。
+最终源码基线：`y700-recovery-baseline2`，commit **`940352285`**（父
+`1f008d0a6` = YRB2 harden recovery；再父 `ac16bd316` = #164 s2idle baseline）。
+正式配置：**`kernel/config/y700-rb2.config`（唯一正式配置）**。正式补丁：
+`0091`（DRM display-only recovery，YRB2 hardened）+ `0092`（audit cleanup）。
+Boot：`artifacts/boot/boot-y700-7.3.10-r8.img`，SHA256
+`bc1b43d236cf58fc98c2b9b6d51f908ad0d814cf0a676cba640591ded5036cd5`；Image SHA256
+`475d6c69eff16fe5d250ea70a208bdacfe04d98f9a3b3b515f18c563a576b788`。
+A 型根因仍 open；YRB2 是用户批准的内核级兜底，不是上游合规根因修复。
 
-**最终发布 r6（2026-12-24）**：r6 是文档/配置/补丁审计发布，**无新内核**。
-WSL HEAD 仍为 `a9c46c568`（0064 面板保留电源轨）；boot image
-`artifacts/boot/boot-y700-7.3.10-r6.img` 与 r5 镜像字节相同（SHA-256
-`75ffb11fa16a809318792825725d6ec83967afbca1aebc1edc1a9dc1b05ea943`，kernel **#61**）。
-上一版 r5 为同一内核的 s2idle 修复发布；r3/camera14 #58、camera13 与 va6 仍保留为回退。
-r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回、tag 删除；**旧 0063 不是
-当前 0063**，当前 0063 是 charger guard，0064 是面板保留轨。
+## 当前补丁总览
 
+- 本目录共 **88 个 `.patch`**：39 个 River Zhou（本项目）、24 个 ShioUmiusi、
+  21 个 Jiekai He、4 个其他上游作者（Chaz Bailey、John Keeping、Val Packett、
+  Arpit Saini）。上游原样 patch 保留原作者；本项目 patch 全部 River Zhou 且全部
+  含 `Signed-off-by`。
+- 上游 ShioUmiusi 编号 patch `0001–0048`：应用 0001–0018、0020–0026、0028–0048；
+  **0019、0027 未应用**（0019 为 qcom_smbx SMB5 写路径，硬件安全跳过；0027 已被
+  v7.3.10 上游等价修复）。0004 的 DTB 内嵌方案被 0049 改为 ABL-DTB。
+- 我方 Y700 编号 patch `0049–0092`（有缺号）：最终树包含 0090/h2、0064/rails_kept、
+  0063/charger guard、0091/YRB2 recovery、0092/audit cleanup；**0070–0074 是失败/
+  未部署实验，仅作历史**（0072–0074 已纳入 git，但不在最终树）。
+- **0028 是干净 v4 `809f5847d`**（最终树一致）；不是早期 v1 `4e895c4f6`，也不是
+  带 T5 诊断打印的 `25b6e178b`。上游目前没有查到 v5。
+- 0091 已加固：`include/linux/soc/qcom/msm_kms_recovery.h`、Kconfig
+  `depends on SPI && DRM_MSM_KMS`、READ_ONCE/WRITE_ONCE、DRM unregister 清理、
+  touch remove `cancel_work_sync`、atomic active、拒绝嵌套 suspend。
+- 0092 修复：删除最终树两个重复 `set_drvdata` 调用（nb7vpq904m 的
+  `i2c_set_clientdata`、q6dsp-lpass-clocks 的 `dev_set_drvdata`）；6 个 Y700 源文件
+  mode 100755→100644。
+- 补丁文件结构修复：0019 重新导出；0089 拆为 `0089a`/`0089b`；River patch 补齐 SoB；
+  0072–0074 历史实验纳入 git；`incident-0706/` 已移入忽略的 work。
+- 全量审计详见 [docs/patch-config-audit.md](../docs/patch-config-audit.md)。
+
+## 历史状态汇总（r6 及更早；保留追溯）
 ## 状态汇总
 
 - `patches/0001`–`0048`：ShioUmiusi 原始 patch（保留原始编号与文件，便于追溯）。
@@ -130,7 +152,7 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
 | `0025` | 0025-usb-dwc3-disable-for-usb-role-none | `33945948b` | 已应用 |
 | `0026` | usb: typec: mux: nb7vpq904m: register a typec mux so mode changes reach the redriver | `96b492a2f` | 已应用 |
 | `0027` | ASoC: qcom: qdsp6: q6afe: fix clk vote response type mismatch | `上游已包含` | v7.3.10 已含等价修复，不重复应用 |
-| `0028` | drm/msm/dpu: start only the master INTF timing engine for C-PHY dual-DSI (v4) | `25b6e178b` | 已应用（替换早期 `4e895c4f6`） |
+| `0028` | drm/msm/dpu: start only the master INTF timing engine for C-PHY dual-DSI (v4, clean) | `809f5847d` | 已应用（替换早期 `4e895c4f6`；不是带 T5 的 `25b6e178b`；上游无 v5） |
 | `0029` | ASoC: qcom: q6afe: widen cdc_dma_cfg.sample_rate to u32 | `89ea1565d` | 已应用 |
 | `0030` | ASoC: qcom: q6adm: mark endpoint_id_2 unused in device open | `82455eaa4` | 已应用 |
 | `0031` | input: touchscreen: nt36523: defer HW init to DRM panel_enabled | `d379f29d4` | 已应用 |

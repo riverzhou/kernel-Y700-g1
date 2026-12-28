@@ -3,6 +3,8 @@ From: River Zhou <riverzhou2000@163.com>
 Date: Wed, 23 Dec 2026 13:10:12 +0800
 Subject: [PATCH] media: i2c: add Y700 S5K4H7 and OV13B10 sensor driver
 
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+
 ---
  drivers/media/i2c/Kconfig            |   9 +
  drivers/media/i2c/Makefile           |   1 +

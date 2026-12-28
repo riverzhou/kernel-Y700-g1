@@ -1,0 +1,136 @@
+# 全量内核补丁与配置审计（YRB2 / r8）
+
+> 审计时间：2026-12-28。范围：`patches/*.patch`（88 个文件）、
+> `kernel/config/y700-rb2.config`（唯一正式配置）、WSL 最终分支
+> `y700-recovery-baseline2`（commit `940352285`）、`scripts/build_boot.sh` 及最终发布文档。
+> 目标不是“把历史都改一遍”，而是保证**最终树、正式配置、正式补丁与文档**没有差错，
+> 并把历史失败实验明确标注。
+
+## 1. 结论摘要
+
+- **补丁文件 88 个**：39 个 River Zhou（本项目，0049–0092 及 0070–0074 历史实验）、
+  24 个 ShioUmiusi、21 个 Jiekai He、4 个其他上游作者（Chaz Bailey、John Keeping、
+  Val Packett、Arpit Saini）。上游原始 patch 保留原作者署名；本项目 patch 全部 River。
+- **最终树** `y700-recovery-baseline2` 基于 `ac16bd316`（#164 s2idle baseline），
+  顶部两个提交：
+  - `1f008d0a6` YRB2 harden DRM display-only recovery
+  - `940352285` YRB2 audit cleanup（重复 set_drvdata + 6 个文件 mode）
+- **修复的真实问题**：
+  1. `drivers/usb/typec/mux/nb7vpq904m.c`：`i2c_set_clientdata()` 被调用两次
+     （v7.3.10 基线已有，旧 patch 0020 又加一次）→ YRB2/0092 删除重复。
+  2. `sound/soc/qcom/qdsp6/q6dsp-lpass-clocks.c`：`dev_set_drvdata()` 重复
+     （v7.3.10 基线已有，旧 patch 0043 又加一次）→ YRB2/0092 删除重复。
+  3. 6 个 Y700 源文件 mode 100755（DTS/DTSI、aw8697、qcom_pm8150b_charger、
+     y700-earlycon、y700_font8x16）→ 统一 100644。
+  4. 0091 结构/并发加固：正式 header、Kconfig 依赖、设备指针 READ/WRITE_ONCE、
+     DRM unregister 清理、touch remove cancel_work_sync、atomic active、拒绝嵌套
+     suspend（`mode_config.suspend_state` 已存在时返回 `-EBUSY`）。
+- **补丁文件结构修复**：
+  - 0019：原文件缺 `diff --git`、diffstat 截断 → 从 WSL commit `e61703da5` 重新导出；
+  - 0089：原文件含两封 mbox → 拆为 `0089a-...`（firmware reload）和
+    `0089b-...`（0xFE reset）；
+  - 0028：原文件是错误/过期的 v4 变体（多了一层 `is_master`，会破坏 D-PHY/单链路
+    启动）→ 替换为干净 v4 `809f5847d`（上游 v4 `25b6e178b` 含 T5 调试打印，不用）；
+    最终树本来就是干净 v4，补丁文件现已与树一致；
+  - 0072–0074：历史失败实验，纳入 git 历史并保留在 patches（未在最终树），不再
+    留在 untracked；`incident-0706/` 含真实网络信息，已移到忽略的 `work/`；
+  - 39 个 River patch 全部含 `Signed-off-by: River Zhou <riverzhou2000@163.com>`；
+    无 agent/占位作者。
+- **没有 TEST/A-DIAG/debugfs 补丁**进入正式树；正式 r8 无 `nvt_adbg_dump`、
+  无 `nvt_adbg_per_retry`。
+
+## 2. 配置审计
+
+- **唯一正式配置**：`kernel/config/y700-rb2.config`（320,554 B，实际 r8 构建的
+  `.config`，含 `CONFIG_LOCALVERSION="-y700-rb2"`）。
+- 旧 `kernel/config/y700-abl-lean.config`、`y700-display.config`、
+  `y700-old-display-prev.config`、`y700-old-26patch.config` 已删除（git 历史可查）。
+- 旧 lean → 最终配置的关键差异（`olddefconfig` 解析后的真实差异，约 35 行）：
+  - `LOCALVERSION`：`-y700` → `-y700-rb2`；
+  - `CONFIG_LTO=y` / `CONFIG_LTO_CLANG=y`（ThinLTO，`LTO_CLANG_THIN=y`）；
+  - `DVB_CORE`、`MEDIA_TUNER` 及 10 个 tuner、`QCOM_VADC_COMMON` 从 `=m` 变 `=y`；
+  - `SQUASHFS_DECOMP_SINGLE` → `SQUASHFS_DECOMP_MULTI`；
+    `SQUASHFS_MOUNT_DECOMP_THREADS` 显式 not set；
+  - `UCLAMP_BUCKETS_COUNT=5` 等。
+- 关键正式选项：`CONFIG_MODULES=y`、`CONFIG_DRM_MSM_KMS=y`、
+  `CONFIG_TOUCHSCREEN_NT36523_SPI=y`（0091 的 Kconfig 依赖已加
+  `depends on SPI && DRM_MSM_KMS`）、`CONFIG_CHARGER_QCOM_PM8150B=y`、
+  `CONFIG_QCOM_FASTRPC=y`、`CONFIG_VIDEO_QCOM_IRIS=y`、
+  `# CONFIG_VIDEO_QCOM_VENUS is not set`、`CONFIG_VIDEO_Y700_CAMERA=y`。
+- 构建脚本 `scripts/build_boot.sh` 已修正：
+  - 复制 `y700-rb2.config`；默认 `BUILD_DIR=build-rb2`；
+  - 内置 `Y700_CMDLINE_EXTRA="qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1"`；
+  - 使用 `y700-initramfs-next.cpio.gz`（不是旧 min）；
+  - 输出 `Image-7.3.10-r8.*` / `boot-y700-7.3.10-r8.img`，并校验 hash。
+- 不再把未跟踪的 `work/build_final.sh` 当作唯一构建入口。
+
+## 3. 补丁结构审计结果
+
+| 项目 | 结果 |
+|---|---|
+| 文件数 | 88（`patches/*.patch`，含 0072–0074 历史实验） |
+| 作者 | River Zhou 39；ShioUmiusi 24；Jiekai He 21；其他 4 |
+| River patch SoB | 39/39 |
+| TEST/A-DIAG/debugfs patch | 0 |
+| 0019 | 从 `e61703da5` 重新导出，含 2 个 `diff --git`，不再截断 |
+| 0028 | 干净 v4 `809f5847d`（最终树一致；不是 v1/不是带 T5 的 25b6） |
+| 0089 | 拆为 0089a/0089b 两封独立 mbox |
+| 0072–0074 | 历史失败实验，已纳入 git，未进入最终树 |
+| 最终树重复 set_drvdata | 0（YRB2/0092 修复） |
+| 6 个 Y700 源文件 mode | 100644（YRB2/0092 修复） |
+| 0091 重放 | 与 0092 一起 `git am` 到 #164 应得到 `940352285` 树 |
+
+## 4. 文档审计
+
+- README 已重写为当前 r8/YRB2 单一块：版本/uname/hash/tag、支持矩阵、安全边界、
+  仓库结构、构建快速入口、文档导航、回退与历史；不再保留多个“最终正式版”横幅。
+- AGENTS 已重写为当前 r8/YRB2：最高原则、A/B 定义、不可回退项、环境/构建、刷机、
+  发布/审计流程、文档索引；作者邮箱例外与隐私规则统一。
+- `docs/status.md`：r7 节已移到历史 08:11 块之后；r8 节追加在末尾；早期历史中
+  `y700-rb1.config` 误替换处已恢复为历史名（见下）。
+- 新增：
+  - [docs/build-from-zero.md](build-from-zero.md)：从 0 到完整系统的操作手册；
+  - [docs/porting-lessons.md](porting-lessons.md)：移植/休眠修复经验总结；
+  - 本文件。
+- `docs/lessons-learned.md` 追加 A/B、时间线索、失败候选、YRB2 方法学；旧的
+  “s2idle 已修好”必须理解为 B 型，不能覆盖 A 型。
+- 旧休眠研究/历史文档保留为证据，不作为当前结论；当前结论以 README、本文件、
+  porting-lessons、status 末尾 r8 节为准。
+
+## 5. 验证命令与证据
+
+```bash
+# 文档仓库
+git status
+git log --format='%an <%ae> | %cn <%ce>' -5
+grep -RniE 'TEST-ONLY|A-DIAG|nvt_adbg_dump|nvt_adbg_per_retry' README.md AGENTS.md \
+  kernel/config/y700-rb2.config patches/0091* patches/0092* || true
+
+# 最终树
+wsl.exe -d Ubuntu-26.04 -u root -- bash -lc \
+  'cd /home/<user>/y700/linux && git status --short && git log --oneline -3 \
+   && git diff --check y700-s2idle-baseline..y700-recovery-baseline2 \
+   && git ls-tree -r y700-recovery-baseline2 | grep "^100755" | grep -E \
+     "sm8250-lenovo-tb9707f|aw8697.c|qcom_pm8150b_charger.c|y700-earlycon|y700_font" || true'
+
+# 最终设备
+# uname -a -> 7.3.10-y700-rb2 #1
+# /sys/class/drm/card0-DSI-1/dpms -> On
+# /sys/kernel/debug/nvt_adbg_dump -> No such file
+# 无 active y700-a-* unit
+```
+
+YRB2/r8 实机验证：20 轮短休眠完成，1 次 A 型 timeout → 1 次
+`A-type display recovery start/done`，DPMS On，无 WARNING/Call trace/BUG/DRM_ERROR/PLL；
+`work/a-type-hw-r8-sanity/`。r7 同恢复语义的两轮 150 轮 stress（20 次恢复含 4 WDT）与
+3 轮长休眠 sanity 仍为恢复语义的有效证据。
+`scripts/build_boot.sh` 已在 WSL 用正式配置重新构建并 pack，得到与发布 r8 完全相同的
+boot SHA256 `bc1b43d236cf58fc98c2b9b6d51f908ad0d814cf0a676cba640591ded5036cd5`
+（输出 `check-r8/boot-y700-7.3.10-r8.img`）。
+
+## 6. 仍 open/明确不声称
+
+- **A 型根因仍 open**：136A 的 TDDI 硬件中断源未知；YRB2 是用户批准的兜底。
+- 未验证/未移植：45W PPS、GNSS（硬件链路不存在）、Spectra ISP。
+- 历史内部版本号（旧 r7=#71）与正式 `y700-7.3.10-r7/r8` 不同；文档已消歧。
+- 上游 v4 0028 已核对，当前没有 v5；未来若出现新版本必须重新审计。

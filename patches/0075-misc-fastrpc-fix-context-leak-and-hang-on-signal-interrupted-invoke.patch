@@ -5,6 +5,8 @@ Subject: [PATCH] misc: fastrpc: fix context leak and hang on
  signal-interrupted invoke
 
 Backport of the upstream v4 series patch 3/3 (Anandu Krishnan E, merged 2026-11-24). fastrpc_internal_invoke() left an interrupted invoke on fl->pending and the retried syscall sent the RPC again. Park the context on fl->interrupted and let a matching retry wait on the same context instead of re-sending. On s2idle the task freezer interrupts a pending fastrpc wait, so the retry after resume currently re-sends the request to SLPI; that is the suspected trigger for the per-resume sensor_process crash.
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+
 ---
  drivers/misc/fastrpc.c | 188 ++++++++++++++++++++++++++++++++---------
  1 file changed, 146 insertions(+), 42 deletions(-)

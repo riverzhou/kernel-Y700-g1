@@ -7,6 +7,8 @@ Subject: [PATCH] arm64: dts: qcom: y700: enable WiFi, Bluetooth, audio and
 Enable the QCA6390 WiFi/BT, the ADSP/Q6 audio path (WCD9385, dual
 CS35L45) and the USB-C DisplayPort output (4 lanes, HBR3 link
 frequencies) for the Lenovo Legion Y700.
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+
 ---
  .../boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi  | 56 ++++++++++++-------
  1 file changed, 37 insertions(+), 19 deletions(-)

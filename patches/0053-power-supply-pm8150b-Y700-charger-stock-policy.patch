@@ -12,6 +12,8 @@ The policy follows the stock DTBO: JEITA FCC/FV ranges (30 W profile),
 step charging, ADC ITERM and VBAT auto-recharge, the Lenovo EXFG
 battery-maintenance FV/recharge steps, the stock HC-mode ICL and the
 BC1.2 SDP/CDP/DCP current tiers.
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+
 ---
  drivers/power/supply/qcom_pm8150b_charger.c | 594 +++++++++++++++++++-
  1 file changed, 567 insertions(+), 27 deletions(-)

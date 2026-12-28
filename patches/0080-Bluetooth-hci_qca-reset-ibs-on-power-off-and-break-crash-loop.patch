@@ -7,6 +7,8 @@ Subject: [PATCH] Bluetooth: hci_qca: apply two pending upstream candidates
   tx/rx IBS state back to asleep when the controller loses power.
 - Break endless crash and recovery loop: flush hci tx, rx_work and cancel
   error_reset before retrying BT power on.
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+
 ---
  drivers/bluetooth/hci_qca.c | 21 +++++++++++++++++++++
  1 file changed, 21 insertions(+)

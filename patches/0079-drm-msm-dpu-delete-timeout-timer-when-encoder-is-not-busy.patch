@@ -8,6 +8,8 @@ busy bits and dpu_crtc_commit_kickoff() arming the frame done timer, the
 busy bits are already clear when the callback runs.  The timer is then
 never cancelled and later logs a spurious enc35 timeout pending, with a
 possible visual defect.  Cancel the pending timer in that path too.
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+
 ---
  drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c | 12 ++++++++++++
  1 file changed, 12 insertions(+)

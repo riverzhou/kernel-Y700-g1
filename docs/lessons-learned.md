@@ -660,3 +660,78 @@
 - #133/0087 把不合规 work 停掉（只打印），是“拆不良 hack/安全止损”：屏幕不再被该路径弄坏，
   但 **NVT timeout 的 auto panel reinit 恢复也被去掉（下一次 resume 重试）**，不能称为 A 型根因修复。
   README 已改为“安全止损”，A 型根因（NVT timeout/WDT）仍未解决。
+
+## 23. 2026-12-27/28：s2idle A/B 与 YRB2 内核级 recovery
+
+### 23.1 定义与最终状态
+
+- **B 型**：s2idle resume 后无日志横向色带/条纹；由 **0090/h2** 修复：
+  `drm_atomic_helper_resume()` 把 `drm_mode_config_reset()` 移进
+  `DRM_MODESET_LOCK_ALL_BEGIN` 之后。证据：#163（无 h2）第 6 次条纹+WDT；
+  #162/h2 100 轮无条纹；#164 再 50 轮无条纹。
+- **A 型**：resume 后全黑屏，伴 NVT `NORMAL_RUN` timeout（A1/62）或 WDT all-FD/FE。
+  **根因仍未解**；136A 对应的 TDDI 硬件中断 45 在固件/公开资料里没有名字。
+- **最终 YRB2/r8**：`7.3.10-y700-rb2 #1`；0091 是用户批准的内核级兜底，
+  **不是根因修复**。A 型仍会发生。
+
+### 23.2 时间线索与反例
+
+- 用户说“BUG 和时间有关”应测**实际 wall sleep**。s2idle 下 dmesg 的
+  `PM: suspend entry/exit` 时间差不代表 wall time（时钟停，常见都约 1.6s）；
+  实际周期看 loop 日志：alarm5/sleep3 ≈10s/轮，alarm30/sleep8 ≈40s/轮。
+- 长休眠也不是绝对安全：vendor1 30/8 曾 150/75 通过，复跑 cycle1 WDT；
+  baseline 30/8 也曾在 cycle50 timeout。时间影响概率/平均寿命，不是干净阈值。
+- 136A 在 panel prepare 后约 1.05–1.27s 出现，不是固定定时器；固件无
+  timer/watchdog/心跳依赖（fw-semantics 全 ILM 审计）。
+- 健康/失败：`0x3F061 bit2` 健康=1、失败=0；0x2FEF6==0xEC 是 TDDI mailbox ack，
+  0x11 handler 等两次且无超时；不是最终根因。
+
+### 23.3 失败候选清单（避免重复烧时间）
+
+- vendor1（REK gate 提前开 IRQ/awake + 0x51）：150/75 通过是运气；复跑 cycle1 WDT。
+- vendor1full：短休眠 cycle3 WDT；vendor1full-a3（异步 restore）cycle24 WDT。
+- P1–P4（rails/偏置/off timing/KTZ8866）：多轮失败，未稳定修复。
+- fps120：错改 elish 序列 cycle16 WDT；Y700 init cycle8 A1 timeout；runtime post
+  DCS cycle31 WDT。
+- 0x11 ack-poll/200ms 延时 cycle34 A1 timeout；no-0x11 cycle24 A1 timeout。
+- post-off wait 300ms 一次 74/75 通过、第75轮失败；500ms cycle9 失败。
+- 旧 0076/0077 workqueue 裸调 `drm_panel_*`/flush_work/PM notifier 等不合规且
+  产生 DSI/PLL 错误；0087 删除只是安全止损。
+- 0069 MHI keep-DMA 上游反对，已 revert；不是 SMMU fault 根因。
+- 用户明确拒绝用户态恢复、自动重启、跳过 s2idle；0091 是内核级兜底。
+
+### 23.4 YRB2/0091 机制与验证
+
+- touch timeout/WDT 错误 work → `msm_kms_recover_display()` →
+  `drm_mode_config_helper_suspend()` → `msleep(20)` → `resume()`；只重走
+  display/panel suspend-resume，不改电压/时钟、不重启、不跳过 s2idle。
+- YRB2 加固：正式 header/Kconfig 依赖、`READ_ONCE/WRITE_ONCE`、DRM unregister
+  清理、touch remove `cancel_work_sync`、atomic active、拒绝嵌套 suspend。
+- 验证：r7 语义两轮 75 轮共 150 轮、20 次恢复（含 4 次 WDT）全部成功；
+  长休眠 3 轮 sanity；r7 20 轮 sanity 2 次恢复；r8 20 轮 sanity 1 次恢复；
+  DPMS On、`WARNING/Call trace/BUG/DRM_ERROR/PLL=0`；r8 无 debugfs。
+- 结论边界：A 型仍会发生；不能保证所有黑屏；恢复失败回退 #164。
+
+### 23.5 验证方法学（必须遵守）
+
+- 先定义 A/B、分开统计；先复现健康态，再做单变量对照；同一镜像/配置/采集。
+- 不要只看 `suspend_stats.success`：A 型 timeout 也会先 +1；不要用
+  `firmware not NORMAL_RUN` 字符串同时计错误和 recovery 调度日志（r7 循环曾因此
+  nf 误报；正式 0091 已改为 `A-type display recovery start/done` 标记）。
+- 每次刷机等 ≥30–35s，核对 `uname -a`/`uptime`；只写 boot_a；boot 卡住长按电源
+  10–15s。
+- 目视验证不可省；`dmesg` 干净不等于显示正常。
+- 诊断与正式版本分开；正式版不得含 A-DIAG/debugfs。
+
+### 23.6 全量审计发现的补丁/配置问题（YRB2 已修）
+
+- 最终树重复 `i2c_set_clientdata()`（nb7vpq904m）和 `dev_set_drvdata()`
+  （q6dsp-lpass-clocks）：v7.3.10 基线已有，旧 patch 又加一次；0092 删除。
+- 6 个 Y700 源文件 mode 100755 → 100644。
+- 0028 补丁文件曾是错误 v4 变体（多一层 `is_master`，会破坏 D-PHY/单链路）；
+  最终树是干净 v4 `809f5847d`，补丁文件已更新；上游没有 v5。
+- 0019 缺 diff --git/截断 → 重新导出；0089 两封 mbox → 拆为 0089a/0089b；
+  36 个 River patch 缺 SoB → 补齐；0072–0074 历史实验纳入 git；incident 日志移出仓库。
+- 唯一正式配置 `kernel/config/y700-rb2.config`；旧 lean/display/old config 删除；
+  `olddefconfig` 会改变 35 项（LTO/DVB/SQUASHFS 等），必须用最终 `.config`。
+- 构建脚本 `scripts/build_boot.sh` 修正 cmdline、BUILD_DIR、initramfs-next、r8 输出。

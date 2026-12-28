@@ -4,6 +4,8 @@ Date: Thu, 24 Dec 2026 07:46:29 +0800
 Subject: [PATCH] power: supply: pm8150b: skip charger policy I/O while
  suspended
 
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+
 ---
  drivers/power/supply/qcom_pm8150b_charger.c | 16 ++++++++++++++++
  1 file changed, 16 insertions(+)

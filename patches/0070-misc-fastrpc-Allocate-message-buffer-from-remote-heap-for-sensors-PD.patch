@@ -5,6 +5,8 @@ Subject: [PATCH] misc: fastrpc: Allocate message buffer from remote heap for
  sensors PD
 
 Backport of the upstream fix by Robin Snyders / Piyush Raj Chouhan (2026-10): SENSORS_PD reaches the message buffer directly rather than through its context bank and needs the reserved remote-heap pool. Using fastrpc_buf_alloc() when a stream ID is present hands the DSP an SMMU-mapped IOVA it cannot address -> SMMU context fault / sensor_process crash. Only use the SID buffer path when pd != SENSORS_PD.
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+
 ---
  drivers/misc/fastrpc.c | 2 +-
  1 file changed, 1 insertion(+), 1 deletion(-)

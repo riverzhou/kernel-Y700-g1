@@ -7,6 +7,8 @@ Subject: [PATCH 55/56] media: iris: fix SM8250 HFI Gen1 decode EOS and add
 The Lenovo Y700 SM8250 Venus firmware needs a NULL EOS input address for H.264/HEVC, tolerates the separate drain marker, and can emit a duplicate zero-length capture completion after LAST. Handle those without moving the session to ERROR.
 
 Add the DISPLAY_DELAY controls, HFI output-order property and larger capture pool required by qcom-va-driver. Also teach the Gen1 decoder the 0x20002 bit-depth value and P010/TP10 buffer formats so HEVC Main10 and VP9 profile 2 decode correctly.
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+
 ---
  drivers/media/platform/qcom/iris/iris_ctrls.c |  8 ++++
  .../media/platform/qcom/iris/iris_hfi_gen1.c  | 10 ++++

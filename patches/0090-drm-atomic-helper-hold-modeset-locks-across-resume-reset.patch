@@ -10,6 +10,8 @@ drm_atomic_helper_resume() calls it before acquiring the modeset locks, so
 a concurrent atomic commit can observe or use state that resume is
 replacing. Move the reset inside the DRM_MODESET_LOCK_ALL_BEGIN() block to
 serialize it with atomic commits.
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+
 ---
  drivers/gpu/drm/drm_atomic_helper.c | 3 +--
  1 file changed, 1 insertion(+), 2 deletions(-)

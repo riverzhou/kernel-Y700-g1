@@ -5,6 +5,8 @@ Subject: [PATCH 68/68] wifi: ath11k: use kvmalloc() for the TX completion
  status buffer
 
 Backport of the upstream fix by Yunseong Kim: the 1 MiB tx_status ring is host-only memory; kvmalloc avoids the order-8 allocation failure under the GFP_NOIO restrictions of suspend/resume. Also unwind tx_status/idr on allocation failure.
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+
 ---
  drivers/net/wireless/ath/ath11k/dp.c | 15 +++++++++++----
  1 file changed, 11 insertions(+), 4 deletions(-)

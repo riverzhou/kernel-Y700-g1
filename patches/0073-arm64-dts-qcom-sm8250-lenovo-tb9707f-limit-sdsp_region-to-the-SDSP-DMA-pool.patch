@@ -1,0 +1,29 @@
+From ccf0642d16129183183d1d7c874213272544fb26 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Fri, 25 Dec 2026 12:38:28 +0800
+Subject: [PATCH] arm64: dts: qcom: sm8250-lenovo-tb9707f: limit sdsp_region to
+ the SDSP DMA address pool
+
+Same fix as the sm8250 fastrpc_mem reports: the sdsp_region alloc-ranges was the whole 32-bit space, so it could be allocated at 0xfe400000, outside the SDSP IOMMU DMA pool (0x80000000+0x78000000). Restrict it there.
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+
+---
+ arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+index cd07ed9fb..af8e22af0 100755
+--- a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+@@ -298,7 +298,7 @@ adsp_region {
+ 
+ 		sdsp_remote_heap: sdsp_region {
+ 			compatible = "shared-dma-pool";
+-			alloc-ranges = <0x0 0x0 0x0 0xffffffff>;
++			alloc-ranges = <0x0 0x80000000 0x0 0x78000000>;
+ 			reusable;
+ 			alignment = <0x0 0x400000>;
+ 			size = <0x0 0x800000>;
+-- 
+2.43.0
+

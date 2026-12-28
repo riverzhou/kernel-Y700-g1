@@ -5,6 +5,8 @@ Subject: [PATCH] arm64: dts: qcom: sm8250-lenovo-tb9707f: give sdsp fastrpc a
  remote heap
 
 The fastrpc SENSORS_PD fix routes SDSP message buffers through fastrpc_remote_heap_alloc(). The sm8250 sdsp fastrpc node had no memory-region, so the fix caused an early boot loop. Label the existing sdsp_region shared-dma-pool and reference it from the sdsp fastrpc node (direct edit: the label-based override did not apply).
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+
 ---
  arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi | 2 +-
  arch/arm64/boot/dts/qcom/sm8250.dtsi                | 1 +

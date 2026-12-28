@@ -1,0 +1,72 @@
+From 94035228526caceb722eedd612fcb71ca20d4838 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Mon, 28 Dec 2026 12:48:57 +0800
+Subject: [PATCH] YRB2: audit cleanup: drop duplicate set_drvdata calls and fix
+ source modes
+
+Remove duplicate i2c_set_clientdata() and dev_set_drvdata() calls already provided by the v7.3.10 baseline, and normalize six Y700 source files from 100755 to 100644.
+
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+---
+ arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dts  | 0
+ arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi | 0
+ drivers/input/misc/aw8697.c                         | 0
+ drivers/power/supply/qcom_pm8150b_charger.c         | 0
+ drivers/tty/serial/y700-earlycon.c                  | 0
+ drivers/tty/serial/y700_font8x16.inc                | 0
+ drivers/usb/typec/mux/nb7vpq904m.c                  | 2 --
+ sound/soc/qcom/qdsp6/q6dsp-lpass-clocks.c           | 1 -
+ 8 files changed, 3 deletions(-)
+ mode change 100755 => 100644 arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dts
+ mode change 100755 => 100644 arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+ mode change 100755 => 100644 drivers/input/misc/aw8697.c
+ mode change 100755 => 100644 drivers/power/supply/qcom_pm8150b_charger.c
+ mode change 100755 => 100644 drivers/tty/serial/y700-earlycon.c
+ mode change 100755 => 100644 drivers/tty/serial/y700_font8x16.inc
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dts b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dts
+old mode 100755
+new mode 100644
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+old mode 100755
+new mode 100644
+diff --git a/drivers/input/misc/aw8697.c b/drivers/input/misc/aw8697.c
+old mode 100755
+new mode 100644
+diff --git a/drivers/power/supply/qcom_pm8150b_charger.c b/drivers/power/supply/qcom_pm8150b_charger.c
+old mode 100755
+new mode 100644
+diff --git a/drivers/tty/serial/y700-earlycon.c b/drivers/tty/serial/y700-earlycon.c
+old mode 100755
+new mode 100644
+diff --git a/drivers/tty/serial/y700_font8x16.inc b/drivers/tty/serial/y700_font8x16.inc
+old mode 100755
+new mode 100644
+diff --git a/drivers/usb/typec/mux/nb7vpq904m.c b/drivers/usb/typec/mux/nb7vpq904m.c
+index 3935a98d7..0c53291a8 100644
+--- a/drivers/usb/typec/mux/nb7vpq904m.c
++++ b/drivers/usb/typec/mux/nb7vpq904m.c
+@@ -501,8 +501,6 @@ static int nb7vpq904m_probe(struct i2c_client *client)
+ 	if (!nb7)
+ 		return -ENOMEM;
+ 
+-	i2c_set_clientdata(client, nb7);
+-
+ 	nb7->client = client;
+ 	i2c_set_clientdata(client, nb7);
+ 
+diff --git a/sound/soc/qcom/qdsp6/q6dsp-lpass-clocks.c b/sound/soc/qcom/qdsp6/q6dsp-lpass-clocks.c
+index 3e096ff94..28e5044c8 100644
+--- a/sound/soc/qcom/qdsp6/q6dsp-lpass-clocks.c
++++ b/sound/soc/qcom/qdsp6/q6dsp-lpass-clocks.c
+@@ -144,7 +144,6 @@ int q6dsp_clock_dev_probe(struct platform_device *pdev)
+ 
+ 	cc->desc = desc;
+ 	cc->dev = dev;
+-	dev_set_drvdata(dev, cc);
+ 	q6dsp_clks = desc->clks;
+ 
+ 	/*
+-- 
+2.43.0
+

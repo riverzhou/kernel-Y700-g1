@@ -8,6 +8,8 @@ dpu_crtc_frame_event_work() sees frame_pending==0 and ignores it.  The
 following increment is never matched, leaving frame_pending stuck at 1 and
 dpu_crtc_disable() timing out after 60ms.  Increment before the kickoff
 and undo it if the clone-mode kickoff fails.
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+
 ---
  drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c | 18 +++++++++++-------
  1 file changed, 11 insertions(+), 7 deletions(-)

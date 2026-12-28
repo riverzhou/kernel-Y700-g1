@@ -8,6 +8,8 @@ The 50x10ms NORMAL_RUN wait can expire while the firmware is still doing
 REK/baseline (observed buf[1]=0xA1 at retry51).  That schedules a panel
 reinit which may then race the next system suspend (DSI -22, SPI -108).
 Wait up to 200x10ms.
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+
 ---
  drivers/input/touchscreen/nt36523/nt36xxx.c | 4 +++-
  1 file changed, 3 insertions(+), 1 deletion(-)

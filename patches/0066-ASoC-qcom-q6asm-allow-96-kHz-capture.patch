@@ -4,6 +4,8 @@ Date: Fri, 25 Dec 2026 07:29:56 +0800
 Subject: [PATCH] ASoC: qcom: q6asm: allow 96 kHz capture
 
 The capture snd_pcm_hardware advertised rates up to 48 kHz while the lpass-tx-macro already supports 96/192 kHz and the WCD938X TX rate mask includes 96 kHz. Raise the q6asm capture snd_pcm_hardware rates/rate_max to 96 kHz so PipeWire/WirePlumber can use the default 96 kHz/24-bit target for recording.
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+
 ---
  sound/soc/qcom/qdsp6/q6asm-dai.c | 4 ++--
  1 file changed, 2 insertions(+), 2 deletions(-)

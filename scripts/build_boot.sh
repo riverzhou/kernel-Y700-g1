@@ -4,7 +4,7 @@
 # Required environment/paths:
 #   Y700_ROOT   local build workspace (default $HOME/y700)
 #   KERNEL_DIR  Linux tree (default $Y700_ROOT/linux)
-#   BUILD_DIR   O= build dir (default $KERNEL_DIR/build-oldcfg)
+#   BUILD_DIR   O= build dir (default $KERNEL_DIR/build-rb2)
 #   FW_DIR      directory with the four firmware blobs (default $Y700_ROOT/initramfs-fw)
 #   STOCK_BOOT  stock v2 boot skeleton (default /mnt/d/GitHub/Y700/downloads/ota361/extracted/boot.img)
 #   OUT_DIR     output directory (default $Y700_ROOT)
@@ -13,15 +13,16 @@ set -euo pipefail
 
 Y700_ROOT=${Y700_ROOT:-$HOME/y700}
 KERNEL_DIR=${KERNEL_DIR:-$Y700_ROOT/linux}
-BUILD_DIR=${BUILD_DIR:-$KERNEL_DIR/build-oldcfg}
+BUILD_DIR=${BUILD_DIR:-$KERNEL_DIR/build-rb2}
 FW_DIR=${FW_DIR:-$Y700_ROOT/initramfs-fw}
 STOCK_BOOT=${STOCK_BOOT:-/mnt/d/GitHub/Y700/downloads/ota361/extracted/boot.img}
 OUT_DIR=${OUT_DIR:-$Y700_ROOT}
 REPO=${REPO:-/mnt/d/GitHub/Y700}
 export PATH=/usr/lib/llvm-23/bin:/usr/bin:/bin:/usr/sbin:/sbin
+export Y700_CMDLINE_EXTRA="qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1"
 
 mkdir -p "$OUT_DIR" "$BUILD_DIR"
-cp "$REPO/kernel/config/y700-abl-lean.config" "$BUILD_DIR/.config"
+cp "$REPO/kernel/config/y700-rb2.config" "$BUILD_DIR/.config"
 make -C "$KERNEL_DIR" ARCH=arm64 LLVM=1 O="$BUILD_DIR" olddefconfig
 make -C "$KERNEL_DIR" ARCH=arm64 LLVM=1 O="$BUILD_DIR" DTC_FLAGS=-@ \
     -j"$(nproc)" qcom/sm8250-lenovo-tb9707f.dtb
@@ -30,12 +31,12 @@ make -C "$KERNEL_DIR" ARCH=arm64 LLVM=1 O="$BUILD_DIR" LOCALVERSION= \
 
 DTB="$BUILD_DIR/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtb"
 IMAGE="$BUILD_DIR/arch/arm64/boot/Image"
-python3 "$REPO/scripts/wrap_image.py" "$IMAGE" "$OUT_DIR/Image-7.3.10-abl-lean.wrapped"
-gzip -9 -n -c "$OUT_DIR/Image-7.3.10-abl-lean.wrapped" > "$OUT_DIR/Image-7.3.10-abl-lean.gz"
+python3 "$REPO/scripts/wrap_image.py" "$IMAGE" "$OUT_DIR/Image-7.3.10-r8.wrapped"
+gzip -9 -n -c "$OUT_DIR/Image-7.3.10-r8.wrapped" > "$OUT_DIR/Image-7.3.10-r8.gz"
 python3 "$REPO/scripts/build_initramfs.py" --fw-dir "$FW_DIR" \
-    --out "$OUT_DIR/y700-initramfs-min.cpio.gz"
+    --out "$OUT_DIR/y700-initramfs-next.cpio.gz"
 python3 "$REPO/scripts/pack_boot.py" "$STOCK_BOOT" \
-    "$OUT_DIR/Image-7.3.10-abl-lean.gz" "$OUT_DIR/y700-initramfs-min.cpio.gz" \
-    "$DTB" "$OUT_DIR/boot-y700-7.3.10-abl-lean.img"
-sha256sum "$OUT_DIR/boot-y700-7.3.10-abl-lean.img" \
-    "$OUT_DIR/Image-7.3.10-abl-lean.gz" "$OUT_DIR/y700-initramfs-min.cpio.gz" "$DTB"
+    "$OUT_DIR/Image-7.3.10-r8.gz" "$OUT_DIR/y700-initramfs-next.cpio.gz" \
+    "$DTB" "$OUT_DIR/boot-y700-7.3.10-r8.img"
+sha256sum "$OUT_DIR/boot-y700-7.3.10-r8.img" \
+    "$OUT_DIR/Image-7.3.10-r8.gz" "$OUT_DIR/y700-initramfs-next.cpio.gz" "$DTB"
