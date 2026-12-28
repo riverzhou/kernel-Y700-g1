@@ -5435,3 +5435,15 @@ SAMPLE_DONE 07:07:37
   的 B 型错误。结论：这是 **A 型 timeout 造成的条纹**，YRB3 的 DRM display-only
   recovery 在该次没有完全清屏；第二次 suspend/resume 清掉。0090/h2 仍在树中，
   不能据此判定 B 型回归。日志 `work/a-type-hw-r9-manual80/`。
+
+### 2026-12-28 20:30 r9 patch 导出截断修复
+
+- 发现 `patches/0013`、`0015`、`0016`、`0018`、`0057` 在 r9 刷新后只有 8192 字节、
+  在行中间截断（Windows `git format-patch` 管道输出限制导致）。
+- 已改为在 WSL 里用 `git format-patch -1 <7.3.11 commit> --stdout > patches/<file>`
+  直接重定向重新导出；5 个文件恢复完整大小（36,084 / 26,217 / 36,399 / 57,758 /
+  28,573 B），尾部完整。
+- 全量扫描 82 个重导出 patch：无 8192 字节文件；其余文件与 `git format-patch`
+  的差异仅为 index 缩写长度（12 vs 9 hex），不是内容截断。
+- 修复提交更新 docs 的 `y700-7.3.11-r9` / `y700-7.3.11-recovery-baseline3` tag；
+  kernel 代码与 kernel tag 不变。
