@@ -5338,6 +5338,16 @@ SAMPLE_DONE 07:07:37
 - 已将 DRM recovery 导出为 [patches/0091-input-touchscreen-nt36523-msm-kernel-display-recovery-compromise.patch](patches/0091-input-touchscreen-nt36523-msm-kernel-display-recovery-compromise.patch)（WSL `y700-a-drm-recover` commit `c7b9f85…`），并启动第二轮 75 轮 stress `y700-a-drm-recover-stress-run2`，继续观察 WDT 路径/稳定性。
 - **第二轮 DRM recovery stress 成功（含 WDT 路径）**：`y700-a-drm-recover-stress-run2` 再跑满 75 轮短休眠；本轮 dmesg 记录 20 次 recovery start/done（累计两轮；本轮 9 次：5 次 timeout + 4 次 WDT，`WDT=4`），每次都 `DRM display recovery done (0)`，循环继续；最终 `DPMS On`、`WARNING/Call trace/BUG/DRM_ERROR/PLL=0`、无 active unit；`suspend_stats success=157 fail=0`（累计）。日志 `work/a-type-hw-drm-recover-stress2/`。**DRM display-only recovery 已覆盖 timeout 与 WDT 两条 A 型路径，150 轮 stress 共 20 次自动恢复均未破坏显示；仍是内核级非上游兜底，不是根因修复。** 当前设备保留该内核，DPMS On、brightness102、battery 约 70% Discharging。
 - **长休眠 sanity**：`y700-a-drm-recover-long-sanity` alarm+30s/sleep3 3 轮通过；`WDT` 计数保持 4（无新增），无 recovery 误触发；`succ=160 fail=0`、DPMS On。日志 `work/a-type-hw-drm-recover-long-sanity/`。设备最终保留 DRM recovery 内核，DPMS On、brightness102、battery 69% Discharging。
+
+### 2026-12-28 12:27 最终正式版 r7 / Y700 Recovery Baseline 1（YRB1）
+
+- 正式名称：**Y700 Recovery Baseline 1（YRB1）**；正式版本 tag：**`y700-7.3.10-r7`**；新基线 tag：**`y700-7.3.10-recovery-baseline`**；WSL 分支 `y700-recovery-baseline`（单个正式 commit `a177aa34f`，基于 #164 s2idle baseline `ac16bd316`）。
+- 正式内核为 **无调试构建**：不含 A-DIAG、debugfs `nvt_adbg_dump`、`nvt_adbg_per_retry` 等诊断；仅保留正式的 DRM display-only recovery。uname **`7.3.10-y700-rb1 #1`**（`CONFIG_LOCALVERSION="-y700-rb1"`，构建 12:27:07）。
+- 正式 Image SHA256 `bc2e4c41043bb2b49f0a567ff8456fff8db1557d4b477bd7a5bcd70298be3c6a`；boot `artifacts/boot/boot-y700-7.3.10-r7.img` SHA256 `3744249a3a4cdf79a3e7e567487db1c9c46814836c295305f3acd2a968375424`（32,804,864 B）。
+- 清理：去掉 TEST-ONLY 注释；recovery 状态改用 `dev_info/dev_err`；调度日志不再包含会误导 NVT 计数的 `firmware not NORMAL_RUN` 子串。补丁 `patches/0091-input-touchscreen-nt36523-msm-kernel-display-recovery.patch`（由 `a177aa34f` 导出，2 个文件）。
+- 正式 r7 刷机验证：只写 boot_a，真实重启 uname `7.3.10-y700-rb1 #1`（12:27:07 构建）；DPMS On、brightness102；无 `/sys/kernel/debug/nvt_adbg_dump`、无 `nvt_adbg_per_retry`。
+- 正式 r7 sanity：alarm+5s/sleep3 20 轮完成；2 次 A 型 timeout → 2 次 `A-type display recovery start/done`，DPMS On；`WARNING/Call trace/BUG/DRM_ERROR/PLL=0`；`suspend_stats success=20 fail=0`；日志 `work/a-type-hw-r7-sanity/`。此前同代码（仅日志/注释不同）两轮 75 轮 stress 共 150 轮、20 次恢复（含 4 次 WDT）全部成功，长休眠 3 轮 sanity 通过。
+- 设备最终状态：保留正式 r7 内核；DPMS On、brightness102、battery 67% Discharging、无 active test unit。A 型根因仍 open；YRB1 是已验证的内核级兜底妥协，不是上游合规根因修复。
 - **08:11 已回滚设备到安全 baseline #164**（`artifacts/boot/boot-y700-7.3.10-s2idleb1.img`）：真实重启 uname `7.3.10-y700 #164`，DPMS On，brightness 102，无 active `y700-a-*` unit，电池 92% Discharging。A 型未解决，不再用 vendor1（其 150/75 通过是运气）。
 
 ### 2026-12-28 08:11 A 型最终分析摘要（当前证据）

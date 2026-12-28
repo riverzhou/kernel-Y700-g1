@@ -412,3 +412,11 @@ r4（#59）曾用“禁用 LAB/IBB”的坏 DTS 方案导致花屏，已撤回�
 - Boot image：`artifacts/boot/boot-y700-7.3.10-s2idleb1.img`，32,804,864 B，SHA256 `93c674d3d0a27ba7dcf2122d757d36693e486c27964bb624a430b889b721a7c1`（Image-s2idleb1.gz `9f3037a5...`），UTS **#164 Sun Dec 27 11:37:32 CST 2026**。
 - 0090 已从 ac16bd316 重新导出，内容 h2：`drm_atomic_helper_resume` 把 `drm_mode_config_reset` 放入 `DRM_MODESET_LOCK_ALL_BEGIN` 后。
 - 单变量对照：#163 ctrl1（clean#151+v4，无h2/无skip）succ6 条纹+WDT；#162/本基线 h2 100轮s2idle无条纹+WDT0+DPMS-on正常。新 baseline #164 正做最后50轮半手工验证。
+
+### 2026-12-28 12:27 最终正式版 r7 / Y700 Recovery Baseline 1（YRB1）：0091
+
+- WSL branch/tag：`y700-recovery-baseline` / `y700-7.3.10-recovery-baseline` / `y700-7.3.10-r7`，commit **a177aa34f**（父 `ac16bd316` = #164 s2idle baseline）。
+- 补丁：`patches/0091-input-touchscreen-nt36523-msm-kernel-display-recovery.patch`。改动：MSM KMS 增加 `msm_kms_recover_display()`（`drm_mode_config_helper_suspend/resume` display-only reset），NT36523 在 timeout/WDT 错误路径调度 workqueue，带防重入；不含任何 A-DIAG/debugfs。
+- 性质：**内核级兜底妥协，非上游合规根因修复**；A 型（TDDI 异步硬件中断 45→136A→E6AE）仍会发生，但自动恢复，不重启、不跳过 s2idle、不改电压/时钟。
+- 验证：两轮 75 轮短休眠 stress 共 150 轮、20 次自动恢复（含 4 次 WDT）全部 `done(0)`、DPMS On、无 WARNING/Call trace/DRM_ERROR/PLL；长休眠 3 轮 sanity 通过；正式 r7 20 轮 sanity 2 次恢复通过。
+- 正式镜像：`artifacts/boot/boot-y700-7.3.10-r7.img`，SHA256 `3744249a3a4cdf79a3e7e567487db1c9c46814836c295305f3acd2a968375424`；uname `7.3.10-y700-rb1 #1`。
