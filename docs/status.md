@@ -5299,6 +5299,8 @@ SAMPLE_DONE 07:07:37
 - CFM880/nabu-touchscreen（Xiaomi Pad 5，NT36523，CSOT 面板）：`nvt_ts_resume` 先 `nvt_check_fw_reset_state(RESET_STATE_REK)`，然后**无条件 `nvt_update_firmware` 重新下载**，再 enable IRQ；注释说“resume 后 reset-state 能过但触摸不再上报，重下固件才恢复”。它是不同面板/不同 vendor 树的 downstream 策略，不是 Y700 的 136A 修复证据，但可作为“resume 后固件重新下载时序”的参考。
 - youzjuzi/dby-w09-linux（Huawei DBY-W09，同一 NT36523 触摸+显示共用）：自定义 `nt36523-thp` 驱动用 `drm_panel_follower` 的 generation/panel_on 状态机，panel 事件后按 generation 重下固件并 probe；其公开状态把唤醒黑屏归因于 DSI PHY `DSICLK_SEL` 和 bias settle，不是触摸 136A/WDT，且其触摸固件不同。只作交叉参考，不能直接搬用到 Y700。
 - 结论：外部没有现成修复；136A 的硬件中断源仍需本机固件/硬件 trace。下一步优先审计 vendor 恢复命令的**异步时序**（原厂 `ts_restore_cmd_work` 在 unlock 后 queue_work；vendor1full 是在 ts->lock 内同步发的）以及 display/TDDI 侧差异，不再零散试寄存器值。
+
+- **新候选 `y700-a-vendor1full-a3`**：代码审计确认 vendor1full 把 charger/edge/game restore 命令在 `ts->lock` 内同步发，而原厂在 unlock 后 queue_work；且 vendor1full 的 REK gate 会引入早期 IRQ WDT。已从 vendor1full 分支改为：**等待 NORMAL_RUN/A3**（保留主线正确 IRQ 门控），unlock 后 `queue_work(ts->event_wq, &nvt_restore_cmd_work)` 异步发送 `0x51`、edge 0xBA、game 0x79。`build-a-vendor1full-a3` 构建中；用于公平验证“原厂 restore 命令是否防止 136A”。
 - **08:11 已回滚设备到安全 baseline #164**（`artifacts/boot/boot-y700-7.3.10-s2idleb1.img`）：真实重启 uname `7.3.10-y700 #164`，DPMS On，brightness 102，无 active `y700-a-*` unit，电池 92% Discharging。A 型未解决，不再用 vendor1（其 150/75 通过是运气）。
 
 ### 2026-12-28 08:11 A 型最终分析摘要（当前证据）
