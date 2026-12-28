@@ -5292,6 +5292,13 @@ SAMPLE_DONE 07:07:37
 - **更正：上一版 fps120 候选改错了序列**。第 195 行属于 `elish_boe_init_sequence`；Y700 的 `y700_init_sequence` 从第 1380 行开始，其 `0x26/0x01=0xb0` 在 **第 1558 行**。所以上次失败不能否定 Y700 的 fps120 假设。已重新提取 baseline、只改 Y700 序列第 1558 行为 `0x30`（elish 保持 b0），分支 `y700-a-fps120-y700`/`build-a-fps120-y700` 构建中。正确候选需重测。
 - **正确的 Y700 fps120 候选已构建/刷入/开测**：Image `a7342ae11d5809e5f3c7d3d4452d02629069c2ecb1f7e627e212ee7ab8fd8370`，boot `artifacts/boot/boot-y700-7.3.10-fps120-y700.img` SHA256 `8d7932173f1949dac59ecc8d8bf7708985013249d78de6fe0630bffa0d7a2839`；08:26 只写 boot_a，真实重启 uname `7.3.10-y700 #1`（08:26:08 构建），DPMS On/bright102，电池 91% Discharging。08:27 起 `y700-a-fps120-y700-sleep5-run`：alarm +5s、sleep3、75 轮。上一版错改 elish 的 `fps120` 结果作废。
 - **正确的 Y700 fps120 候选结果：cycle8 A1 timeout（nf=1,wdt=0），失败**。08:28:33，`buf[1]=0xA1,0x66`、`firmware not NORMAL_RUN`，无 WDT；日志 `work/a-type-hw-fps120-y700-sleep5/`。`0x26/0x01=0x30` 仍不是修复。08:29 已回滚 baseline #164（uname #164，重启成功）。下一步不再试零散显示值，转向 136A 硬件中断源/电源时钟或更系统性的 vendor 差异审计。
+
+### 2026-12-28 08:30 外部调研/交叉驱动审计（只读）
+
+- Yuanbao/Black Alps 2026：“The MCU Under Your Fingertips: Reversing Tablet Touchscreen Controller”（Petr Hodina、David Heidelberg）逆向的是 Xiaomi Pad 5 的 Novatek NT36523 固件（NDS32、MMIO tracer、256-slot host-command dispatch）；公开摘要/页面未给 int_mask3 bit4 命名，也没有公开 slides/寄存器表。公开检索没有找到把 NT36523 的 `int_mask3 bit4` 命名或明确修复 `0x3F061 bit2=0 / 136A panic-FD` 的主线/下游 commit。
+- CFM880/nabu-touchscreen（Xiaomi Pad 5，NT36523，CSOT 面板）：`nvt_ts_resume` 先 `nvt_check_fw_reset_state(RESET_STATE_REK)`，然后**无条件 `nvt_update_firmware` 重新下载**，再 enable IRQ；注释说“resume 后 reset-state 能过但触摸不再上报，重下固件才恢复”。它是不同面板/不同 vendor 树的 downstream 策略，不是 Y700 的 136A 修复证据，但可作为“resume 后固件重新下载时序”的参考。
+- youzjuzi/dby-w09-linux（Huawei DBY-W09，同一 NT36523 触摸+显示共用）：自定义 `nt36523-thp` 驱动用 `drm_panel_follower` 的 generation/panel_on 状态机，panel 事件后按 generation 重下固件并 probe；其公开状态把唤醒黑屏归因于 DSI PHY `DSICLK_SEL` 和 bias settle，不是触摸 136A/WDT，且其触摸固件不同。只作交叉参考，不能直接搬用到 Y700。
+- 结论：外部没有现成修复；136A 的硬件中断源仍需本机固件/硬件 trace。下一步优先审计 vendor 恢复命令的**异步时序**（原厂 `ts_restore_cmd_work` 在 unlock 后 queue_work；vendor1full 是在 ts->lock 内同步发的）以及 display/TDDI 侧差异，不再零散试寄存器值。
 - **08:11 已回滚设备到安全 baseline #164**（`artifacts/boot/boot-y700-7.3.10-s2idleb1.img`）：真实重启 uname `7.3.10-y700 #164`，DPMS On，brightness 102，无 active `y700-a-*` unit，电池 92% Discharging。A 型未解决，不再用 vendor1（其 150/75 通过是运气）。
 
 ### 2026-12-28 08:11 A 型最终分析摘要（当前证据）
