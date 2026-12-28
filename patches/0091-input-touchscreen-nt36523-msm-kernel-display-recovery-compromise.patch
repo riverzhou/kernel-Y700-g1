@@ -1,0 +1,149 @@
+From c7b9f85ce3de9f47df4e2fdd582dc5d536074f09 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Mon, 28 Dec 2026 11:29:42 +0800
+Subject: [PATCH] TEST: kernel DRM display-only recovery on touch A-type error
+
+Add msm_kms_recover_display() which runs drm_mode_config_helper_suspend/resume for a display-only reset, and schedule it from the NVT timeout/WDT workqueue. This is a non-upstream cross-subsystem fallback using standard DRM helpers; no reboot and no skipped suspend.
+
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+---
+ drivers/gpu/drm/msm/msm_kms.c               | 34 ++++++++++++++++++++
+ drivers/input/touchscreen/nt36523/nt36xxx.c | 35 +++++++++++++++++++++
+ 2 files changed, 69 insertions(+)
+
+diff --git a/drivers/gpu/drm/msm/msm_kms.c b/drivers/gpu/drm/msm/msm_kms.c
+index e5d0ea629..6c5599bd4 100644
+--- a/drivers/gpu/drm/msm/msm_kms.c
++++ b/drivers/gpu/drm/msm/msm_kms.c
+@@ -6,6 +6,7 @@
+  */
+ 
+ #include <linux/aperture.h>
++#include <linux/delay.h>
+ #include <linux/kthread.h>
+ #include <linux/sched/mm.h>
+ #include <uapi/linux/sched/types.h>
+@@ -339,6 +340,37 @@ int msm_drm_kms_init(struct device *dev, const struct drm_driver *drv)
+ 	return ret;
+ }
+ 
++static struct drm_device *msm_recovery_ddev;
++static DEFINE_MUTEX(msm_recovery_lock);
++
++/*
++ * TEST-ONLY A-type recovery: perform a display-only suspend/resume cycle
++ * from the touch error workqueue.  This is a cross-subsystem fallback, not
++ * an upstream ABI; it uses the normal DRM modeset helpers so panel and DSI
++ * state are torn down and rebuilt under the DRM locks.
++ */
++int msm_kms_recover_display(void)
++{
++	struct drm_device *ddev;
++	int ret;
++
++	mutex_lock(&msm_recovery_lock);
++	ddev = msm_recovery_ddev;
++	if (!ddev) {
++		ret = -ENODEV;
++		goto out;
++	}
++	ret = drm_mode_config_helper_suspend(ddev);
++	if (!ret) {
++		msleep(20);
++		ret = drm_mode_config_helper_resume(ddev);
++	}
++out:
++	mutex_unlock(&msm_recovery_lock);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(msm_kms_recover_display);
++
+ int msm_kms_pm_prepare(struct device *dev)
+ {
+ 	struct msm_drm_private *priv = dev_get_drvdata(dev);
+@@ -347,6 +379,7 @@ int msm_kms_pm_prepare(struct device *dev)
+ 	if (!priv || !priv->kms)
+ 		return 0;
+ 
++	msm_recovery_ddev = ddev;
+ 	return drm_mode_config_helper_suspend(ddev);
+ }
+ 
+@@ -358,6 +391,7 @@ void msm_kms_pm_complete(struct device *dev)
+ 	if (!priv || !priv->kms)
+ 		return;
+ 
++	msm_recovery_ddev = ddev;
+ 	drm_mode_config_helper_resume(ddev);
+ }
+ 
+diff --git a/drivers/input/touchscreen/nt36523/nt36xxx.c b/drivers/input/touchscreen/nt36523/nt36xxx.c
+index 90ca9c7dd..ecab3e478 100644
+--- a/drivers/input/touchscreen/nt36523/nt36xxx.c
++++ b/drivers/input/touchscreen/nt36523/nt36xxx.c
+@@ -41,6 +41,13 @@
+ 
+ #include "nt36xxx.h"
+ 
++#include <linux/atomic.h>
++
++extern int msm_kms_recover_display(void);
++static atomic_t nvt_recover_pending = ATOMIC_INIT(0);
++static bool nvt_recovery_active;
++static void nvt_schedule_display_recovery(const char *why);
++
+ #if NVT_TOUCH_ESD_PROTECT
+ #include <linux/jiffies.h>
+ #endif /* #if NVT_TOUCH_ESD_PROTECT */
+@@ -1066,6 +1073,7 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
+ 		}
+ 		NVT_ERR("WDT all-0xFD/0xFE frame; reloading firmware");
+ 		nvt_update_firmware(ts->fw_name);
++		nvt_schedule_display_recovery("WDT all-FD/0xFE");
+ 		goto XFER_ERROR;
+ 	}
+ #endif /* #if NVT_TOUCH_WDT_RECOVERY */
+@@ -1351,6 +1359,32 @@ static void nvt_resume_work(struct work_struct *work)
+ 	nvt_ts_resume(&ts_core->client->dev);
+ }
+ 
++static void nvt_display_recover_work_func(struct work_struct *work)
++{
++	int ret;
++
++	nvt_recovery_active = true;
++	NVT_ERR("DRM display recovery start\n");
++	ret = msm_kms_recover_display();
++	NVT_ERR("DRM display recovery %s (%d)\n",
++		ret ? "failed" : "done", ret);
++	nvt_recovery_active = false;
++	atomic_set(&nvt_recover_pending, 0);
++}
++
++static DECLARE_WORK(nvt_display_recover_work,
++		    nvt_display_recover_work_func);
++
++static void nvt_schedule_display_recovery(const char *why)
++{
++	if (nvt_recovery_active)
++		return;
++	if (atomic_cmpxchg(&nvt_recover_pending, 0, 1))
++		return;
++	NVT_ERR("scheduling DRM display recovery (%s)\n", why);
++	schedule_work(&nvt_display_recover_work);
++}
++
+ /*******************************************************
+ Description:
+ 	Novatek touchscreen driver probe function.
+@@ -1998,6 +2032,7 @@ static int32_t nvt_ts_resume(struct device *dev)
+ 	ret = nvt_check_fw_reset_state(RESET_STATE_NORMAL_RUN);
+ 	if (ret) {
+ 		NVT_ERR("firmware not NORMAL_RUN (ret=%d)\n", ret);
++		nvt_schedule_display_recovery("firmware not NORMAL_RUN");
+ 	}
+ 
+ 	if (!ts->db_wakeup && !ts->irq_enabled) {
+-- 
+2.43.0
+
