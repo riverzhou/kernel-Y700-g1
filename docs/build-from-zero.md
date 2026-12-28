@@ -238,14 +238,17 @@ systemctl list-units --type=service --state=active 'y700-a-*' --no-legend
 
 ### YRB3/r9 实机验证摘要
 
-- r9 已构建并刷机；用户手工登录后按 80 轮、6s 间隔、手工电源键唤醒的回归流程测试中。
+- r9 已构建并刷机；用户手工登录后完成 80 轮、6s 间隔、手工电源键唤醒的回归。
+  cycle75 一次 A 型 timeout → recovery done；但条纹没有自动恢复，用户第二次唤醒
+  （cycle76）才恢复；cycle76–80 正常，WDT0、无 WARNING/DRM_ERROR。
   r9 的正式配置已关闭 `DEBUG_INFO`/`DEBUG_FS`，vmlinux 68M（无 debug sections）。
 - r8（7.3.10）此前 20 轮 alarm+5s/sleep3：20 轮完成，1 次 A 型 timeout → 1 次
   `A-type display recovery start/done`，DPMS On，`suspend_stats success=20 fail=0`，
   无 WARNING/Call trace/BUG/DRM_ERROR/PLL；日志 `work/a-type-hw-r8-sanity/`。
 - r7/r8 同 recovery 语义两轮 75 轮 stress 共 150 轮、20 次恢复（含 4 次 WDT）全部成功，
   长休眠 3 轮 sanity 通过；r9 只把补丁重放到 7.3.11，未改变恢复语义。
-- 当前设备 r9：手工 80 轮回归中（亮度 1234，GDM 手工登录）。
+- 当前设备 r9：80 轮回归完成；1 次 A 型 timeout（recovery 后条纹需第二次唤醒才清）；
+  亮度 1234，GDM 手工登录。
 
 ## 10. 故障排查速查
 

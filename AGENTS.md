@@ -29,7 +29,7 @@
 > `CC_OPTIMIZE_FOR_PERFORMANCE` + ThinLTO（不是 O3/PGO/BOLT）。
 > 新基线 tag：`y700-7.3.11-recovery-baseline3`；正式版本 tag：`y700-7.3.11-r9`。
 > **A 型根因仍 open；YRB3 是用户批准的内核级兜底，不是根因修复，不得写成 A 型已修好。**
-> 设备当前 r9 手工 80 轮回归进行中（亮度 1234、GDM 手动登录）。
+> 设备当前 r9：80 轮回归完成（1 次 A 型 timeout，recovery 后条纹需第二次唤醒才清）；亮度 1234、GDM 手动登录。
 
 ## 0. 最高原则
 
@@ -68,7 +68,7 @@
 - **YRB3 妥协**：touch timeout/WDT 错误 work → `msm_kms_recover_display()` →
   `drm_mode_config_helper_suspend()` → `msleep(20)` → `resume()`；带 pending/active
   防重入；不重启、不跳过 s2idle、不依赖用户态、不改电压/时钟。验证：两轮 75 轮短
-  休眠共 150 轮、20 次自动恢复（含 4 次 WDT）全部成功，长休眠 3 轮 sanity，正式 r8 20 轮 sanity 1 次恢复（r7 为 2 次）；r9 已构建/刷机，用户手工 80 轮回归进行中；DPMS On，无 WARNING/Call trace/DRM_ERROR/PLL。
+  休眠共 150 轮、20 次自动恢复（含 4 次 WDT）全部成功，长休眠 3 轮 sanity，正式 r8 20 轮 sanity 1 次恢复（r7 为 2 次）；r9 已构建/刷机，80 轮回归完成（1 次 A 型 timeout，recovery 后条纹需第二次唤醒才清）；DPMS On，无 WARNING/Call trace/DRM_ERROR/PLL。
 - 回退：`y700-7.3.10-s2idle-baseline`（kernel #164，
   `artifacts/boot/boot-y700-7.3.10-s2idleb1.img`）是当前安全回退；更早 r3/camera14、
   camera13、va6 保留；r4 已撤回（禁 LAB/IBB 导致花屏，勿用）。

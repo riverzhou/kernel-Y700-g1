@@ -219,3 +219,8 @@
 - 教训：**亮度“正常”是 1234/2047，不是 102**；文档/脚本不能把旧测试的 brightness 1
   或恢复值 102 当正常。**自动登录**检查 `/etc/gdm3/custom.conf` 的
   `AutomaticLoginEnable`，并确认登录 PAM 是 `gdm-password`（手动）而非 `gdm-autologin`。
+- r9 80 轮手工回归结果：cycle75 一次 A 型 timeout（A1/0x66）→ `A-type display
+  recovery start/done`（约 0.61s）；**recovery 没有清掉条纹**，用户重新唤醒一次
+  （cycle76，即第二次 suspend/resume）才恢复；cycle76–80 正常，`REC=1 DONE=1
+  WDT=0`，`WARNING/Call trace/BUG/DRM_ERROR/PLL=0`。0090/h2 仍在树中，因此这次
+  不是独立的标准 B 型回归，而是 A 型 timeout 后 recovery 未完全清屏的限制。

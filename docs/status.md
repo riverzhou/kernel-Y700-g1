@@ -5421,5 +5421,17 @@ SAMPLE_DONE 07:07:37
   **1234/2047**（之前测试脚本恢复 102 太暗，已修正）。安装
   `y700-a-manual80-wait.service` + `y700-a-manual80-loop.sh`：用户手工 Wayland 登录后
   启动 `y700-a-manual80-run`；每轮 suspend 等用户按电源键，恢复后等 6s 再下一轮，
-  共 80 轮；不设 RTC 闹钟；脚本每轮把亮度设 1234。**测试进行中**（用户手工按电源
-  键唤醒），结果待回填；不要提前写成通过。
+  共 80 轮；不设 RTC 闹钟；脚本每轮把亮度设 1234。**80 轮已完成**（用户手工按电源
+  键唤醒）；结果见下方 13:48 节。
+
+### 2026-12-28 13:48 r9 手工 80 轮回归结果（用户操作）
+- 13:35:03 启动 `y700-a-manual80-run`，80 轮全部完成（END 13:48:31，DONE cycle=80）。
+- cycle75（13:47:50）一次 A 型 timeout：`nvt_check_fw_reset_state ... buf[1]=0xA1,0x66`；
+  `A-type display recovery start` → `done`（约 0.61s），DPMS On、brightness 1234。
+- `REC=1 DONE=1 NF=1 WDT=0`；dmesg `WARNING/Call trace/BUG/DRM_ERROR/PLL=0`。
+  7.3.11 树中 0090/h2 仍在（`drm_atomic_helper_resume` reset 在 modeset 锁内）。
+- 用户报告 13:47 唤醒看到一次条纹屏；并确认**没有自动恢复**，是重新唤醒一次
+  （cycle76）才恢复。条纹与 cycle75 A 型 timeout/recovery 完全重合；日志没有独立
+  的 B 型错误。结论：这是 **A 型 timeout 造成的条纹**，YRB3 的 DRM display-only
+  recovery 在该次没有完全清屏；第二次 suspend/resume 清掉。0090/h2 仍在树中，
+  不能据此判定 B 型回归。日志 `work/a-type-hw-r9-manual80/`。
