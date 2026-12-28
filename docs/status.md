@@ -5290,6 +5290,7 @@ SAMPLE_DONE 07:07:37
 - **fps120 候选已构建/刷入**：Image `f9a8082843f7ef1765604e39622c78681545ef968d7067356a56235cf20718d8`，boot `artifacts/boot/boot-y700-7.3.10-fps120.img` SHA256 `9bc346b8a1350eee6f5683fe32f9d283eecaf140d6debbab4e7cfc8c9926cd45`；08:07 只写 boot_a，真实重启 uname `7.3.10-y700 #1`（08:07:02 构建），DPMS On/bright102，电池 92% Discharging。08:08 起 `y700-a-fps120-sleep5-run`：alarm +5s、sleep3、75 轮。
 - **fps120 候选结果：cycle16 WDT，失败**（08:10:49，succ=16，nf=0，wdt=1）；日志 `work/a-type-hw-fps120-sleep5/`（dmesg `Unknown pen format id 0xFE`→`Recover for fw reset, FD`→`WDT all-0xFD/0xFE`，无 timeout）。`0x26/0x01=0x30` 不是充分修复。
 - **更正：上一版 fps120 候选改错了序列**。第 195 行属于 `elish_boe_init_sequence`；Y700 的 `y700_init_sequence` 从第 1380 行开始，其 `0x26/0x01=0xb0` 在 **第 1558 行**。所以上次失败不能否定 Y700 的 fps120 假设。已重新提取 baseline、只改 Y700 序列第 1558 行为 `0x30`（elish 保持 b0），分支 `y700-a-fps120-y700`/`build-a-fps120-y700` 构建中。正确候选需重测。
+- **正确的 Y700 fps120 候选已构建/刷入/开测**：Image `a7342ae11d5809e5f3c7d3d4452d02629069c2ecb1f7e627e212ee7ab8fd8370`，boot `artifacts/boot/boot-y700-7.3.10-fps120-y700.img` SHA256 `8d7932173f1949dac59ecc8d8bf7708985013249d78de6fe0630bffa0d7a2839`；08:26 只写 boot_a，真实重启 uname `7.3.10-y700 #1`（08:26:08 构建），DPMS On/bright102，电池 91% Discharging。08:27 起 `y700-a-fps120-y700-sleep5-run`：alarm +5s、sleep3、75 轮。上一版错改 elish 的 `fps120` 结果作废。
 - **08:11 已回滚设备到安全 baseline #164**（`artifacts/boot/boot-y700-7.3.10-s2idleb1.img`）：真实重启 uname `7.3.10-y700 #164`，DPMS On，brightness 102，无 active `y700-a-*` unit，电池 92% Discharging。A 型未解决，不再用 vendor1（其 150/75 通过是运气）。
 
 ### 2026-12-28 08:11 A 型最终分析摘要（当前证据）
