@@ -1,18 +1,24 @@
-# Kernel patch 清单与审计（YRB3 / r9 正式版，Linux 7.3.11）
+# Kernel patch 清单与审计（Y700 Final r10，Linux 7.3.11）
 
-当前正式版本：**Y700 Recovery Baseline 3（YRB3）/ r9**，内核 `7.3.11-y700-rb3 #1`。
-最终源码基线：`y700-recovery-baseline3`，commit **`17be6a1a3`**（父 `ca565f49d`
-= YRB2 harden recovery 的 7.3.11 重放；基线 `ac16bd316` = #164 s2idle baseline）。
-正式配置：**`kernel/config/y700-rb3.config`（唯一正式配置）**。正式补丁：
-`0091`（DRM display-only recovery，YRB2 hardened 的 7.3.11 重放）+ `0092`（audit cleanup）。
-Boot：`artifacts/boot/boot-y700-7.3.11-r9.img`，SHA256
-`acab1dbadbfc22036f86b158c4644b9180b4dcc7e2ef90252d2d5a691b782767`；Image SHA256
-`59a00fa314cc39b91fe5e79b9e74729173483c5aba5f1b8e0413e43ce7578c23`。
-A 型根因仍 open；YRB3 是用户批准的内核级兜底，不是上游合规根因修复。
+> **8 KiB 截断事故（2026-12-28）**：r9 刷新时 0013/0015/0016/0018/0057 被 Windows
+> 8 KiB 管道截断；已用 WSL 直接重定向重导出并校验。以后任何 patch 导出都必须 WSL 内
+> 直接写文件，禁止经 Windows 管道/命令替换；写后必须 `wc -c`、`cmp`、`git apply --check`。
+> 详见 [docs/status.md](../docs/status.md) 和 [AGENTS.md](../AGENTS.md) 顶部红线。
+
+当前正式版本：**Y700 Final r10**，内核 `7.3.11-y700-r10 #1`。
+最终源码基线：`y700-7.3.11-r10`，commit **`f1ddfab94352`**（r9 `17be6a1a3` +
+0055 双 DSI 命令广播 + revert `ca565f49d` 移除 YRB3 recovery）。
+正式配置：**`kernel/config/y700-r10.config`（唯一正式配置）**。正式补丁：
+`0093-drm-msm-dsi-support-dual-DSI-command-broadcast.patch`（ShioUmiusi 0055）；
+`0091`/`0092` 为 r9 历史补丁，r10 已不再应用 recovery。
+Boot：`artifacts/boot/boot-y700-7.3.11-r10.img`，SHA256
+`614bfa291c7ebead2c0b72537094a42f8c6e3e263bf1a669c64d609f5e7383c2`；Image gz SHA256
+`2579ccfa955838c5ff29c4ca7a71fa2325e031d844a38a57a853190554f46ac9`。
+A 型由 0055 修复：r9+0055 manual80 80 轮 0 次 timeout/WDT/recovery；r10 已移除 recovery。
 
 ## 当前补丁总览（7.3.11 rebase）
 
-- 本目录共 **88 个 `.patch`**：39 个 River Zhou、24 个 ShioUmiusi、21 个 Jiekai He、
+- 本目录共 **89 个 `.patch`**：39 个 River Zhou、25 个 ShioUmiusi、21 个 Jiekai He、
   4 个其他上游作者。上游原样 patch 保留原作者；本项目 patch 全部 River Zhou 且全部
   含 `Signed-off-by`。
 - **已从 7.3.11 提交重新导出 82 个 patch 文件**（其中 0075 被上游吸收、重放时跳过，

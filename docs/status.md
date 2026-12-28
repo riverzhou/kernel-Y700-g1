@@ -5447,3 +5447,25 @@ SAMPLE_DONE 07:07:37
   的差异仅为 index 缩写长度（12 vs 9 hex），不是内容截断。
 - 修复提交更新 docs 的 `y700-7.3.11-r9` / `y700-7.3.11-recovery-baseline3` tag；
   kernel 代码与 kernel tag 不变。
+
+### 2026-12-29 01:05 r10 / Y700 Final r10
+
+- A 型定案为 **双 DSI 命令阶段广播时序**问题。ShioUmiusi 建议的 0055
+  `drm/msm/dsi: support dual-DSI command broadcast` 已在 12GB TB-9707F 上单独验证：
+  r9 `17be6a1a3` + 仅 0055，80 轮 manual80（RTC 不可用，人工电源键唤醒，6s 间隔），
+  80/80 轮完成，`suspend_stats success=81 fail=0`；`firmware not NORMAL_RUN` 0、
+  `Recover for fw reset` 0、`A-type display recovery start` 0、
+  `WARNING/Call trace/BUG/DRM_ERROR/PLL` 0。baseline r9 manual80 为 1/80 A 型。
+- 0055 把命令阶段改为两侧 DMA 描述符都准备好、配置 broadcast、先从后主触发；
+  0028/0037–0039 只覆盖 video 阶段，之前的触控/vendor/电源候选未触及此路径。
+- 正式 r10：分支 `y700-7.3.11-r10`，commit `f1ddfab94352`（r9 `17be6a1a3` +
+  0055 `dc565935050f` + revert `ca565f49d` 移除 YRB3 recovery）；配置
+  `kernel/config/y700-r10.config`，`CONFIG_LOCALVERSION="-y700-r10"`；无
+  DEBUG_INFO/DEBUG_FS；`DTC_FLAGS=-@` 完整 DTB。
+- Boot `artifacts/boot/boot-y700-7.3.11-r10.img`，SHA256
+  `614bfa291c7ebead2c0b72537094a42f8c6e3e263bf1a669c64d609f5e7383c2`；Image gz
+  `2579ccfa955838c5ff29c4ca7a71fa2325e031d844a38a57a853190554f46ac9`；DTB 与 r9 相同
+  `5873b1d4130af8ec83616244b1ab458ab2b22ab8bc650a9d027bd8076669fd83`。
+- 已刷旧机 boot_a：uname `7.3.11-y700-r10 #1`（01:04:28 构建），DPMS On、亮度 1234、
+  failed=0、无 active `y700-a-*` unit、`msm_kms_recover_display` 符号 0 次；
+  正式 r10 不再含 0091 recovery 代码。历史 r9 tag 保留。

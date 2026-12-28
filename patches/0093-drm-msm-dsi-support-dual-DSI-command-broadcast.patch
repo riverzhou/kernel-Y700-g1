@@ -1,0 +1,247 @@
+From fe4f30e62bff2a0b632275bc8079c388b9317959 Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Fri, 25 Dec 2026 00:56:02 +0800
+Subject: [PATCH] drm/msm/dsi: support dual-DSI command broadcast
+
+Add dual-DSI command broadcast support on bonded DSI0/DSI1 controllers so panel DCS initialization and brightness/sleep commands reach both links atomically.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+---
+ drivers/gpu/drm/msm/dsi/dsi.h                 |   3 +
+ drivers/gpu/drm/msm/dsi/dsi_host.c            | 118 +++++++++++++++++-
+ drivers/gpu/drm/msm/dsi/dsi_manager.c         |   8 ++
+ drivers/gpu/drm/msm/registers/display/dsi.xml |   5 +
+ 4 files changed, 130 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/dsi/dsi.h b/drivers/gpu/drm/msm/dsi/dsi.h
+index d63a7bede..18966afc0 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi.h
++++ b/drivers/gpu/drm/msm/dsi/dsi.h
+@@ -63,6 +63,9 @@ int msm_dsi_host_xfer_prepare(struct mipi_dsi_host *host,
+ 					const struct mipi_dsi_msg *msg);
+ void msm_dsi_host_xfer_restore(struct mipi_dsi_host *host,
+ 					const struct mipi_dsi_msg *msg);
++int msm_dsi_host_broadcast(struct mipi_dsi_host *master,
++			   struct mipi_dsi_host *slave,
++			   const struct mipi_dsi_msg *msg);
+ int msm_dsi_host_cmd_tx(struct mipi_dsi_host *host,
+ 					const struct mipi_dsi_msg *msg);
+ int msm_dsi_host_cmd_rx(struct mipi_dsi_host *host,
+diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
+index 60f7a8cd1..e270dac25 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi_host.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
+@@ -16,6 +16,7 @@
+ #include <linux/pm_opp.h>
+ #include <linux/regmap.h>
+ #include <linux/regulator/consumer.h>
++#include <linux/sched/clock.h>
+ #include <linux/spinlock.h>
+ 
+ #include <video/mipi_display.h>
+@@ -152,6 +153,7 @@ struct msm_dsi_host {
+ 
+ 	/* DSI 6G TX buffer*/
+ 	struct drm_gem_object *tx_gem_obj;
++	u64 tx_iova;
+ 	struct drm_gpuvm *vm;
+ 
+ 	/* DSI v2 TX buffer */
+@@ -1281,6 +1283,7 @@ int dsi_tx_buf_alloc_6g(struct msm_dsi_host *msm_host, int size)
+ 
+ 	msm_gem_object_set_name(msm_host->tx_gem_obj, "tx_gem");
+ 
++	msm_host->tx_iova = iova;
+ 	msm_host->tx_size = msm_host->tx_gem_obj->size;
+ 
+ 	return 0;
+@@ -1545,12 +1548,18 @@ static int dsi_cmd_dma_rx(struct msm_dsi_host *msm_host,
+ 	return j;
+ }
+ 
++static bool dsi_cmd_fits(struct msm_dsi_host *msm_host, int len)
++{
++	int bllp_len = msm_host->mode->hdisplay *
++		mipi_dsi_pixel_format_to_bpp(msm_host->format) / 8;
++
++	return !(msm_host->mode_flags & MIPI_DSI_MODE_VIDEO) || len <= bllp_len;
++}
++
+ static int dsi_cmds2buf_tx(struct msm_dsi_host *msm_host,
+ 				const struct mipi_dsi_msg *msg)
+ {
+ 	int len, ret;
+-	int bllp_len = msm_host->mode->hdisplay *
+-			mipi_dsi_pixel_format_to_bpp(msm_host->format) / 8;
+ 
+ 	len = dsi_cmd_dma_add(msm_host, msg);
+ 	if (len < 0) {
+@@ -1569,13 +1578,15 @@ static int dsi_cmds2buf_tx(struct msm_dsi_host *msm_host,
+ 	 * actively streaming, we need to check more carefully if the
+ 	 * command can be fit into one BLLP.
+ 	 */
+-	if ((msm_host->mode_flags & MIPI_DSI_MODE_VIDEO) && (len > bllp_len)) {
++	if (!dsi_cmd_fits(msm_host, len)) {
+ 		pr_err("%s: cmd cannot fit into BLLP period, len=%d\n",
+ 			__func__, len);
+ 		return -EINVAL;
+ 	}
+ 
+-	ret = dsi_cmd_dma_tx(msm_host, len, msg->rx_buf && msg->rx_len);
++	ret = dsi_cmd_dma_tx(msm_host, len, (msg->rx_buf && msg->rx_len) ||
++			     (msg->type == MIPI_DSI_SET_MAXIMUM_RETURN_PACKET_SIZE &&
++			      of_machine_is_compatible("lenovo,tb9707f")));
+ 	if (ret < 0) {
+ 		pr_err("%s: cmd dma tx failed, type=0x%x, data0=0x%x, len=%d, ret=%d\n",
+ 			__func__, msg->type, (*(u8 *)(msg->tx_buf)), len, ret);
+@@ -2238,6 +2249,105 @@ void msm_dsi_host_xfer_restore(struct mipi_dsi_host *host,
+ 	pm_runtime_put(&msm_host->pdev->dev);
+ }
+ 
++struct dsi_broadcast_state {
++	u32 ctrl;
++	u32 fifo;
++};
++
++static void dsi_broadcast_load(struct msm_dsi_host *h, bool master, u32 len,
++			       struct dsi_broadcast_state *saved)
++{
++	u32 ctrl;
++
++	saved->ctrl = dsi_read(h, REG_DSI_CMD_DMA_CTRL);
++	saved->fifo = dsi_read(h, REG_DSI_DMA_FIFO_CTRL);
++	ctrl = saved->ctrl & ~DSI_CMD_DMA_CTRL_BROADCAST_MASTER;
++	if (master)
++		ctrl |= DSI_CMD_DMA_CTRL_BROADCAST_MASTER;
++	dsi_write(h, REG_DSI_CMD_DMA_CTRL, ctrl | DSI_CMD_DMA_CTRL_BROADCAST_EN);
++	dsi_write(h, REG_DSI_DMA_FIFO_CTRL, saved->fifo |
++		  DSI_DMA_FIFO_CTRL_DISABLE_WRITE_WATERMARK |
++		  DSI_DMA_FIFO_CTRL_DISABLE_READ_WATERMARK);
++	dsi_write(h, REG_DSI_DMA_BASE, lower_32_bits(h->tx_iova));
++	dsi_write(h, REG_DSI_DMA_LEN, len);
++}
++
++static void dsi_broadcast_restore(struct msm_dsi_host *h,
++				  const struct dsi_broadcast_state *saved)
++{
++	dsi_write(h, REG_DSI_CMD_DMA_CTRL, saved->ctrl);
++	dsi_write(h, REG_DSI_DMA_FIFO_CTRL, saved->fifo);
++}
++
++int msm_dsi_host_broadcast(struct mipi_dsi_host *master,
++			   struct mipi_dsi_host *slave,
++			   const struct mipi_dsi_msg *msg)
++{
++	struct msm_dsi_host *m = to_msm_dsi_host(master);
++	struct msm_dsi_host *s = to_msm_dsi_host(slave);
++	struct dsi_broadcast_state ms, ss;
++	int len, ret;
++
++	/* The caller holds DSI_1. DSI_0 never takes the lock of DSI_1. */
++	lockdep_assert_held(&s->cmd_mutex);
++	mutex_lock_nested(&m->cmd_mutex, SINGLE_DEPTH_NESTING);
++	ret = -ENODEV;
++	if (!m->power_on || !s->power_on || !m->cphy_mode || !s->cphy_mode ||
++	    !m->tx_gem_obj || !s->tx_gem_obj || !m->mode || !s->mode)
++		goto unlock;
++	ret = -ERANGE;
++	if (upper_32_bits(m->tx_iova) || upper_32_bits(s->tx_iova))
++		goto unlock;
++
++	ret = msm_dsi_host_xfer_prepare(master, msg);
++	if (ret)
++		goto unlock;
++	ret = msm_dsi_host_xfer_prepare(slave, msg);
++	if (ret)
++		goto restore_master;
++
++	/* Each GEM buffer stays mapped from allocation until host teardown. */
++	len = dsi_cmd_dma_add(m, msg);
++	if (len < 0) {
++		ret = len;
++		goto restore_slave;
++	}
++	ret = dsi_cmd_dma_add(s, msg);
++	if (ret < 0)
++		goto restore_slave;
++	if (ret != len || !dsi_cmd_fits(m, len) || !dsi_cmd_fits(s, len)) {
++		ret = -EINVAL;
++		goto restore_slave;
++	}
++
++	dsi_intr_ctrl(s, DSI_IRQ_MASK_CMD_DMA_DONE, 0);
++	dsi_wait4video_eng_busy(m);
++	reinit_completion(&m->dma_comp);
++	dsi_broadcast_load(m, true, len, &ms);
++	dsi_broadcast_load(s, false, len, &ss);
++	/* Neither trigger may precede the other host's descriptor. */
++	wmb();
++	dsi_write(s, REG_DSI_TRIG_DMA, 1);
++	dsi_write(m, REG_DSI_TRIG_DMA, 1);
++	if (!wait_for_completion_timeout(&m->dma_comp, msecs_to_jiffies(200))) {
++		dev_err_ratelimited(&m->pdev->dev, "broadcast DMA timeout, irq=%#x/%#x\n",
++				    dsi_read(m, REG_DSI_INTR_CTRL),
++				    dsi_read(s, REG_DSI_INTR_CTRL));
++		ret = -ETIMEDOUT;
++	} else {
++		ret = msg->tx_len;
++	}
++	dsi_broadcast_restore(s, &ss);
++	dsi_broadcast_restore(m, &ms);
++restore_slave:
++	msm_dsi_host_xfer_restore(slave, msg);
++restore_master:
++	msm_dsi_host_xfer_restore(master, msg);
++unlock:
++	mutex_unlock(&m->cmd_mutex);
++	return ret;
++}
++
+ int msm_dsi_host_cmd_tx(struct mipi_dsi_host *host,
+ 				const struct mipi_dsi_msg *msg)
+ {
+diff --git a/drivers/gpu/drm/msm/dsi/dsi_manager.c b/drivers/gpu/drm/msm/dsi/dsi_manager.c
+index 082b1cf83..300d6853b 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi_manager.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_manager.c
+@@ -543,6 +543,14 @@ int msm_dsi_manager_cmd_xfer(int id, const struct mipi_dsi_msg *msg)
+ 	if (need_sync && (id == DSI_0))
+ 		return is_read ? msg->rx_len : msg->tx_len;
+ 
++	/* DSI_1 submits the pair. DSI_0 owns the hardware trigger. */
++	if (need_sync && of_machine_is_compatible("lenovo,tb9707f")) {
++		if (!msm_dsi0 || !msm_dsi0->host || !IS_MASTER_DSI_LINK(DSI_0))
++			return -ENODEV;
++
++		return msm_dsi_host_broadcast(msm_dsi0->host, host, msg);
++	}
++
+ 	if (need_sync && msm_dsi0) {
+ 		ret = msm_dsi_host_xfer_prepare(msm_dsi0->host, msg);
+ 		if (ret) {
+diff --git a/drivers/gpu/drm/msm/registers/display/dsi.xml b/drivers/gpu/drm/msm/registers/display/dsi.xml
+index e40125f75..8120b3136 100644
+--- a/drivers/gpu/drm/msm/registers/display/dsi.xml
++++ b/drivers/gpu/drm/msm/registers/display/dsi.xml
+@@ -188,6 +188,7 @@ xsi:schemaLocation="https://gitlab.freedesktop.org/freedreno/ rules-fd.xsd">
+ 
+ 	<reg32 offset="0x00038" name="CMD_DMA_CTRL">
+ 		<bitfield name="BROADCAST_EN" pos="31" type="boolean"/>
++		<bitfield name="BROADCAST_MASTER" pos="30" type="boolean"/>
+ 		<bitfield name="FROM_FRAME_BUFFER" pos="28" type="boolean"/>
+ 		<bitfield name="LOW_POWER" pos="26" type="boolean"/>
+ 	</reg32>
+@@ -206,6 +207,10 @@ xsi:schemaLocation="https://gitlab.freedesktop.org/freedreno/ rules-fd.xsd">
+ 	</reg32>
+ 	<reg32 offset="0x00044" name="DMA_BASE"/>
+ 	<reg32 offset="0x00048" name="DMA_LEN"/>
++	<reg32 offset="0x0004c" name="DMA_FIFO_CTRL">
++		<bitfield name="DISABLE_WRITE_WATERMARK" pos="20" type="boolean"/>
++		<bitfield name="DISABLE_READ_WATERMARK" pos="16" type="boolean"/>
++	</reg32>
+ 	<reg32 offset="0x00054" name="CMD_MDP_STREAM0_CTRL">
+ 		<bitfield name="DATA_TYPE" low="0" high="5" type="uint"/>
+ 		<bitfield name="VIRTUAL_CHANNEL" low="8" high="9" type="uint"/>
+-- 
+2.43.0
+

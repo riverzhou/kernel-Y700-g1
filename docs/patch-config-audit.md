@@ -1,4 +1,16 @@
-# 全量内核补丁与配置审计（YRB3 / r9，含 r8 审计历史）
+# 全量内核补丁与配置审计（Y700 Final r10，含 r9/r8 审计历史）
+
+> **2026-12-29 r10 定版**：在 r9 `17be6a1a3` 上合入 ShioUmiusi 的
+> **0055 `drm/msm/dsi: support dual-DSI command broadcast`**（本地补丁编号 `0093`），
+> 并移除 YRB3 `msm_kms_recover_display()` / touch recovery 调用（revert `ca565f49d`）。
+> 正式分支 `y700-7.3.11-r10`，commit `f1ddfab94352`；正式配置
+> `kernel/config/y700-r10.config`（`CONFIG_LOCALVERSION="-y700-r10"`，仍无
+> DEBUG_INFO/DEBUG_FS）；boot `artifacts/boot/boot-y700-7.3.11-r10.img` SHA256
+> `614bfa291c7ebead2c0b72537094a42f8c6e3e263bf1a669c64d609f5e7383c2`；Image gz
+> `2579ccfa955838c5ff29c4ca7a71fa2325e031d844a38a57a853190554f46ac9`。
+> r9+0055 manual80：80 轮 0 次 `NORMAL_RUN` timeout、0 次 WDT、0 次 A-type recovery、
+> 0 条 WARNING/Call trace/BUG/DRM_ERROR/PLL；r10 已移除 recovery 代码。以下保留
+> r9/r8 审计历史。
 
 > **2026-12-28 7.3.11 更新**：已把 YRB2/r8 的补丁系列 rebase 到 Linux **7.3.11**，
 > 新正式版为 **YRB3 / r9**（`7.3.11-y700-rb3 #1`，tag `y700-7.3.11-r9` /
@@ -12,7 +24,7 @@
 > `acab1dbadbfc22036f86b158c4644b9180b4dcc7e2ef90252d2d5a691b782767`，vmlinux 68M
 > 且无 debug sections。下面保留 r8 的完整审计记录作为历史依据。
 
-> 审计时间：2026-12-28。范围：`patches/*.patch`（88 个文件）、
+> 审计时间：2026-12-28。范围：`patches/*.patch`（r10 后 89 个文件）、
 > `kernel/config/y700-rb2.config`（唯一正式配置）、WSL 最终分支
 > `y700-recovery-baseline2`（commit `940352285`）、`scripts/build_boot.sh` 及最终发布文档。
 > 目标不是“把历史都改一遍”，而是保证**最终树、正式配置、正式补丁与文档**没有差错，
@@ -20,8 +32,8 @@
 
 ## 1. 结论摘要
 
-- **补丁文件 88 个**：39 个 River Zhou（本项目，0049–0092 及 0070–0074 历史实验）、
-  24 个 ShioUmiusi、21 个 Jiekai He、4 个其他上游作者（Chaz Bailey、John Keeping、
+- **补丁文件 89 个**：39 个 River Zhou（本项目，0049–0093 及 0070–0074 历史实验）、
+  25 个 ShioUmiusi、21 个 Jiekai He、4 个其他上游作者（Chaz Bailey、John Keeping、
   Val Packett、Arpit Saini）。上游原始 patch 保留原作者署名；本项目 patch 全部 River。
 - **最终树** `y700-recovery-baseline2` 基于 `ac16bd316`（#164 s2idle baseline），
   顶部两个提交：
