@@ -34,7 +34,7 @@ display-only recovery has been removed.
 | 显示 / 触控 | 8.8" 1600×2560 120 Hz IPS、NT36523；GNOME Wayland；DP 4K60（4-lane HBR2）已实机确认；2026-12-29 诊断见下 |
 | 休眠 / 唤醒 | B 型条纹由 0090/h2 修复（100+50 轮对照）；A 型由 0055 双 DSI 命令广播修复（r9+0055 manual80 80 轮 0 timeout/WDT/recovery）；r10 已移除 YRB3 recovery |
 | 音频 | QDSP6 ADSP、WCD9385 SoundWire、2× CS35L45；扬声器/麦克风/耳机；PipeWire 播放/采集正常 |
-| 网络 / 蓝牙 | QCA6390 WiFi + BT；BLE 键盘/鼠标、A2DP 已验证；K380 经典 3.0 当前因未完成 bond 被 BlueZ 拒绝 HIDP（未修复） |
+| 网络 / 蓝牙 | QCA6390 WiFi + BT；BLE 键盘/鼠标、A2DP 已验证；K380 经典 3.0 重新配对后已持久绑定并生成输入设备（实际按键待实测） |
 | 电源 / 充电 | PM8150B stock 策略、JEITA、BC1.2、终止/自动回充；PD 9V/3A 与外接显示器 12V/2.25A 均已实测；45W PPS 未移植 |
 | 桌面 | Ubuntu 26.04.1 + 标准 GDM / GNOME 50.1 Wayland（EGL/GL on Turnip）；GTK4 应用 `GSK_RENDERER=vulkan`；Chrome、IBus 中文输入；GDM 手动登录 |
 | 传感器 / 方向 | SLPI Sensor Core（重力/陀螺/光线/距离/罗盘）；iio-sensor-proxy + 原生自动旋转；`tb9707f-als.service` 当前 disabled/inactive |
@@ -46,8 +46,9 @@ display-only recovery has been removed.
 **2026-12-29 实机诊断**：屏幕约 30 秒变暗来自当前 GNOME 电源模式 `power-saver`，
 约 180 秒完整息屏来自 `y700-screen-toggle.service`（`IDLE_TIMEOUT=180`），不是背光
 硬件故障；外接显示器以 PD 12 V/2.25 A 实充（72%→79%）；K380 是经典蓝牙 3.0，
-当前记录 `Bonded: no` 被 BlueZ 的 `ClassicBondedOnly` 拒绝，需要重新绑定，
-不是协议不兼容。本次未改配置，详见 [docs/status.md](docs/status.md) 与
+首次 `Paired: yes / Bonded: no` 被 BlueZ 的 `ClassicBondedOnly` 拒绝，重新配对后
+`Bonded: yes`、`store_hint=1` 且已生成输入设备（实际按键待实测），不是协议不兼容。
+本次未改显示/充电配置，详见 [docs/status.md](docs/status.md) 与
 [docs/sensors-video.md](docs/sensors-video.md)。
 
 ## 安全边界（最高原则）

@@ -42,10 +42,11 @@
 > WDT=0、A-type recovery=0；r10 已移除 YRB3 recovery 代码。** 设备当前 r10：
 > 亮度 1234、DPMS On、GDM 手动登录、无测试 unit。
 >
-> **2026-12-29 只读诊断（未改配置）**：屏幕约 30 s 变暗来自 GNOME 电源模式
+> **2026-12-29 诊断与 K380 重配**：屏幕约 30 s 变暗来自 GNOME 电源模式
 > `power-saver`（不是 `idle-dim`），约 180 s 完整息屏来自 `y700-screen-toggle.service`
 > 的 `IDLE_TIMEOUT=180`；外接显示器以 PD 12 V/2.25 A 实充；K380 是经典蓝牙 3.0，
-> 当前 `Paired: yes / Bonded: no`，BlueZ 的 `ClassicBondedOnly` 拒绝 HIDP，需重新绑定。
+> 首次 `Paired: yes / Bonded: no`，BlueZ 的 `ClassicBondedOnly` 拒绝 HIDP；
+> 经授权重新配对后 `Bonded: yes`、`store_hint=1` 并生成 K380 输入设备（实际按键待实测）。
 
 ## 0. 最高原则
 

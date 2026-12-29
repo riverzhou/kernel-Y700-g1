@@ -328,7 +328,7 @@ S5K4H7 主线驱动、OV13B10 驱动适配、VCM/EEPROM、CAMSS/CSIPHY/CCI 与 c
 - 用户确认：**双耳都听到了测试音**。因此 A2DP 端到端（配对、profile、SBC 编码、播放到耳机）
   已验证通过。HFP/麦克风回传未测，不在此结论内。
 
-### 7.1 2026-12-29：K380 经典蓝牙 HID 的未绑定诊断（未修复）
+### 7.1 2026-12-29：K380 经典蓝牙 HID 未绑定诊断与重新配对（按键待实测）
 
 - K380 官方规格为 Bluetooth classic 3.0；本机 BlueZ 5.85 / 内核看到的是 BR/EDR
   经典 HID：`LegacyPairing: yes`、Class `0x00002540`、UUID `0x1124`、Logitech
@@ -351,9 +351,21 @@ S5K4H7 主线驱动、OV13B10 驱动适配、VCM/EEPROM、CAMSS/CSIPHY/CCI 与 c
   3 秒进入 discovery mode（LED **快速闪烁**，保持约 3 分钟）；慢闪是重连状态。
   只有持续快速闪烁的 3 分钟内仍长时间不可见，才需要用 `btmon`/HCI inquiry
   日志判断是否适配器/射频问题。
-- 正确修复方向：删除当前 K380 记录，长按 Easy-Switch 通道键进入配对模式，重新扫描并
-  Pair，确认 `Bonded: yes`、输入设备出现并实测按键。不要关闭 `ClassicBondedOnly`
-  或放宽键盘加密作为绕过。本次仅诊断，没有删除/新增配对，也没有宣称已修复。
+- 经用户授权删除未绑定记录后重新配对：扫描已在 13:09:20 开启，用户进入配对模式后
+  约 10 秒，13:10:14.448 首次收到 K380 的 BR/EDR Inquiry Result（Class
+  `0x002540`，RSSI -40 dBm）。`btmon` 抓到主机 DisplayYesNo/Dedicated Bonding、
+  键盘 KeyboardOnly、六位数字 passkey 完成，Simple Pairing Success；Link Key
+  为 Authenticated Combination key from P-192，MGMT `NEW_LINK_KEY` 的
+  **Store hint: Yes (0x01)**；E0 加密启用、key size 16，Pair Device 成功。SDP 后
+  HIDP PSM 17/19 出现，13:10:39 创建 `Keyboard K380 Keyboard` 输入设备
+  （uhid，`/dev/input/event8`，kbd/leds）；dmesg 有 HID descriptor
+  `unknown main item tag 0x0` 提示。此时 `bluetoothctl info` 的
+  Paired/Bonded/Trusted/Connected/WakeAllowed 全为 yes，info 386 B 且含
+  `[LinkKey]`（`Type=5`，密钥值未打印）。
+- 这证明同一台机器、同一 K380 的经典蓝牙 3.0 + SSP + HIDP 通路可用，首次失败是
+  没有形成持久密钥而非协议不兼容；首次未抓 HCI，具体漏在哪一步不能确定。
+  `evtest` 监听 25 秒没有捕获到按键事件，尚待用户实际按键确认，暂不写“输入完全
+  验收通过”。没有关闭 `ClassicBondedOnly` 或放宽加密。
 
 ## 8. 构建与复现要点
 

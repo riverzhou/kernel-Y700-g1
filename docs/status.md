@@ -5472,8 +5472,9 @@ SAMPLE_DONE 07:07:37
 
 ### 2026-12-29 12:47–12:56 实机只读诊断：自动变暗、外接显示器充电、K380
 
-本节只做只读采集；没有修改电源模式、GNOME 设置、屏幕守护配置、蓝牙配对或任何
-分区/充电参数。当前仍是 `7.3.11-y700-r10 #1`，`systemctl --failed` 为空；内存
+本节前半只做只读采集；没有修改电源模式、GNOME 设置、屏幕守护配置或任何分区/
+充电参数。文末 13:09 经用户授权删除 K380 未绑定记录并重新配对（只改蓝牙配对状态）。
+当前仍是 `7.3.11-y700-r10 #1`，`systemctl --failed` 为空；内存
 约 2.7/11 GiB 已用，根分区 5%，温度约 38.5–44.4 °C，电池 34.4 °C（12:55 左右）。
 
 - **屏幕自动变暗有两层软件原因，不是屏幕节电开关没生效，也不是背光硬件故障。**
@@ -5544,5 +5545,23 @@ SAMPLE_DONE 07:07:37
   因此当前要修的是**重新完成一次真正的绑定**：先在 GNOME/BlueZ 删除 K380 当前记录，
   长按 K380 的 Easy-Switch 通道键进入配对模式，再重新扫描并 Pair（不是只点 Connect），
   确认出现 `Bonded: yes` 且 `/proc/bus/input/devices` 出现 K380/Logitech 键盘，
-  再实测按键。不要用关闭 `ClassicBondedOnly` 或放宽加密来绕过；本次没有改配置或
+  再实测按键。不要用关闭 `ClassicBondedOnly` 或放宽加密来绕过；当时没有改配置或
   删除配对，也没有声称已修复。详见 [sensors-video.md](sensors-video.md) §7.1。
+
+- **13:09–13:10 获授权删除未绑定记录后重新配对：已形成持久 bond 并创建输入设备，
+  实际按键事件仍待实测。** 删除后适配器重新扫描；13:09:20 起扫描已开启，
+  K380 在用户进入配对模式后约 10 秒首次给出 BR/EDR Inquiry Result
+  （13:10:14.448，Class `0x002540`，RSSI -40 dBm），随后主机在 13:10:26 发起
+  BR/EDR 连接。`btmon` 抓到完整 Secure Simple Pairing：主机 IO DisplayYesNo、
+  Dedicated Bonding-MITM required；键盘 KeyboardOnly；六位数字 passkey 输入完成，
+  Simple Pairing Success；HCI Link Key Notification 为 Authenticated Combination
+  key from P-192，MGMT `NEW_LINK_KEY` 的 **Store hint: Yes (0x01)**；随后认证成功、
+  E0 加密启用、key size 16、Pair Device 成功。SDP 后看到 HIDP PSM 17/19，
+  13:10:39 内核创建 `Keyboard K380 Keyboard`（uhid，`/dev/input/event8`，kbd/leds），
+  dmesg 另有一条 HID report descriptor `unknown main item tag 0x0` 提示。
+  `bluetoothctl info` 此时为 Paired/Bonded/Trusted/Connected/WakeAllowed 全 yes，
+  存储 info 386 B 且含 `[LinkKey]`（`Type=5`，密钥值未打印）。这证明同一台机器、
+  同一 K380 的经典蓝牙 3.0 + SSP + HIDP 通路可用；首次失败是未形成持久密钥，
+  不是协议不兼容。首次没有 HCI 抓包，无法还原具体漏在认证/绑定的哪一步。
+  `evtest` 监听 25 秒未捕获到按键事件，因此暂不写“输入完全验收通过”，
+  待用户实际按键确认。
