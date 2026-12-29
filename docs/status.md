@@ -5600,3 +5600,66 @@ SAMPLE_DONE 07:07:37
   systemd 全链路和用户实际使用路径。**最终状态为用户通过 App 关闭自动息屏：
   `IDLE_TIMEOUT=0`、`saved_timeout=180`、守护 active；重新拨回即可恢复 180 秒。**
   未改内核/充电配置。
+
+### 2026-12-29 13:27–14:15：充电热插 AICL 卡住（0094 候选修复）、GNOME 屏幕键盘与方向记忆
+
+- **标准充电器热插后不充电的现场**：13:27 标准 PD 充电器在线，TCPM 报
+  **9 V/3 A**，`pm8150b-charger` online=1、status=Charging，但
+  `current_now≈0`、`current_max=900000`（AICL_STATUS=0x12）；电量计
+  `bq27z561` 为 **Discharging**（-0.735 A，88%）。13:34 一次重启后恢复：
+  电池 +3.75 A，PMIC 输入约 0.59 A，AICL_STATUS/ICL_STATUS=3 A。该现象不是
+  充电器识别失败或 PD 未协商，也不是充电参数未放行。
+- **用户复现并抓 PM8150B 寄存器**：临时只读诊断模块 `y700_charger_regs.ko`
+  （`work/diag-20261229/`，未进正式内核）通过 `dev_get_regmap()` 读取 charger
+  子设备寄存器。正常 boot 基线（98%）：
+  `0x107 ICL_STATUS=0x3c`、`0x108 AICL_STATUS=0x3c`、`0x370=0x3c`（编程 3 A）、
+  `0x360=0x02`（9 V allow）、`0x340=0x00`（USBIN 未 suspend）、`0x10b=0x95`、
+  `0x042=0x01`（充电使能）、`0x365=0xb5`、`0x366=0x07`、`0x380=0xfc`、
+  `0x644 AICL_CMD=0`。用户拔插一次复现失败时，编程寄存器完全不变，但
+  **`0x107=0x00`、`0x108=0x12`（0.9 A）**，电池 Discharging -0.52 A、输入电流≈0；
+  `0x10b` 仍 0x95、`0x340` 仍 0，证明不是 USBIN suspend。
+- **定位到 AICL 状态机**：按 vendor `smb5-lib.c` 的 `smblib_run_aicl()` 语义，
+  只写 `AICL_CMD=1`（RERUN_AICL）等待 12 s 无效；写 **`AICL_CMD=2`
+  （RESTART_AICL）** 后 3 s 内恢复：`0x107=0x3c`、`0x108=0x3c`、电池
+  Charging +2.04 A、PMIC 输入约 0.36 A。说明热插瞬间 PMIC 的有效 ICL/AICL
+  状态可锁在 0/0.9 A，必须重新启动 AICL；驱动只启用了 periodic rerun，
+  从未发出 RESTART_AICL。
+- **第一版候选失败**：只按 `ICL_STATUS` 变化后 restart 的候选 boot SHA
+  `53cedb61c646ffb55e8a00e85681f28cc35f0e3d7ef8fe4250769d38b35010db` 在前两次
+  插拔可用，但第三次快速插拔时 ICL 未变化，AICL 未重启，复现
+  `0x107=0x00 / 0x108=0x3c`；手动 RESTART_AICL 仍能恢复。故 v2 必须在
+  **每次 `usbin-plugin` IRQ / PD allow 变化 / ICL 变化** 后重新启动 AICL。
+- **最终候选 v2**：WSL 源码分支 `y700-7.3.11-r10`，commit
+  `729af9bf0bc4`，补丁
+  `patches/0094-power-supply-pm8150b-restart-AICL-after-PD-contract-updates.patch`
+  （4,544 B，checkpatch 无输出；commit 作者/SoB River Zhou）。在
+  `smb5_handle_usb_plugin()` 记 `policy_replug`，在 PD 合约/allow/ICL 更新后
+  且 `typec_ua>0` 时写 `AICL_CMD.RESTART_AICL`；不改任何电压、电流、PDO、
+  FCC/FV 数值，也不覆盖 AICL 运行时限流。候选 boot
+  `artifacts/boot/boot-y700-7.3.11-r10-aicl.img`，32,698,368 B，SHA256
+  **`b116a036bbb6b3374f38d40864d22a0b5fad3f9f234fd1c73f167da8f327f0dd`**；
+  仅写 boot_a，回读一致，uname 仍 `7.3.11-y700-r10 #1`。**这是 r10+0094 修复
+  候选，不是重新发布的正式 r10 artifact；正式 r10 产物/tag 仍保留。**
+- **v2 实机验收**：用户连续拔插标准 PD 充电器 **15 次**，watch 日志记录 15 次
+  offline→online 循环，每次均恢复充电；dmesg 记录 21 次
+  `AICL restarted after ICL/contract update`（部分插拔有 5 V/9 V 两次合约更新），
+  `restart failed`/charger 级 err/warn 为 0。最后电量 99%，状态 Full/Not charging
+  属于充满终止，不是失败。`/sys/class/power_supply/pm8150b-charger` 在充满时
+  `current_now=0`、`current_max=3000000`，Type-C 合约仍 9 V/3 A。
+- **软键盘**：用户设置
+  `org.gnome.desktop.a11y.applications screen-keyboard-enabled=true` 把 GNOME 的
+  “始终显示屏幕键盘”打开了。GNOME Shell 50.1 的 `KeyboardManager._syncEnabled()`
+  实际是 `enabled = enableKeyboard || (touch_mode && lastDeviceIsTouchscreen)`：
+  设置为 false 时，触屏模式仍会自动显示，接实体键盘/鼠标使 touch-mode=false 时
+  自动隐藏；不是没有内建功能，也不是需要额外服务。已将该设置改为 **false** 并
+  确认重启后仍为 false。之前引用 issue #6302 推断“没有自动隐藏”是误读，已纠正。
+- **电脑模式方向永久记忆**：新增用户服务 `y700-desktop-orientation.service`
+  （源码 `rootfs/sensors/y700-desktop-orientation.py`，安装脚本
+  `rootfs/sensors/install-orientation-memory.sh`）。仅当
+  `orientation-lock=false`、`PanelOrientationManaged=false` 且检测到实体键盘/
+  指针时工作；保存手工 DSI-1 transform 到
+  `~/.config/y700/desktop-orientation`，通过 Mutter `ApplyMonitorsConfig`
+  method=1 恢复，不写 monitors.xml、不干预平板模式的 GNOME 原生自动旋转。
+  实测临时把 DSI transform 0→1 后服务自动保存 1；停服务、重置 0、启动后自动
+  恢复 1；再手工回 0 保存为 0，重启服务仍为 0。整机重启/登录后 service
+  active+enabled、saved=0；当前 `orientation-lock=false`、`PanelOrientationManaged=false`。

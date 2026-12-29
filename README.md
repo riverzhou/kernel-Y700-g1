@@ -6,6 +6,7 @@
 > - 版本 tag：`y700-7.3.11-r10`
 > - WSL 源码：`y700-7.3.11-r10`，commit `f1ddfab94352`（r9 `17be6a1a3` + 0055 双 DSI 命令广播 + 移除 YRB3 recovery）
 > - Boot：`artifacts/boot/boot-y700-7.3.11-r10.img`（32,698,368 B），SHA256 `614bfa291c7ebead2c0b72537094a42f8c6e3e263bf1a669c64d609f5e7383c2`
+> - **设备当前 boot_a**：`artifacts/boot/boot-y700-7.3.11-r10-aicl.img`（r10 + 0094 AICL 热插修复候选，32,698,368 B），SHA256 `b116a036bbb6b3374f38d40864d22a0b5fad3f9f234fd1c73f167da8f327f0dd`；uname 仍 r10，正式 r10 产物/tag 未替换
 > - Image gz SHA256：`2579ccfa955838c5ff29c4ca7a71fa2325e031d844a38a57a853190554f46ac9`
 > - 正式配置：`kernel/config/y700-r10.config`（唯一正式配置，无调试诊断）
 > - 新增补丁：`patches/0093-drm-msm-dsi-support-dual-DSI-command-broadcast.patch`
@@ -35,7 +36,7 @@ display-only recovery has been removed.
 | 休眠 / 唤醒 | B 型条纹由 0090/h2 修复（100+50 轮对照）；A 型由 0055 双 DSI 命令广播修复（r9+0055 manual80 80 轮 0 timeout/WDT/recovery）；r10 已移除 YRB3 recovery |
 | 音频 | QDSP6 ADSP、WCD9385 SoundWire、2× CS35L45；扬声器/麦克风/耳机；PipeWire 播放/采集正常 |
 | 网络 / 蓝牙 | QCA6390 WiFi + BT；BLE 键盘/鼠标、A2DP 已验证；K380 经典 3.0 重新配对后已持久绑定并生成输入设备（实际按键待实测） |
-| 电源 / 充电 | PM8150B stock 策略、JEITA、BC1.2、终止/自动回充；PD 9V/3A 与外接显示器 12V/2.25A 均已实测；45W PPS 未移植 |
+| 电源 / 充电 | PM8150B stock 策略、JEITA、BC1.2、终止/自动回充；PD 9V/3A 与外接显示器 12V/2.25A 均已实测；0094 热插 AICL 修复候选连续 15 次插拔通过；45W PPS 未移植 |
 | 桌面 | Ubuntu 26.04.1 + 标准 GDM / GNOME 50.1 Wayland（EGL/GL on Turnip）；GTK4 应用 `GSK_RENDERER=vulkan`；Chrome、IBus 中文输入；GDM 手动登录；含“Y700 自动息屏”拨片应用 |
 | 传感器 / 方向 | SLPI Sensor Core（重力/陀螺/光线/距离/罗盘）；iio-sensor-proxy + 原生自动旋转；`tb9707f-als.service` 当前 disabled/inactive |
 | 视频硬解 | H.264 / HEVC / VP9 8/10-bit，qcom-iris + VA-API/V4L2；Chrome 2160p60 经用户代理已验证 |
@@ -56,6 +57,18 @@ display-only recovery has been removed.
 `power-saver` 的 30 秒自动变暗。源码、安装和权限说明见
 [rootfs/screen-off/README.md](rootfs/screen-off/README.md)。当前用户已通过该应用将
 自动息屏关闭（`IDLE_TIMEOUT=0`，保存的超时为 180 秒）。
+
+**2026-12-29 充电热插修复候选**：复现确认 PD 9 V/3 A 合约、编程 ICL 3 A 与充电使能
+均正确，但热插后 PM8150B `ICL_STATUS=0x00 / AICL_STATUS=0x12`，输入电流为 0、电池
+放电。0094 按 vendor 语义在 `usbin-plugin`/PD 合约更新后写 `AICL_CMD.RESTART_AICL`，
+不改电压/电流/PDO；候选 boot 已刷 boot_a，用户连续拔插 15 次全部恢复充电。
+**候选尚未整合为新的正式发布，正式 r10 产物/tag 未替换。** 详见
+[docs/charging.md](docs/charging.md) §13。
+
+**屏幕键盘与方向**：GNOME 50.1 本身有“触屏显示、实体键盘/鼠标连接时隐藏”的内建逻辑；
+之前是 `screen-keyboard-enabled=true` 强制始终显示，已改为 false，无需额外服务。
+电脑模式手工方向由 `y700-desktop-orientation.service` 持久化到用户配置，平板模式仍走
+GNOME 原生重力自动旋转；实测重启服务可恢复保存的方向。
 
 ## 安全边界（最高原则）
 

@@ -41,6 +41,15 @@
   `orientation-lock` GSetting。`y700-rotate-toggle` 保留为 CLI 切换器。
 - **`y700-autorotate.py` / `y700-autorotate.service` 已彻底删除**，不再安装到系统或用户
   systemd 单元。
+- **2026-12-29 新增电脑模式方向记忆**（不是自动旋转 helper）：
+  `y700-desktop-orientation.py` + `y700-desktop-orientation.service` 只处理 GNOME
+  因接实体键盘/鼠标而停止自动旋转（`PanelOrientationManaged=false` 且检测到真实
+  键盘/鼠标）时用户手工设置的 DSI-1 方向。它通过 Mutter `ApplyMonitorsConfig`
+  method=1 临时应用并监视 transform，保存到用户
+  `~/.config/y700/desktop-orientation`；不修改 `monitors.xml`、不改 `orientation-lock`，
+  平板模式下完全让给 GNOME 原生重力自动旋转。安装脚本：
+  `rootfs/sensors/install-orientation-memory.sh`（root 运行）；当前用户用
+  `systemctl --user enable --now y700-desktop-orientation.service` 启用。
 
 安装位置（设备）：
 
@@ -52,6 +61,8 @@
 | `y700-rotate-toggle` | `/usr/local/bin/` |
 | `y700-rotate-app` | `/usr/local/bin/` |
 | `y700-rotate-toggle.desktop` | `/usr/share/applications/` |
+| `y700-desktop-orientation.py` | `/usr/local/libexec/y700-desktop-orientation` |
+| `y700-desktop-orientation.service` | `/etc/systemd/user/` + `graphical-session.target.wants/` |
 | `50-y700-als.rules` | `/etc/polkit-1/rules.d/` |
 | `60-iio-sensor-proxy.rules` | `/usr/lib/udev/rules.d/` |
 | `net.hadess.SensorProxy.conf` | `/usr/share/dbus-1/system.d/` |

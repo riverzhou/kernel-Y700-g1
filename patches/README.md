@@ -16,9 +16,14 @@ Boot：`artifacts/boot/boot-y700-7.3.11-r10.img`，SHA256
 `2579ccfa955838c5ff29c4ca7a71fa2325e031d844a38a57a853190554f46ac9`。
 A 型由 0055 修复：r9+0055 manual80 80 轮 0 次 timeout/WDT/recovery；r10 已移除 recovery。
 
+2026-12-29 新增修复候选 `0094-power-supply-pm8150b-restart-AICL-after-PD-contract-updates.patch`
+（WSL commit `729af9bf0bc4`，作者 River Zhou）：修复标准 PD 充电器热插后
+PM8150B `ICL_STATUS=0/AICL_STATUS=0.9A` 状态机卡住；已实机 15 次连续插拔验证，
+但尚未整合为新的正式发布。正式 r10 产物/tag 仍保留。
+
 ## 当前补丁总览（7.3.11 rebase）
 
-- 本目录共 **89 个 `.patch`**：39 个 River Zhou、25 个 ShioUmiusi、21 个 Jiekai He、
+- 本目录共 **90 个 `.patch`**：40 个 River Zhou、25 个 ShioUmiusi、21 个 Jiekai He、
   4 个其他上游作者。上游原样 patch 保留原作者；本项目 patch 全部 River Zhou 且全部
   含 `Signed-off-by`。
 - **已从 7.3.11 提交重新导出 82 个 patch 文件**（其中 0075 被上游吸收、重放时跳过，
@@ -448,3 +453,20 @@ A 型由 0055 修复：r9+0055 manual80 80 轮 0 次 timeout/WDT/recovery；r10 
 - 性质：**内核级兜底妥协，非上游合规根因修复**；A 型（TDDI 异步硬件中断 45→136A→E6AE）仍会发生，但自动恢复，不重启、不跳过 s2idle、不改电压/时钟。
 - 验证：两轮 75 轮短休眠 stress 共 150 轮、20 次自动恢复（含 4 次 WDT）全部 `done(0)`、DPMS On、无 WARNING/Call trace/DRM_ERROR/PLL；长休眠 3 轮 sanity 通过；正式 r7 20 轮 sanity 2 次恢复通过。
 - 正式镜像：`artifacts/boot/boot-y700-7.3.10-r7.img`，SHA256 `3744249a3a4cdf79a3e7e567487db1c9c46814836c295305f3acd2a968375424`；uname `7.3.10-y700-rb1 #1`。
+
+### 2026-12-29 0094 AICL 热插修复（候选已上机，未重新发布）
+
+- 来源：WSL `y700-7.3.11-r10` commit `729af9bf0bc4`，父 `f1ddfab94352`；作者/SoB
+  River Zhou；`checkpatch.pl --no-tree --terse` 无输出，patch 4,544 B。
+- 现象与寄存器证据：标准 PD 9 V/3 A 合约、`0x370=0x3c`、`0x360=0x02`、`0x340=0`
+  均正确，但热插后 `0x107 ICL_STATUS=0x00`、`0x108 AICL_STATUS=0x12`（或 0x3c），
+  USB 输入电流≈0、电池放电；`AICL_CMD=2`（RESTART_AICL）可立即恢复，
+  `AICL_CMD=1`（RERUN）无效。
+- 改动：`smb5_handle_usb_plugin()` 记 `policy_replug`；stock policy 在 PD allow、
+  ICL 或 replug 更新且 `typec_ua>0` 后写 `AICL_CMD.RESTART_AICL`。不修改电压、
+  电流、PDO、FCC/FV 或 AICL 运行时限流。
+- 验证：候选 boot `artifacts/boot/boot-y700-7.3.11-r10-aicl.img`（SHA256
+  `b116a036bbb6b3374f38d40864d22a0b5fad3f9f234fd1c73f167da8f327f0dd`，32,698,368 B）
+  仅刷 boot_a 并回读；用户连续插拔 15 次全部恢复充电，dmesg 21 次 AICL restart，
+  无 charger err/warn。第一版只按 ICL 变化 restart 的候选 `53cedb61...` 在第三次
+  快速重插复现失败，已由 v2 取代。正式 r10 artifact/tag 不变，待后续正式发布整合。

@@ -296,3 +296,35 @@ vendor `drivers/usb/pd/policy_engine.c` 只读这一条属性（没有运行时�
   `typec_displayport port0-partner.0: probe with driver typec_displayport failed with error -71`，
   并有 xHCI 重新注册/role 抖动。没有观察到持续的 charger error 或掉充；不要为了
   这些日志改 12 V/ICL/FCC 等参数。
+
+## 13. 2026-12-29：热插后 AICL 状态机卡住与 RESTART_AICL 修复
+
+- **现象**：标准 PD 充电器热插后 TCPM 已协商 9 V/3 A，PM8150B 已写
+  `adapter_allow=0x02`、`ICL=3 A`、充电使能=1，但输入电流≈0、电量计 Discharging；
+  `pm8150b-charger` 的 `current_max`（读 AICL_STATUS）为 0.9 A。用户插拔多次可恢复，
+  重启也恢复。这不是 PD/充电器未识别，也不是 `USBIN_OV`。
+- **失败现场寄存器**（`work/diag-20261229/` 的只读诊断模块，未进正式内核）：
+  `0x370=0x3c`（编程 ICL 3 A）、`0x360=0x02`（9 V allow）、`0x340=0x00`
+  （USBIN 未 suspend）、`0x10b=0x95`、`0x042=0x01`、`0x380=0xfc` 都与正常 boot
+  一致；差异是 **`0x107 ICL_STATUS=0x00`、`0x108 AICL_STATUS=0x12`（0.9 A）**。
+  正常充电时两者均为 `0x3c`。按 vendor `smb5-lib.c` 的
+  `smblib_run_aicl()`：`AICL_CMD=1`（RERUN）等待 12 s 无效；`AICL_CMD=2`
+  （RESTART）3 s 内恢复 0x3c/0x3c，电池重新 Charging +2.04 A。
+- **根因**：快速 USB-C 重插会让 PM8150B 的有效 ICL/AICL 状态锁住；现有 Y700
+  stock policy 只启用 AICL periodic rerun，没有在 `usbin-plugin`/PD 合约更新后
+  发 vendor 定义的 `AICL_CMD.RESTART_AICL`，所以直到再次插拔/重启才重新初始化。
+  第一版仅在 ICL 值变化时 restart 的候选仍在“第三次快速重插、ICL 值未变”时复现
+  （`0x107=0x00 / 0x108=0x3c`），故 v2 必须在每次 replug IRQ、adapter-allow 变化
+  或 ICL 变化后 restart。
+- **修复**：补丁 `0094-power-supply-pm8150b-restart-AICL-after-PD-contract-updates.patch`
+  （WSL commit `729af9bf0bc4`）在 `smb5_handle_usb_plugin()` 置
+  `policy_replug`，在 policy 完成 PD 合约/allow/ICL 更新后且 `typec_ua>0` 时写
+  `AICL_CMD.RESTART_AICL`（`chip->base + 0x644`，bit1）。**不改 FV/FCC/ICL 数值、
+  PDO、USBIN allow 值或 AICL 运行时限流策略**；仅重新启动厂商状态机。
+- **验证**：v2 候选 boot
+  `artifacts/boot/boot-y700-7.3.11-r10-aicl.img`（SHA256 `b116a036...f327f0dd`，
+  32,698,368 B；仅写 boot_a 并回读验证）。用户连续拔插标准 PD 充电器 **15 次**，
+  全部恢复充电；watch 日志 15 次 offline→online，dmesg 21 次
+  `AICL restarted after ICL/contract update`，无 `restart failed`/charger err。
+  最后电量 99%，Full/Not charging 为满电终止。v2 是 r10+0094 候选，正式 r10
+  产物和 tag 未替换。

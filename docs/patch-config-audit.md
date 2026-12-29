@@ -12,6 +12,13 @@
 > 0 条 WARNING/Call trace/BUG/DRM_ERROR/PLL；r10 已移除 recovery 代码。以下保留
 > r9/r8 审计历史。
 
+> **2026-12-29 后续候选**：新增
+> `patches/0094-power-supply-pm8150b-restart-AICL-after-PD-contract-updates.patch`
+> （WSL commit `729af9bf0bc4`，作者/SoB River Zhou，4,544 B，checkpatch 无输出）。
+> 它修复标准 PD 充电器热插后 AICL 状态机卡住；设备当前 boot_a 是 r10+0094 候选
+> （SHA256 `b116a036...f327f0dd`），15 次连续插拔通过。正式 r10 产物/tag 未替换，
+> 本页下方“89 个 patch”是 r10 定版时审计快照；当前目录为 90 个 patch（40 River）。
+
 > **2026-12-28 7.3.11 更新**：已把 YRB2/r8 的补丁系列 rebase 到 Linux **7.3.11**，
 > 新正式版为 **YRB3 / r9**（`7.3.11-y700-rb3 #1`，tag `y700-7.3.11-r9` /
 > `y700-7.3.11-recovery-baseline3`）。0075 fastrpc 已在上游 7.3.11，重放时跳过；

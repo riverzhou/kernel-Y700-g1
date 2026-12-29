@@ -1,0 +1,121 @@
+From 729af9bf0bc4b6efae36bd4c4e04b9b1a9c3758e Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Tue, 29 Dec 2026 14:16:11 +0800
+Subject: [PATCH] power: supply: pm8150b: restart AICL after PD contract
+ updates
+
+A quick USB-C replug can leave the PM8150B effective input-current state
+latched even though the programmed configuration is correct.  On Y700 a
+9 V/3 A PD contract showed USBIN_CURRENT_LIMIT_CFG=0x3c,
+USBIN_ADAPTER_ALLOW_CFG=0x02 and USBIN not suspended, but ICL_STATUS=0x00
+and AICL_STATUS=0x12 (or 0x3c) with no USB input current and the battery
+discharging.  Replugging several times or rebooting cleared it.
+
+Vendor smb5-lib explicitly writes AICL_CMD.RESTART_AICL after USBIN
+collapse/UV recovery.  The Y700 policy enabled AICL periodic rerun but
+never issued that restart.  Re-arm AICL after a PD adapter-allow or ICL
+change, and latch a fresh usbin-plugin IRQ so a replug that does not
+change the programmed ICL still restarts the state machine.
+
+This only restarts the hardware AICL state machine.  It does not change
+voltage/current/PDO policy values or override AICL's runtime limiting.
+Verified on Y700 with 15 consecutive standard-PD-charger replugs: all
+resumed battery charging and both ICL_STATUS/AICL_STATUS returned to
+0x3c (3 A).
+
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+---
+ drivers/power/supply/qcom_pm8150b_charger.c | 37 ++++++++++++++++++++-
+ 1 file changed, 36 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/power/supply/qcom_pm8150b_charger.c b/drivers/power/supply/qcom_pm8150b_charger.c
+index f0cedd0f99d4..0fb090045d10 100644
+--- a/drivers/power/supply/qcom_pm8150b_charger.c
++++ b/drivers/power/supply/qcom_pm8150b_charger.c
+@@ -187,6 +187,9 @@ MODULE_PARM_DESC(set_float_voltage,
+ #define CMD_ICL_OVERRIDE			0x342
+ #define ICL_OVERRIDE_BIT			BIT(0)
+ 
++#define AICL_CMD				0x644
++#define RESTART_AICL_BIT			BIT(1)
++
+ #define TYPE_C_CFG				0x358
+ #define BC1P2_START_ON_CC_BIT			BIT(7)
+ #define APSD_START_ON_CC_BIT			BIT(7)
+@@ -369,6 +372,7 @@ struct smb5_chip {
+ 	bool policy_disabled;
+ 	bool policy_hc_mode;
+ 	bool policy_termination_set;
++	bool policy_replug;
+ 	int policy_iterm_ma;
+ 	int policy_recharge_mv;
+ };
+@@ -851,9 +855,12 @@ static irqreturn_t smb5_handle_usb_plugin(int irq, void *data)
+ 	 * status_change_work ends in smb5_set_current_limit(), a real PMIC
+ 	 * write.  In read-only mode (init_hw=0) do not schedule it.
+ 	 */
+-	if (init_hw)
++	if (init_hw) {
++		if (stock_policy)
++			WRITE_ONCE(chip->policy_replug, true);
+ 		schedule_delayed_work(&chip->status_change_work,
+ 				      msecs_to_jiffies(1500));
++	}
+ 
+ 	return IRQ_HANDLED;
+ }
+@@ -1036,6 +1043,7 @@ static void smb5_policy_work(struct work_struct *work)
+ 	int typec_uv = 0, typec_ua = 0, icl_ua = Y700_ICL_MAX_UA;
+ 	int fcc_ua, fv_uv, rc, iterm_ma;
+ 	unsigned int allow, recharge_mv, maint_recharge_mv;
++	bool restart_aicl = false;
+ 
+ 	if (!init_hw || !stock_policy)
+ 		return;
+@@ -1118,6 +1126,7 @@ static void smb5_policy_work(struct work_struct *work)
+ 					USBIN_ADAPTER_ALLOW_MASK, allow);
+ 		if (!rc) {
+ 			chip->policy_allow = allow;
++			restart_aicl = true;
+ 			dev_info(chip->dev,
+ 				 "stock-policy: adapter_allow=0x%02x (vbus=%d uV)\n",
+ 				 allow, typec_uv);
+@@ -1312,9 +1321,35 @@ static void smb5_policy_work(struct work_struct *work)
+ 		if (!rc) {
+ 			chip->policy_icl_ua = icl_ua;
+ 			dev_info(chip->dev, "stock-policy: icl=%d uA\n", icl_ua);
++			restart_aicl = true;
+ 		}
+ 	}
+ 
++	/*
++	 * A quick USB-C replug can leave the PMIC's effective ICL/AICL
++	 * state latched (ICL_STATUS=0x00, sometimes AICL_STATUS=0x12)
++	 * even though USBIN_CURRENT_LIMIT_CFG holds 0x3c, USBIN is not
++	 * suspended and the 9 V PD contract is active.  Vendor smb5-lib
++	 * restarts AICL after USBIN collapse/UV recovery.  Re-arm it for
++	 * every PD contract change and every fresh usbin-plugin event.
++	 * This only restarts the hardware AICL state machine - it does not
++	 * override the hardware's runtime current limiting.
++	 */
++	if (READ_ONCE(chip->policy_replug) && typec_ua > 0) {
++		WRITE_ONCE(chip->policy_replug, false);
++		restart_aicl = true;
++	}
++	if (restart_aicl && typec_ua > 0) {
++		rc = regmap_update_bits(chip->regmap, chip->base + AICL_CMD,
++					RESTART_AICL_BIT, RESTART_AICL_BIT);
++		if (rc)
++			dev_warn(chip->dev,
++				 "stock-policy: AICL restart failed rc=%d\n", rc);
++		else
++			dev_info(chip->dev,
++				 "stock-policy: AICL restarted after ICL/contract update\n");
++	}
++
+ rearm:
+ 	schedule_delayed_work(&chip->policy_work, msecs_to_jiffies(1000));
+ }
+-- 
+2.43.0
+

@@ -51,6 +51,15 @@
 > root helper 将 `IDLE_TIMEOUT` 在 0 与上次非零值（默认 180）间切换；关闭时电源键
 > 亮/熄屏仍保留，不控制 GNOME `power-saver` 的 30 秒变暗。当前用户已用 App 关闭
 > 自动息屏：`IDLE_TIMEOUT=0`、保存超时 180、`y700-screen-toggle.service` active。
+>
+> **2026-12-29 后续（已实机）**：设备当前 boot_a 为 **r10 + 0094 AICL hotplug
+> 修复候选** `artifacts/boot/boot-y700-7.3.11-r10-aicl.img`，32,698,368 B，SHA256
+> `b116a036bbb6b3374f38d40864d22a0b5fad3f9f234fd1c73f167da8f327f0dd`；uname 仍
+> `7.3.11-y700-r10 #1`，正式 r10 产物/tag 未替换。0094 在每次 usbin-plugin/PD 合约
+> 更新后发 `AICL_CMD.RESTART_AICL`，不改电压/电流/PDO；用户 15 次连续热插均恢复充电。
+> OSK 的 `screen-keyboard-enabled` 已改 false，恢复 GNOME 原生“触屏显示/实体键盘隐藏”
+> 自动逻辑；电脑模式方向记忆 user service `y700-desktop-orientation.service` active/enabled，
+> 保存 `~/.config/y700/desktop-orientation=0`，平板模式仍由 GNOME 原生自动旋转。
 
 ## 0. 最高原则
 
@@ -69,9 +78,12 @@
 
 - 设备：Lenovo Legion Y700 Gen1，**TB-9707F**，SM8250-AC，12 GB RAM，256 GB UFS；
   bootloader 已解锁，**不要重新上锁**。
-- 运行内核：Linux **7.3.11-y700-r10 #1**；当前 boot_a 为正式 r10 镜像
-  `artifacts/boot/boot-y700-7.3.11-r10.img`（32,698,368 B，SHA256
-  `614bfa291c7ebead2c0b72537094a42f8c6e3e263bf1a669c64d609f5e7383c2`）。
+- 运行内核：Linux **7.3.11-y700-r10 #1**；当前 boot_a 为 **r10 + 0094 AICL 热插修复
+  候选** `artifacts/boot/boot-y700-7.3.11-r10-aicl.img`（32,698,368 B，SHA256
+  `b116a036bbb6b3374f38d40864d22a0b5fad3f9f234fd1c73f167da8f327f0dd`）。
+  正式 r10 产物 `artifacts/boot/boot-y700-7.3.11-r10.img`（SHA256
+  `614bfa291c7ebead2c0b72537094a42f8c6e3e263bf1a669c64d609f5e7383c2`）和 tag 保留；
+  0094 尚未整合为新的正式发布。
 - 正式配置只有一份：`kernel/config/y700-r10.config`；旧的 display/lean/old config
   已删除（git 历史仍可查）。构建脚本必须复制这份配置，不能再创建并行“官方配置”。
 - 正式补丁：`0093`（0055 双 DSI 命令广播）；正式基线 commit `f1ddfab94352`。
