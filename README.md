@@ -31,17 +31,24 @@ display-only recovery has been removed.
 | 子系统 | 状态 |
 |---|---|
 | 内核 / 启动 | Linux **7.3.11-y700-r10 #1**；ABL-DTB boot；正式 r10 镜像已刷入 boot_a；无 A-DIAG/debugfs 诊断 |
-| 显示 / 触控 | 8.8" 1600×2560 120 Hz IPS、NT36523；GNOME Wayland；DP 4K60（4-lane HBR2）已实机确认 |
+| 显示 / 触控 | 8.8" 1600×2560 120 Hz IPS、NT36523；GNOME Wayland；DP 4K60（4-lane HBR2）已实机确认；2026-12-29 诊断见下 |
 | 休眠 / 唤醒 | B 型条纹由 0090/h2 修复（100+50 轮对照）；A 型由 0055 双 DSI 命令广播修复（r9+0055 manual80 80 轮 0 timeout/WDT/recovery）；r10 已移除 YRB3 recovery |
 | 音频 | QDSP6 ADSP、WCD9385 SoundWire、2× CS35L45；扬声器/麦克风/耳机；PipeWire 播放/采集正常 |
-| 网络 / 蓝牙 | QCA6390 WiFi + BT；已配对蓝牙键盘/鼠标；A2DP 已验证 |
-| 电源 / 充电 | PM8150B stock 策略、JEITA、BC1.2、终止/自动回充；PD 9V/3A 已验证；45W PPS 未移植 |
+| 网络 / 蓝牙 | QCA6390 WiFi + BT；BLE 键盘/鼠标、A2DP 已验证；K380 经典 3.0 当前因未完成 bond 被 BlueZ 拒绝 HIDP（未修复） |
+| 电源 / 充电 | PM8150B stock 策略、JEITA、BC1.2、终止/自动回充；PD 9V/3A 与外接显示器 12V/2.25A 均已实测；45W PPS 未移植 |
 | 桌面 | Ubuntu 26.04.1 + 标准 GDM / GNOME 50.1 Wayland（EGL/GL on Turnip）；GTK4 应用 `GSK_RENDERER=vulkan`；Chrome、IBus 中文输入；GDM 手动登录 |
 | 传感器 / 方向 | SLPI Sensor Core（重力/陀螺/光线/距离/罗盘）；iio-sensor-proxy + 原生自动旋转；`tb9707f-als.service` 当前 disabled/inactive |
 | 视频硬解 | H.264 / HEVC / VP9 8/10-bit，qcom-iris + VA-API/V4L2；Chrome 2160p60 经用户代理已验证 |
 | 相机 | 前 S5K4H7（GRBG）、后 OV13B10（BGGR），mainline CAMSS/CAMCC/CCI；GTK4 “Y700 相机”应用：预览、全幅拍照、GPU 去马赛克、后摄 AF、IRIS H.264 + AAC 录像 |
 | GPS / GNSS | 本机 APQ 无 GNSS 固件/DT/权限，无法通过驱动修复 |
 | 45W PPS | 需要 2× SMB1396 泵；尚未移植 |
+
+**2026-12-29 实机诊断**：屏幕约 30 秒变暗来自当前 GNOME 电源模式 `power-saver`，
+约 180 秒完整息屏来自 `y700-screen-toggle.service`（`IDLE_TIMEOUT=180`），不是背光
+硬件故障；外接显示器以 PD 12 V/2.25 A 实充（72%→79%）；K380 是经典蓝牙 3.0，
+当前记录 `Bonded: no` 被 BlueZ 的 `ClassicBondedOnly` 拒绝，需要重新绑定，
+不是协议不兼容。本次未改配置，详见 [docs/status.md](docs/status.md) 与
+[docs/sensors-video.md](docs/sensors-video.md)。
 
 ## 安全边界（最高原则）
 

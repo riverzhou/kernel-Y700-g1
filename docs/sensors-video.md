@@ -328,6 +328,24 @@ S5K4H7 主线驱动、OV13B10 驱动适配、VCM/EEPROM、CAMSS/CSIPHY/CCI 与 c
 - 用户确认：**双耳都听到了测试音**。因此 A2DP 端到端（配对、profile、SBC 编码、播放到耳机）
   已验证通过。HFP/麦克风回传未测，不在此结论内。
 
+### 7.1 2026-12-29：K380 经典蓝牙 HID 的未绑定诊断（未修复）
+
+- K380 官方规格为 Bluetooth classic 3.0；本机 BlueZ 5.85 / 内核看到的是 BR/EDR
+  经典 HID：`LegacyPairing: yes`、Class `0x00002540`、UUID `0x1124`、Logitech
+  Modalias。适配器支持 BR/EDR，`CONFIG_BT_BREDR=y`、`CONFIG_BT_HIDP=y`（hidp 已加载）、
+  `CONFIG_UHID=y`、`/dev/uhid` 存在；因此不能把现象归因于“不支持蓝牙 3.0”。
+- 当前属性是 `Paired: yes`、**`Bonded: no`**、`Connected: yes`、`ServicesResolved: yes`，
+  `org.bluez.Input1` 存在，但没有 K380 的 `hid-generic`/input 节点。GNOME 一次尝试
+  报 `Page Timeout`，随后 `bluetoothd` 记录
+  `profiles/input/device.c:hidp_add_connection() Rejected connection from !bonded device`。
+  BlueZ 存储中的 K380 `info` 没有 `[LinkKey]` 段；`input.conf` 未覆盖
+  `ClassicBondedOnly`，而 BlueZ 5.85 源码默认 `true`，所以没有长期密钥的经典 HID
+  会被 input 插件拒绝。ACL 显示 Connected 只表示基带/L2CAP 有连接，不代表 HIDP
+  已建立，更不代表按键输入可用。
+- 正确修复方向：删除旧 K380 记录，长按 Easy-Switch 通道键进入配对模式，重新扫描并
+  Pair，确认 `Bonded: yes`、输入设备出现并实测按键。不要关闭 `ClassicBondedOnly`
+  或放宽键盘加密作为绕过。本次仅诊断，没有删除/新增配对，也没有宣称已修复。
+
 ## 8. 构建与复现要点
 
 - 内核：`bash work/build_final.sh`；打包 `bash work/pack_stage.sh va3`（或复制到更清晰的名字）。

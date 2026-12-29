@@ -5469,3 +5469,67 @@ SAMPLE_DONE 07:07:37
 - 已刷旧机 boot_a：uname `7.3.11-y700-r10 #1`（01:04:28 构建），DPMS On、亮度 1234、
   failed=0、无 active `y700-a-*` unit、`msm_kms_recover_display` 符号 0 次；
   正式 r10 不再含 0091 recovery 代码。历史 r9 tag 保留。
+
+### 2026-12-29 12:47–12:56 实机只读诊断：自动变暗、外接显示器充电、K380
+
+本节只做只读采集；没有修改电源模式、GNOME 设置、屏幕守护配置、蓝牙配对或任何
+分区/充电参数。当前仍是 `7.3.11-y700-r10 #1`，`systemctl --failed` 为空；内存
+约 2.7/11 GiB 已用，根分区 5%，温度约 38.5–44.4 °C，电池 34.4 °C（12:55 左右）。
+
+- **屏幕自动变暗有两层软件原因，不是屏幕节电开关没生效，也不是背光硬件故障。**
+  用户会话的 `idle-dim=false`、`idle-delay=0`、`screensaver idle-activation-enabled=false`
+  都确实生效，且 `tb9707f-als.service` 为 inactive。但 `powerprofilesctl get` 返回
+  **`power-saver`**。GNOME 50.0 的 `gsd-power-manager.c` 在电源模式为 `power-saver`
+  时走 `is_power_save_active()` 分支，以 `SCREENSAVER_TIMEOUT_BLANK=30` 秒设置
+  idle watch，然后调用 `shell_brightness_set_dimming(TRUE)`；它不要求 `idle-dim=true`。
+  实测约 30 秒无输入后 `brightness/actual_brightness` 从 **1234 降到 628**，此时
+  `bl_power=0`、DSI-1 和 DP-1 的 DPMS 都是 On、ScreenSaver 为 inactive，且
+  `y700-screen-toggle.service` 没有任何 `screen off` 日志。这是“暗一下”的直接来源。
+  随后另一个独立机制接管：`/etc/default/y700-screen` 的 **`IDLE_TIMEOUT=180`**，
+  自定义 `y700-screen-toggle.service` 在无输入约 180 秒后设置 `bl_power=1` 并调用
+  GNOME ScreenSaver，日志 `gnome screen saver active (DPMS off)` / `screen off`，
+  实测 `bl_power=4`、DSI-1/DP-1 均 DPMS Off、ScreenSaver active。12:52:10 有输入
+  亮屏后，12:52:40 再次 1234→628，12:55:10 再次完整息屏，重复性成立。
+  要让“关掉屏幕节电”真正不自动变暗，需要把 GNOME 电源模式从 Power Saver 切到
+  Balanced（或 Performance）；若还不想 180 秒自动息屏，需把 `/etc/default/y700-screen`
+  的 `IDLE_TIMEOUT` 设为 `0` 并重启该服务。两者是独立开关，不能只改一个。
+- **外接显示器当前确实在充电，直接证据是 12 V PD 合约和电池电量/电流上升。**
+  连接时 `port0` 为 `data_role=[host] device`、`power_role=source [sink]`；DP-1
+  connected/enabled/On；`tcpm-source-psy` 报 PD **12 V / 2.25 A**，`pm8150b-charger`
+  online=1/status=Charging；`bq27z561` 为 Charging，12:48:11→12:53:54 从
+  **72% 升到 79%**（`charge_now` 约 4.84 Ah、`charge_full` 约 6.07 Ah），
+  `current_now` +3.856 A→+4.069 A，电池 4.267→4.339 V、30.3→33.9 °C。
+  12:34:55 热插时内核记录
+  `stock-policy: adapter_allow=0x04 (vbus=12000000 uV)`、
+  `icl register ... != 2250000 uA, re-asserting`、`icl=2250000 uA`；12:34:57 曾短暂
+  掉到 5 V/0.5 A，12:34:58 回到 12 V/2.25 A，此后合约稳定。也就是说，显示器本身
+  作为 PD source 提供 12 V/2.25 A，r10 的 stock 充电策略按合约把
+  `USBIN_ADAPTER_ALLOW` 设为 12 V 并把 ICL 限到 2.25 A，才使输入真正可用。
+  这套 stock policy 来自 2026-12-22/23 的充电修复；r10 相对 r9 只改显示，不含新的
+  充电代码。旧时“连显示器不充电”的同条件日志没有保留，因此不能把历史变化写成
+  已做 A/B 的实测定论；在 stock policy 之前，没有代码在 12 V 合约后设置
+  adapter-allow，PMIC 会报 USBIN_OV 并停充，这是与现日志一致的历史解释。
+  连接时仍可见 `typec_displayport ... probe failed with error -71` 及 xHCI 重新注册/
+  role 抖动；它们没有阻止 4K DP 输出或充电，但应作为遗留异常单独跟踪，不能称为
+  日志全干净。详见 [charging.md](charging.md) §12。
+- **K380 不是蓝牙 3.0 不兼容，而是这次配对没有形成 bond（无长期链路密钥），
+  BlueZ 按安全策略拒绝建立经典 HIDP 输入通道。** 适配器支持 BR/EDR，内核
+  `CONFIG_BT_BREDR=y`、`CONFIG_BT_HIDP=y`（hidp 已加载）、`CONFIG_UHID=y`，
+  `/dev/uhid` 存在，BlueZ 5.85 的 input 插件也已加载（设备出现
+  `org.bluez.Input1`，`ServicesResolved=true`）。K380 的官方规格是 Bluetooth
+  classic 3.0；本机 `bluetoothctl info` 也显示 `LegacyPairing: yes`、Class
+  `0x00002540`、UUID `0x1124`（经典 HID）、Logitech Modalias，说明发现/配对协议
+  层并非不认识它。但设备属性是 **`Paired: yes`、`Bonded: no`、`Connected: yes`**；
+  这只是 BR/EDR ACL 连着，没有生成输入设备。`bluetoothctl devices Connected` 和
+  内核都没有 K380 的 `hid-generic`/`input` 节点。12:42:20 的 GNOME 尝试先报
+  `Page Timeout`，12:42:54 `bluetoothd` 明确记录
+  `profiles/input/device.c:hidp_add_connection() Rejected connection from !bonded device`。
+  `/var/lib/bluetooth/.../info` 的 K380 记录（319 B，无密钥内容打印）只有 General/
+  DeviceID，没有 `[LinkKey]`；`/etc/bluetooth/input.conf` 未设置
+  `ClassicBondedOnly`，BlueZ 5.85 默认值为 **true**，源码中
+  `!cable_pairing && classic_bonded_only && !input_device_bonded()` 直接拒绝。
+  因此当前要修的是**重新完成一次真正的绑定**：先在 GNOME/BlueZ 删除 K380 的旧记录，
+  长按 K380 的 Easy-Switch 通道键进入配对模式，再重新扫描并 Pair（不是只点 Connect），
+  确认出现 `Bonded: yes` 且 `/proc/bus/input/devices` 出现 K380/Logitech 键盘，
+  再实测按键。不要用关闭 `ClassicBondedOnly` 或放宽加密来绕过；本次没有改配置或
+  删除配对，也没有声称已修复。详见 [sensors-video.md](sensors-video.md) §7.1。

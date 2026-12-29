@@ -190,7 +190,7 @@
 |---|---|---|---|---|---|---|
 | 1 | 5 V | 3 A | 15 W | ✅（首 PDO flags: dual_role_power, usb_communication_capable, dual_role_data） | ✅ 同（`PDO_FIXED_DUAL_ROLE｜PDO_FIXED_USB_COMM｜PDO_FIXED_DATA_SWAP`） | 阶段 1（5V-only 镜像）实测 5V/3A |
 | 2 | 9 V | 3 A | 27 W | ✅ | ✅ | 阶段 2 实测协商 9V/3A（#29–#31） |
-| 3 | 12 V | 2.25 A | 27 W | ✅ | ✅ | 已广告；TCPM 选 9V/3A，**12V 未实测**（policy 的 0x04 分支已写但未跑过） |
+| 3 | 12 V | 2.25 A | 27 W | ✅ | ✅ | **2026-12-29 外接显示器实测**：PD 12 V/2.25 A，见 §12 |
 | — | 15 V | — | — | ❌ | ❌ | 原厂也没有 |
 | — | 20 V | — | — | ❌ | ❌ | 原厂也没有 |
 
@@ -273,3 +273,26 @@ vendor `drivers/usb/pd/policy_engine.c` 只读这一条属性（没有运行时�
   充电器/长时间插拔下也出现过类似状态），重新初始化即可恢复；不是相机固件损坏。
 - 复发处置：先换原厂 PD 充电器+原厂线，若 charger online 且合约9V但 AICL 仍
   500mA、battery current 为负，**重启恢复**；不要通过修改 FV/FCC/ICL 绕过。
+
+## 12. 2026-12-29：外接显示器作为 PD source 实测 12 V/2.25 A
+
+- 现场：USB-C 外接显示器连接，`card0-DP-1` connected/enabled/On，同时
+  `port0` 为 `data_role=[host] device`、`power_role=source [sink]`（本机数据 host、
+  电源 sink，正是 DP Alt Mode 下由显示器反向供电的角色组合）。
+- `tcpm-source-psy` 报 `voltage_now=12000000`、`current_max=2250000`、
+  `usb_type` 含 PD；`pm8150b-charger` online=1/status=Charging；
+  `bq27z561` status=Charging。12:48:11→12:53:54 的只读采样：
+  capacity **72%→79%**，`charge_now` 约 4.839 Ah（`charge_full` 约 6.073 Ah），
+  `current_now` +3.856 A→+4.069 A，电池 4.267→4.339 V、30.3→33.9 °C。
+- 12:34:55 热插时 dmesg：`stock-policy: adapter_allow=0x04 (vbus=12000000 uV)`，
+  `icl register ... != 2250000 uA, re-asserting`，`icl=2250000 uA`。12:34:57
+  曾短暂变成 5 V/0.5 A，12:34:58 恢复 12 V/2.25 A，之后合约稳定。
+- 结论：能充电的直接原因是显示器按 PD 提供 12 V/2.25 A，且当前内核的 stock policy
+  根据 TCPM 合约把 `USBIN_ADAPTER_ALLOW` 置为 12 V、ICL 限为 2.25 A。此前只有
+  9 V/3 A 的原厂充电器实测；无 adapter-allow 时 12 V 合约会被 PMIC 的 USBIN_OV
+  拒绝，这与 2026-12-22 的阶段 1/2 记录一致。旧时连同一显示器的日志未保留，
+  所以不能把历史“不充→充”当作已做单变量 A/B 的结论。
+- 遗留异常（未阻断功能）：attach/re-discovery 时可见
+  `typec_displayport port0-partner.0: probe with driver typec_displayport failed with error -71`，
+  并有 xHCI 重新注册/role 抖动。没有观察到持续的 charger error 或掉充；不要为了
+  这些日志改 12 V/ICL/FCC 等参数。
