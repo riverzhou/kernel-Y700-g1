@@ -5528,7 +5528,20 @@ SAMPLE_DONE 07:07:37
   DeviceID，没有 `[LinkKey]`；`/etc/bluetooth/input.conf` 未设置
   `ClassicBondedOnly`，BlueZ 5.85 默认值为 **true**，源码中
   `!cable_pairing && classic_bonded_only && !input_device_bonded()` 直接拒绝。
-  因此当前要修的是**重新完成一次真正的绑定**：先在 GNOME/BlueZ 删除 K380 的旧记录，
+  K380 记录是 12:42:54 这次新建的，不是旧设备遗留。BlueZ 的 `Paired` 在认证
+  完成时即可置 true；`Bonded` 只有内核 `NEW_LINK_KEY` 事件带 `store_hint=1`
+  且 BlueZ 保存长期密钥后才置 true。内核 `hci_persistent_key()` 在双方都未要求
+  bonding 时可返回 false，于是会出现 `Paired: yes / Bonded: no` 的临时认证结果。
+  当前缺少那一次的 HCI 事件记录，不能进一步断言是 GNOME/BlueZ 哪一步没发起
+  dedicated bonding，还是配对时序/键盘侧状态导致；需要复现时用 `btmon` 抓
+  `NEW_LINK_KEY` 的 `store_hint` 和认证参数。不能据此说是键盘坏了或蓝牙 3.0
+  不兼容。
+  另外，Logitech 官方说明 K380 只有按住 Easy-Switch 约 3 秒、指示灯**快速闪烁**
+  时才进入 discovery mode，并保持约 3 分钟；慢闪是重连/需要重新进入配对模式。
+  因而“过很久才出现”最符合没有持续处于快速闪烁的配对窗口；目前没有证据表明
+  适配器发现协议有 bug。若在快速闪烁的 3 分钟内仍长时间发现不了，才需要同时抓
+  `btmon`/HCI inquiry 日志排查。
+  因此当前要修的是**重新完成一次真正的绑定**：先在 GNOME/BlueZ 删除 K380 当前记录，
   长按 K380 的 Easy-Switch 通道键进入配对模式，再重新扫描并 Pair（不是只点 Connect），
   确认出现 `Bonded: yes` 且 `/proc/bus/input/devices` 出现 K380/Logitech 键盘，
   再实测按键。不要用关闭 `ClassicBondedOnly` 或放宽加密来绕过；本次没有改配置或

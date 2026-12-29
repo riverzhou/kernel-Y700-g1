@@ -342,7 +342,16 @@ S5K4H7 主线驱动、OV13B10 驱动适配、VCM/EEPROM、CAMSS/CSIPHY/CCI 与 c
   `ClassicBondedOnly`，而 BlueZ 5.85 源码默认 `true`，所以没有长期密钥的经典 HID
   会被 input 插件拒绝。ACL 显示 Connected 只表示基带/L2CAP 有连接，不代表 HIDP
   已建立，更不代表按键输入可用。
-- 正确修复方向：删除旧 K380 记录，长按 Easy-Switch 通道键进入配对模式，重新扫描并
+- 记录是 2026-12-29 12:42:54 本次新建，不是旧记录。BlueZ 在认证完成时可先置
+  `Paired=true`；`Bonded=true` 要等内核 `NEW_LINK_KEY` 的 `store_hint=1` 且 BlueZ
+  保存长期密钥。内核 `hci_persistent_key()` 在双方均未要求 bonding 时返回 false，
+  因此首次配对也可能停在 `Paired: yes / Bonded: no` 的临时认证结果。缺那次的
+  HCI 事件日志，不能进一步断言是 GNOME/BlueZ 发起流程、时序还是键盘侧状态导致。
+- 发现慢不等于发现协议有 bug。Logitech 官方说明 K380 必须按住 Easy-Switch 约
+  3 秒进入 discovery mode（LED **快速闪烁**，保持约 3 分钟）；慢闪是重连状态。
+  只有持续快速闪烁的 3 分钟内仍长时间不可见，才需要用 `btmon`/HCI inquiry
+  日志判断是否适配器/射频问题。
+- 正确修复方向：删除当前 K380 记录，长按 Easy-Switch 通道键进入配对模式，重新扫描并
   Pair，确认 `Bonded: yes`、输入设备出现并实测按键。不要关闭 `ClassicBondedOnly`
   或放宽键盘加密作为绕过。本次仅诊断，没有删除/新增配对，也没有宣称已修复。
 
