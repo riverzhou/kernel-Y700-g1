@@ -82,6 +82,21 @@ ding `show-volumes=false`、`show-network-volumes=false`。Ubuntu dock 仍保留
 - 把 `IDLE_TIMEOUT` 临时设为 15 秒，约 15 秒后 `bl_power=1`，已实测；之后恢复 180 秒；
 - `dmesg --level=err,warn` 在熄屏/亮屏和挂起恢复后仍为空。
 
+#### 2026-12-29：桌面拨片开关
+
+- 新增“Y700 自动息屏”桌面应用（GTK4/libadwaita，`rootfs/screen-off/`），用单个
+  原生拨片开启/关闭本节的 `y700-screen-toggle.service` 自动息屏。
+- 应用以普通用户运行；root helper 原子改写 `/etc/default/y700-screen` 的
+  `IDLE_TIMEOUT` 并重启服务。`off` 写 `IDLE_TIMEOUT=0`，服务仍运行，电源键手动
+  亮/熄屏不受影响；`on` 恢复上次非零值（默认/首次 180，保存在
+  `/var/lib/y700-screen-off/timeout`）。
+- `/etc/sudoers.d/y700-screen-off` 只允许 `%sudo` 组免密码执行 helper 的
+  `status|on|off` 三个固定命令；不运行 root GUI，不放开任意命令。
+- 实机用 Xvfb 下的真实鼠标点击验证 180→0→180、界面状态刷新、服务 active 和
+  helper 状态 JSON；重启守护后仍保持设置。该拨片**不控制** GNOME 电源模式
+  `power-saver` 的 30 秒自动变暗。安装和手工验收见
+  [rootfs/screen-off/README.md](../rootfs/screen-off/README.md)。
+
 #### 2026-12-25：熄屏时同时关 DPMS（省电，不再只关背光）
 
 - **旧行为只写 `bl_power=1`**：写完后 `card0-DSI-1/dpms=On`、`enabled=enabled`，

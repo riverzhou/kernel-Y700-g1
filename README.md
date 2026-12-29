@@ -36,7 +36,7 @@ display-only recovery has been removed.
 | 音频 | QDSP6 ADSP、WCD9385 SoundWire、2× CS35L45；扬声器/麦克风/耳机；PipeWire 播放/采集正常 |
 | 网络 / 蓝牙 | QCA6390 WiFi + BT；BLE 键盘/鼠标、A2DP 已验证；K380 经典 3.0 重新配对后已持久绑定并生成输入设备（实际按键待实测） |
 | 电源 / 充电 | PM8150B stock 策略、JEITA、BC1.2、终止/自动回充；PD 9V/3A 与外接显示器 12V/2.25A 均已实测；45W PPS 未移植 |
-| 桌面 | Ubuntu 26.04.1 + 标准 GDM / GNOME 50.1 Wayland（EGL/GL on Turnip）；GTK4 应用 `GSK_RENDERER=vulkan`；Chrome、IBus 中文输入；GDM 手动登录 |
+| 桌面 | Ubuntu 26.04.1 + 标准 GDM / GNOME 50.1 Wayland（EGL/GL on Turnip）；GTK4 应用 `GSK_RENDERER=vulkan`；Chrome、IBus 中文输入；GDM 手动登录；含“Y700 自动息屏”拨片应用 |
 | 传感器 / 方向 | SLPI Sensor Core（重力/陀螺/光线/距离/罗盘）；iio-sensor-proxy + 原生自动旋转；`tb9707f-als.service` 当前 disabled/inactive |
 | 视频硬解 | H.264 / HEVC / VP9 8/10-bit，qcom-iris + VA-API/V4L2；Chrome 2160p60 经用户代理已验证 |
 | 相机 | 前 S5K4H7（GRBG）、后 OV13B10（BGGR），mainline CAMSS/CAMCC/CCI；GTK4 “Y700 相机”应用：预览、全幅拍照、GPU 去马赛克、后摄 AF、IRIS H.264 + AAC 录像 |
@@ -48,8 +48,14 @@ display-only recovery has been removed.
 硬件故障；外接显示器以 PD 12 V/2.25 A 实充（72%→79%）；K380 是经典蓝牙 3.0，
 首次 `Paired: yes / Bonded: no` 被 BlueZ 的 `ClassicBondedOnly` 拒绝，重新配对后
 `Bonded: yes`、`store_hint=1` 且已生成输入设备（实际按键待实测），不是协议不兼容。
-本次未改显示/充电配置，详见 [docs/status.md](docs/status.md) 与
+前述诊断未改显示/充电配置，详见 [docs/status.md](docs/status.md) 与
 [docs/sensors-video.md](docs/sensors-video.md)。
+
+**新增桌面应用“Y700 自动息屏”**：在应用列表里打开即可用拨片开启/关闭 180 秒无操作
+自动息屏；关闭时守护服务仍运行，短按电源键亮/熄屏保留。该拨片不改变 GNOME
+`power-saver` 的 30 秒自动变暗。源码、安装和权限说明见
+[rootfs/screen-off/README.md](rootfs/screen-off/README.md)。当前用户已通过该应用将
+自动息屏关闭（`IDLE_TIMEOUT=0`，保存的超时为 180 秒）。
 
 ## 安全边界（最高原则）
 

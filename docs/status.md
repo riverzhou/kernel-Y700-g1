@@ -5565,3 +5565,38 @@ SAMPLE_DONE 07:07:37
   不是协议不兼容。首次没有 HCI 抓包，无法还原具体漏在认证/绑定的哪一步。
   `evtest` 监听 25 秒未捕获到按键事件，因此暂不写“输入完全验收通过”，
   待用户实际按键确认。
+
+### 2026-12-29 13:19–13:25：Y700 自动息屏拨片 App
+
+- 用户要求“做个 APP，拨片式的，开启和关闭自动息屏”。新增
+  `rootfs/screen-off/`：GTK4/libadwaita 桌面应用 `y700-screen-off`、root helper
+  `y700-screen-off-ctl`、desktop entry、SVG 图标、sudoers 片段和安装脚本。
+  安装入口为 `bash rootfs/screen-off/install.sh`（设备上以 root 执行）。
+- 界面是单个原生拨片（`Adw.ActionRow` + `Gtk.Switch`），显示“自动息屏已开启/已关闭”、
+  当前超时、说明文字和操作 toast；默认窗口 500×520。应用以普通用户运行，每 2 秒
+  读取 helper 状态；对程序化 `set_active()` 用 `handler_block()` 阻断信号，避免初始化
+  时误触发开关动作。
+- helper 只接受 `status|on|off`，原子更新 `/etc/default/y700-screen` 的
+  `IDLE_TIMEOUT` 并重启 `y700-screen-toggle.service`。`off` 写 `IDLE_TIMEOUT=0`
+  （服务仍 active，电源键亮/熄屏保留），同时把原非零超时保存到
+  `/var/lib/y700-screen-off/timeout`；`on` 恢复保存值（首次默认 180）。应用不控制
+  GNOME `power-saver` 的 30 秒自动变暗，界面说明中也明确区分。
+- 权限：GUI 不跑 root；`/etc/sudoers.d/y700-screen-off` 只对 `%sudo` 组开放
+  `/usr/local/libexec/y700-screen-off-ctl on|off|status` 三条固定命令的免密码调用。
+  `visudo -cf` 校验通过；以普通用户测试 `helper bogus` 和 `sudo -n /bin/sh -c id`
+  都被拒绝（要求交互认证），未开放任意 root 命令。
+- 实机验收：临时安装 Xvfb/xdotool/ImageMagick 在独立 X11 会话中启动同一程序，
+  截图目视确认开启/关闭两种界面与说明完整；用真实鼠标事件点击拨片，日志
+  `applying off` → `action off rc=0`，配置 180→0，helper status
+  `enabled=false/timeout=0/service_active=true/saved_timeout=180`；再点回开启，
+  `applying on` → `action on rc=0`，配置 0→180，status `enabled=true/timeout=180`，
+  服务 active；重启守护后仍以 `idle_timeout=180s` 启动。关闭状态时守护日志也实际
+  以 `idle_timeout=0s` 启动，证明拨片改变的是运行中的息屏策略。验证用的 6 个
+  临时包已 purge，测试 Xvfb/DBus 进程已停止；应用随后在真实用户会话中启动。
+  用户在真实 Wayland 会话中亲自点击拨片：13:25:21 应用日志 `applying off`，
+  helper 返回 `off timeout=0 service_active=True`，守护重启为
+  `IDLE_TIMEOUT=0` 且 active，状态 `enabled=false/saved_timeout=180`；
+  13:25:23 应用窗口关闭。这同时验证了桌面入口所用真实会话、GUI→sudo helper→
+  systemd 全链路和用户实际使用路径。**最终状态为用户通过 App 关闭自动息屏：
+  `IDLE_TIMEOUT=0`、`saved_timeout=180`、守护 active；重新拨回即可恢复 180 秒。**
+  未改内核/充电配置。

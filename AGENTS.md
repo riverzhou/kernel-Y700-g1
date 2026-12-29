@@ -47,6 +47,10 @@
 > 的 `IDLE_TIMEOUT=180`；外接显示器以 PD 12 V/2.25 A 实充；K380 是经典蓝牙 3.0，
 > 首次 `Paired: yes / Bonded: no`，BlueZ 的 `ClassicBondedOnly` 拒绝 HIDP；
 > 经授权重新配对后 `Bonded: yes`、`store_hint=1` 并生成 K380 输入设备（实际按键待实测）。
+> 新增 GTK4/libadwaita 桌面应用“Y700 自动息屏”（`rootfs/screen-off/`），拨片通过
+> root helper 将 `IDLE_TIMEOUT` 在 0 与上次非零值（默认 180）间切换；关闭时电源键
+> 亮/熄屏仍保留，不控制 GNOME `power-saver` 的 30 秒变暗。当前用户已用 App 关闭
+> 自动息屏：`IDLE_TIMEOUT=0`、保存超时 180、`y700-screen-toggle.service` active。
 
 ## 0. 最高原则
 

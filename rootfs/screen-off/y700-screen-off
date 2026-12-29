@@ -1,0 +1,277 @@
+#!/usr/bin/python3
+"""Y700 automatic screen-off toggle (GTK4 / libadwaita)."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import threading
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+
+from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+
+APP_ID = "com.y700.AutoScreenOff"
+HELPER = "/usr/local/libexec/y700-screen-off-ctl"
+SUDO = "/usr/bin/sudo"
+
+
+class ScreenOffWindow(Adw.ApplicationWindow):
+    def __init__(self, application: Adw.Application) -> None:
+        super().__init__(application=application, title="自动息屏")
+        self.set_default_size(500, 520)
+        self.set_size_request(360, 420)
+        self._busy = False
+        self._updating = False
+        self._last_state: dict | None = None
+
+        header = Adw.HeaderBar()
+
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(header)
+
+        page = Adw.PreferencesPage()
+        page.set_margin_top(18)
+        page.set_margin_bottom(18)
+        page.set_margin_start(12)
+        page.set_margin_end(12)
+
+        controls = Adw.PreferencesGroup()
+        controls.set_title("屏幕")
+        controls.set_description("无操作时自动关闭屏幕，短按电源键亮屏/熄屏仍保持可用。")
+
+        self.switch_row = Adw.ActionRow()
+        self.switch_row.set_title("自动息屏")
+        self.switch_row.set_subtitle("开启后，180 秒无输入自动息屏")
+        self.switch = Gtk.Switch()
+        self.switch.set_valign(Gtk.Align.CENTER)
+        self.switch.set_tooltip_text("开启或关闭自动息屏")
+        self.switch.set_sensitive(False)
+        self._switch_handler = self.switch.connect(
+            "notify::active", self._on_switch_changed
+        )
+        self.switch_row.add_suffix(self.switch)
+        self.switch_row.set_activatable_widget(self.switch)
+        controls.add(self.switch_row)
+        page.add(controls)
+
+        state_group = Adw.PreferencesGroup()
+        state_group.set_title("当前状态")
+        self.state_row = Adw.ActionRow()
+        self.state_row.set_title("正在读取当前设置…")
+        self.state_row.set_subtitle("请稍候")
+        self.state_icon = Gtk.Image.new_from_icon_name("content-loading-symbolic")
+        self.state_row.add_prefix(self.state_icon)
+        state_group.add(self.state_row)
+        page.add(state_group)
+
+        note_group = Adw.PreferencesGroup()
+        note_group.set_title("说明")
+        note = Gtk.Label()
+        note.set_wrap(True)
+        note.set_xalign(0.0)
+        note.set_margin_top(10)
+        note.set_margin_bottom(4)
+        note.set_margin_start(10)
+        note.set_margin_end(10)
+        note.add_css_class("dim-label")
+        note.set_text(
+            "此拨片控制 Y700 的自动息屏服务。关闭后，短按电源键仍可手动熄屏和亮屏。\n"
+            "GNOME 电源模式的 30 秒自动变暗是独立设置，不在此开关范围内。"
+        )
+        note_group.add(note)
+        page.add(note_group)
+
+        toolbar.set_content(page)
+        self.toast_overlay = Adw.ToastOverlay()
+        self.toast_overlay.set_child(toolbar)
+        self.set_content(self.toast_overlay)
+
+        self.connect("notify::is-active", self._on_active_changed)
+        GLib.timeout_add_seconds(2, self._poll_status)
+        self.refresh_status()
+
+    def _set_switch_silently(self, active: bool) -> None:
+        self._updating = True
+        self.switch.handler_block(self._switch_handler)
+        try:
+            self.switch.set_active(active)
+        finally:
+            self.switch.handler_unblock(self._switch_handler)
+            self._updating = False
+
+    def _set_state_row(
+        self, title: str, subtitle: str, icon_name: str, dim: bool = False
+    ) -> None:
+        self.state_row.set_title(title)
+        self.state_row.set_subtitle(subtitle)
+        self.state_icon.set_from_icon_name(icon_name)
+        if dim:
+            self.state_row.add_css_class("dim-label")
+        else:
+            self.state_row.remove_css_class("dim-label")
+
+    def _toast(self, text: str) -> None:
+        self.toast_overlay.add_toast(Adw.Toast.new(text))
+
+    def _read_status(self) -> dict:
+        result = subprocess.run(
+            [HELPER, "status"],
+            capture_output=True,
+            text=True,
+            timeout=4,
+            check=False,
+        )
+        if result.returncode != 0:
+            raise RuntimeError((result.stderr or result.stdout).strip() or "状态读取失败")
+        return json.loads(result.stdout)
+
+    def refresh_status(self) -> None:
+        if self._busy:
+            return
+        try:
+            state = self._read_status()
+        except Exception as exc:
+            print(f"y700-screen-off: status error: {exc}", file=sys.stderr, flush=True)
+            self.switch.set_sensitive(False)
+            self._set_state_row("无法读取状态", str(exc), "dialog-warning-symbolic")
+            self._last_state = None
+            return
+
+        if state != self._last_state:
+            print(f"y700-screen-off: state {state}", file=sys.stderr, flush=True)
+        self._last_state = state
+        if state.get("error"):
+            self.switch.set_sensitive(False)
+            self._set_state_row(
+                "配置读取失败", state["error"], "dialog-warning-symbolic"
+            )
+            return
+
+        timeout = state.get("timeout")
+        enabled = bool(state.get("enabled"))
+        self._set_switch_silently(enabled)
+        self.switch.set_sensitive(True)
+
+        if timeout is None:
+            self.switch_row.set_subtitle("配置文件中没有 IDLE_TIMEOUT")
+        else:
+            effective_timeout = timeout if timeout > 0 else (
+                state.get("saved_timeout") or 180
+            )
+            self.switch_row.set_subtitle(
+                f"开启后，{effective_timeout} 秒无输入自动息屏"
+            )
+
+        if not state.get("service_active"):
+            self._set_state_row(
+                "自动息屏服务未运行",
+                "拨动开关会重新启动服务并应用设置",
+                "dialog-warning-symbolic",
+            )
+        elif enabled:
+            self._set_state_row(
+                "自动息屏已开启",
+                f"无输入 {timeout} 秒后关闭屏幕",
+                "video-display-symbolic",
+            )
+        else:
+            self._set_state_row(
+                "自动息屏已关闭",
+                "不会因无操作自动息屏；电源键仍可手动开关屏幕",
+                "video-display-symbolic",
+                dim=True,
+            )
+
+    def _on_active_changed(self, *_args) -> None:
+        if self.get_visible() and not self._busy:
+            self.refresh_status()
+
+    def _poll_status(self) -> bool:
+        if self.get_visible() and not self._busy:
+            self.refresh_status()
+        return GLib.SOURCE_CONTINUE
+
+    def _on_switch_changed(self, _switch: Gtk.Switch, _pspec) -> None:
+        if self._updating or self._busy:
+            return
+        target = self.switch.get_active()
+        self._apply_target(target)
+
+    def _apply_target(self, target: bool) -> None:
+        self._busy = True
+        self.switch.set_sensitive(False)
+        self._set_state_row(
+            "正在应用…",
+            "正在更新自动息屏设置",
+            "content-loading-symbolic",
+            dim=True,
+        )
+        action = "on" if target else "off"
+        print(f"y700-screen-off: applying {action}", file=sys.stderr, flush=True)
+        threading.Thread(
+            target=self._run_action, args=(action, target), daemon=True
+        ).start()
+
+    def _run_action(self, action: str, target: bool) -> None:
+        try:
+            result = subprocess.run(
+                [SUDO, "-n", HELPER, action],
+                capture_output=True,
+                text=True,
+                timeout=20,
+                check=False,
+            )
+            detail = (result.stderr or result.stdout).strip()
+            GLib.idle_add(
+                self._action_done, target, result.returncode, detail
+            )
+        except Exception as exc:
+            GLib.idle_add(self._action_done, target, 1, str(exc))
+
+    def _action_done(self, target: bool, returncode: int, detail: str) -> bool:
+        self._busy = False
+        print(
+            f"y700-screen-off: action {'on' if target else 'off'} "
+            f"rc={returncode} detail={detail!r}",
+            file=sys.stderr,
+            flush=True,
+        )
+        self.refresh_status()
+        if returncode != 0:
+            self._toast(f"切换失败：{detail or '控制程序返回错误'}")
+        elif self._last_state is not None and bool(
+            self._last_state.get("enabled")
+        ) == target:
+            self._toast("自动息屏已开启" if target else "自动息屏已关闭")
+        else:
+            self._toast("设置已发送，但状态尚未确认")
+        return GLib.SOURCE_REMOVE
+
+
+class ScreenOffApplication(Adw.Application):
+    def __init__(self) -> None:
+        super().__init__(
+            application_id=APP_ID,
+            flags=Gio.ApplicationFlags.DEFAULT_FLAGS,
+        )
+
+    def do_activate(self) -> None:
+        window = self.get_active_window()
+        if window is None:
+            window = ScreenOffWindow(self)
+        window.present()
+
+
+def main() -> int:
+    Adw.init()
+    app = ScreenOffApplication()
+    return app.run(sys.argv)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

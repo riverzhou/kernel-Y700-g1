@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Y700 自动息屏
+Name[en]=Y700 Auto Screen Off
+Comment=用拨片开关无操作自动息屏
+Exec=/usr/local/bin/y700-screen-off
+Icon=y700-screen-off
+Terminal=false
+Categories=Settings;
+Keywords=screen;off;idle;blank;息屏;自动息屏;屏幕;
+StartupNotify=true

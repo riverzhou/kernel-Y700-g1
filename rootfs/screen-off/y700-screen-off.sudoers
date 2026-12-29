@@ -1,0 +1,3 @@
+# Y700 auto screen-off app: allow sudo-group users to toggle only this helper.
+# Fixed commands only; no arbitrary root shell and no password prompt in the GUI.
+%sudo ALL=(root) NOPASSWD: /usr/local/libexec/y700-screen-off-ctl on, /usr/local/libexec/y700-screen-off-ctl off, /usr/local/libexec/y700-screen-off-ctl status
