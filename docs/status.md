@@ -1,11 +1,11 @@
 # 移植状态与实验记录
 
-> **当前正式状态（2026-12-28）：`y700-7.3.11-r9` / YRB3** — 内核
-> `7.3.11-y700-rb3 #1`，boot `artifacts/boot/boot-y700-7.3.11-r9.img` SHA256
-> `acab1dbadbfc22036f86b158c4644b9180b4dcc7e2ef90252d2d5a691b782767`；唯一配置
-> `kernel/config/y700-rb3.config`（无 DEBUG_INFO/DEBUG_FS）。最新记录见文末
-> **2026-12-28 7.3.11 rebase / YRB3 / r9**；本文其余早期章节是历史时间线。A 型根因
-> 仍 open，YRB3 是内核级兜底，不是根因修复。
+> **当前正式状态（2026-12-29）：`y700-7.3.11-r11` / Y700 Final r11** — 内核
+> `7.3.11-y700-r11 #1`，boot `artifacts/boot/boot-y700-7.3.11-r11.img` SHA256
+> `a069eb7e7fe57e105a16faa0486c25ff99f57b88c3cfa8b4cc60732807751daa`；唯一配置
+> `kernel/config/y700-r11.config`（无 DEBUG_INFO/DEBUG_FS）。r11 在 r10 基础上新增
+> 0094 PM8150B AICL 热插重启；最新记录见文末 **r11 / Y700 Final r11**。本文其余章节
+> 是历史时间线。
 
 时间均为 Asia/Shanghai（2026-12-22）。大日志在 `work/`（gitignore）。
 可复用的经验/踩坑集中版见 [docs/lessons-learned.md](lessons-learned.md)。
@@ -5663,3 +5663,33 @@ SAMPLE_DONE 07:07:37
   实测临时把 DSI transform 0→1 后服务自动保存 1；停服务、重置 0、启动后自动
   恢复 1；再手工回 0 保存为 0，重启服务仍为 0。整机重启/登录后 service
   active+enabled、saved=0；当前 `orientation-lock=false`、`PanelOrientationManaged=false`。
+
+### 2026-12-29 14:35–14:43 r11 / Y700 Final r11 正式发布
+
+- **版本**：r10 `f1ddfab94352` + 0094 `729af9bf0bc4`；WSL 分支/tag
+  `y700-7.3.11-r11`。正式配置改名 `kernel/config/y700-r11.config`，
+  `CONFIG_LOCALVERSION="-y700-r11"`；构建脚本默认 `build-r11` 并输出 r11 文件名。
+- **标准补丁**：`patches/0094-power-supply-pm8150b-restart-AICL-after-PD-contract-updates.patch`
+  （4,544 B，作者/SoB River Zhou，`checkpatch.pl --no-tree --terse` 无输出）。它是
+  r11 唯一新增代码补丁；0093/0055、0090/h2、0064、0063 保持。
+- **全新无调试构建**：`build-r11` 由正式配置 `olddefconfig` 生成，构建后
+  `build-r11/.config` 与仓库 `kernel/config/y700-r11.config` 逐字节一致；
+  `CONFIG_DEBUG_INFO_NONE=y`、`# CONFIG_DEBUG_INFO is not set`、
+  `# CONFIG_DEBUG_FS is not set`；vmlinux 68M，`readelf -S` 的 `.debug`/`.BTF`
+  节数=0；源码树无 `nvt_adbg_dump`/`nvt_adbg_per_retry`/`A-DIAG`。优化
+  `CC_OPTIMIZE_FOR_PERFORMANCE` + ThinLTO，非 O3/PGO/BOLT。
+- **正式产物**：boot `artifacts/boot/boot-y700-7.3.11-r11.img`，32,702,464 B，
+  SHA256 `a069eb7e7fe57e105a16faa0486c25ff99f57b88c3cfa8b4cc60732807751daa`；
+  Image gz SHA256 `c2f7a8ce14a62d251a04d6aeb08b2581b858f4e35f446064077da2aa63e1fecc`；
+  initramfs SHA256 `452944964d490fda7b6554b7401373fbc6f201f863671af5147162794a4a4cb1`；
+  DTB 仍 `5873b1d4...`。仅上传并写 `boot_a`（`/dev/sde11`），写前/回读 SHA 一致；
+  boot_b 未写，首 8 字节仍 `ANDROID!`。
+- **实机验收**：重启后 `uname -a` =
+  `Linux y700-tablet 7.3.11-y700-r11 #1 SMP PREEMPT Tue Dec 29 14:39:23 CST 2026 aarch64`；
+  回读 boot_a SHA 同正式产物；`/sys/kernel/debug` 不存在。用户插上标准充电器后：
+  `bq27z561` Charging、93%、+2.906 A；`pm8150b-charger` online/Charging、输入
+  0.457 A、AICL/ICL 3 A；TCPM PD 9 V/3 A；dmesg `AICL restarted after ICL/contract update`，
+  无 charger err/warn。OSK `screen-keyboard-enabled=false`；方向记忆 service active、
+  saved=0；K380 Paired/Bonded/Connected=yes；`systemctl --failed` 空。
+- 发布 tag：文档仓库 `y700-7.3.11-r11`（annotated，tagger River Zhou）；内核树
+  `y700-7.3.11-r11` 指向 `729af9bf0bc4`。r10 tag/产物和 r9 历史保留。

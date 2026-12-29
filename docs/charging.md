@@ -321,10 +321,13 @@ vendor `drivers/usb/pd/policy_engine.c` 只读这一条属性（没有运行时�
   `policy_replug`，在 policy 完成 PD 合约/allow/ICL 更新后且 `typec_ua>0` 时写
   `AICL_CMD.RESTART_AICL`（`chip->base + 0x644`，bit1）。**不改 FV/FCC/ICL 数值、
   PDO、USBIN allow 值或 AICL 运行时限流策略**；仅重新启动厂商状态机。
-- **验证**：v2 候选 boot
+- **验证**：v2 先作为候选 boot
   `artifacts/boot/boot-y700-7.3.11-r10-aicl.img`（SHA256 `b116a036...f327f0dd`，
-  32,698,368 B；仅写 boot_a 并回读验证）。用户连续拔插标准 PD 充电器 **15 次**，
+  32,698,368 B；仅写 boot_a 并回读验证）验证；用户连续拔插标准 PD 充电器 **15 次**，
   全部恢复充电；watch 日志 15 次 offline→online，dmesg 21 次
   `AICL restarted after ICL/contract update`，无 `restart failed`/charger err。
-  最后电量 99%，Full/Not charging 为满电终止。v2 是 r10+0094 候选，正式 r10
-  产物和 tag 未替换。
+  最后电量 99%，Full/Not charging 为满电终止。0094 随后正式纳入 **r11**：
+  `artifacts/boot/boot-y700-7.3.11-r11.img`，32,702,464 B，SHA256
+  `a069eb7e7fe57e105a16faa0486c25ff99f57b88c3cfa8b4cc60732807751daa`；
+  r11 上用户插标准充电器实测 Charging +2.906 A，PMIC 输入 0.457 A、AICL/ICL 3 A，
+  dmesg `AICL restarted after ICL/contract update`，无 charger err/warn。

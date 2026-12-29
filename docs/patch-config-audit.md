@@ -1,6 +1,18 @@
-# 全量内核补丁与配置审计（Y700 Final r10，含 r9/r8 审计历史）
+# 全量内核补丁与配置审计（Y700 Final r11，含 r10/r9/r8 审计历史）
 
-> **2026-12-29 r10 定版**：在 r9 `17be6a1a3` 上合入 ShioUmiusi 的
+> **2026-12-29 r11 定版**：在 r10 `f1ddfab94352` 基础上合入
+> **0094 `power: supply: pm8150b: restart AICL after PD contract updates`**
+> （WSL commit `729af9bf0bc4`，作者/SoB River Zhou，4,544 B，checkpatch 无输出）。
+> 正式分支 `y700-7.3.11-r11`，commit `729af9bf0bc4`；唯一正式配置
+> `kernel/config/y700-r11.config`（`CONFIG_LOCALVERSION="-y700-r11"`，无
+> DEBUG_INFO/DEBUG_FS，`olddefconfig` 后与仓库配置逐字节一致）；boot
+> `artifacts/boot/boot-y700-7.3.11-r11.img`，32,702,464 B，SHA256
+> `a069eb7e7fe57e105a16faa0486c25ff99f57b88c3cfa8b4cc60732807751daa`；Image gz SHA256
+> `c2f7a8ce14a62d251a04d6aeb08b2581b858f4e35f446064077da2aa63e1fecc`。
+> 0094 只重启 PM8150B AICL 状态机，不改电压/电流/PDO；连续 15 次热插验证通过，
+> r11 上标准充电器实测 Charging +2.906 A、AICL/ICL 3 A。以下保留 r10/r9/r8 审计历史。
+
+> **2026-12-29 r10 定版历史**：在 r9 `17be6a1a3` 上合入 ShioUmiusi 的
 > **0055 `drm/msm/dsi: support dual-DSI command broadcast`**（本地补丁编号 `0093`），
 > 并移除 YRB3 `msm_kms_recover_display()` / touch recovery 调用（revert `ca565f49d`）。
 > 正式分支 `y700-7.3.11-r10`，commit `f1ddfab94352`；正式配置
@@ -9,14 +21,7 @@
 > `614bfa291c7ebead2c0b72537094a42f8c6e3e263bf1a669c64d609f5e7383c2`；Image gz
 > `2579ccfa955838c5ff29c4ca7a71fa2325e031d844a38a57a853190554f46ac9`。
 > r9+0055 manual80：80 轮 0 次 `NORMAL_RUN` timeout、0 次 WDT、0 次 A-type recovery、
-> 0 条 WARNING/Call trace/BUG/DRM_ERROR/PLL；r10 已移除 recovery 代码。以下保留
-> r9/r8 审计历史。
-
-> **2026-12-29 后续候选**：新增
-> `patches/0094-power-supply-pm8150b-restart-AICL-after-PD-contract-updates.patch`
-> （WSL commit `729af9bf0bc4`，作者/SoB River Zhou，4,544 B，checkpatch 无输出）。
-> 它修复标准 PD 充电器热插后 AICL 状态机卡住；设备当前 boot_a 是 r10+0094 候选
-> （SHA256 `b116a036...f327f0dd`），15 次连续插拔通过。正式 r10 产物/tag 未替换，
+> 0 条 WARNING/Call trace/BUG/DRM_ERROR/PLL；r10 已移除 recovery 代码。
 > 本页下方“89 个 patch”是 r10 定版时审计快照；当前目录为 90 个 patch（40 River）。
 
 > **2026-12-28 7.3.11 更新**：已把 YRB2/r8 的补丁系列 rebase 到 Linux **7.3.11**，

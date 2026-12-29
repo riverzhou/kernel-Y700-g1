@@ -753,3 +753,18 @@
 - 回归环境教训：GDM 手工登录需 `AutomaticLoginEnable=false`；正常亮度是
   **1234/2047**，不是测试脚本用过的 102。80 轮半自动：登录后启动，每轮手工电源键
   唤醒，恢复后 6s 再 suspend，无 RTC 闹钟。测试进行中，未提前记通过。
+
+## 25. 2026-12-29：r11 充电热插修复与桌面输入
+
+- **充电驱动要看有效状态，不只看编程值**：Y700 标准 PD 充电器热插失败现场，
+  `0x370=0x3c`、`0x360=0x02`、`0x340=0` 都正确，但 `0x107=0x00`、
+  `0x108=0x12`，输入电流为 0、电池放电。`RERUN_AICL` 无效，
+  `RESTART_AICL` 立即恢复；修复必须在每次 usbin-plugin/PD 合约更新后 restart，
+  不能只在 ICL 数值变化时做。修复不改变任何电压/电流/PDO 数值。
+- **GNOME 屏幕键盘**：`screen-keyboard-enabled=true` 是强制显示，会压过
+  “接实体键盘自动隐藏”的原生逻辑；应设 false，不要误加额外 OSK 服务。
+- **电脑模式方向**：用独立 user service 保存/恢复 `PanelOrientationManaged=false`
+  且检测到实体键盘/鼠标时的手工 DSI transform，平板模式仍由 GNOME/iio 原生自动旋转。
+- **发布纪律**：先确认设备实测通过、正式配置只保留一份、无 DEBUG_INFO/DEBUG_FS 和
+  A-DIAG；boot_a 写入后回读 SHA；再提交、打 annotated tag、推双远端并核对
+  `git ls-remote`。r11 的正式产物与 tag 为 `y700-7.3.11-r11`。

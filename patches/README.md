@@ -1,25 +1,22 @@
-# Kernel patch 清单与审计（Y700 Final r10，Linux 7.3.11）
+# Kernel patch 清单与审计（Y700 Final r11，Linux 7.3.11）
 
 > **8 KiB 截断事故（2026-12-28）**：r9 刷新时 0013/0015/0016/0018/0057 被 Windows
 > 8 KiB 管道截断；已用 WSL 直接重定向重导出并校验。以后任何 patch 导出都必须 WSL 内
 > 直接写文件，禁止经 Windows 管道/命令替换；写后必须 `wc -c`、`cmp`、`git apply --check`。
 > 详见 [docs/status.md](../docs/status.md) 和 [AGENTS.md](../AGENTS.md) 顶部红线。
 
-当前正式版本：**Y700 Final r10**，内核 `7.3.11-y700-r10 #1`。
-最终源码基线：`y700-7.3.11-r10`，commit **`f1ddfab94352`**（r9 `17be6a1a3` +
-0055 双 DSI 命令广播 + revert `ca565f49d` 移除 YRB3 recovery）。
-正式配置：**`kernel/config/y700-r10.config`（唯一正式配置）**。正式补丁：
-`0093-drm-msm-dsi-support-dual-DSI-command-broadcast.patch`（ShioUmiusi 0055）；
-`0091`/`0092` 为 r9 历史补丁，r10 已不再应用 recovery。
-Boot：`artifacts/boot/boot-y700-7.3.11-r10.img`，SHA256
-`614bfa291c7ebead2c0b72537094a42f8c6e3e263bf1a669c64d609f5e7383c2`；Image gz SHA256
-`2579ccfa955838c5ff29c4ca7a71fa2325e031d844a38a57a853190554f46ac9`。
-A 型由 0055 修复：r9+0055 manual80 80 轮 0 次 timeout/WDT/recovery；r10 已移除 recovery。
-
-2026-12-29 新增修复候选 `0094-power-supply-pm8150b-restart-AICL-after-PD-contract-updates.patch`
-（WSL commit `729af9bf0bc4`，作者 River Zhou）：修复标准 PD 充电器热插后
-PM8150B `ICL_STATUS=0/AICL_STATUS=0.9A` 状态机卡住；已实机 15 次连续插拔验证，
-但尚未整合为新的正式发布。正式 r10 产物/tag 仍保留。
+当前正式版本：**Y700 Final r11**，内核 `7.3.11-y700-r11 #1`。
+最终源码基线：`y700-7.3.11-r11`，commit **`729af9bf0bc4`**（r10 `f1ddfab94352` +
+0094 PM8150B AICL 热插重启；r10 含 0055 双 DSI 命令广播并移除 YRB3 recovery）。
+正式配置：**`kernel/config/y700-r11.config`（唯一正式配置）**。正式补丁：
+`0093-drm-msm-dsi-support-dual-DSI-command-broadcast.patch`（ShioUmiusi 0055）+
+`0094-power-supply-pm8150b-restart-AICL-after-PD-contract-updates.patch`；
+`0091`/`0092` 为 r9 历史补丁，r10/r11 已不再应用 recovery。
+Boot：`artifacts/boot/boot-y700-7.3.11-r11.img`，32,702,464 B，SHA256
+`a069eb7e7fe57e105a16faa0486c25ff99f57b88c3cfa8b4cc60732807751daa`；Image gz SHA256
+`c2f7a8ce14a62d251a04d6aeb08b2581b858f4e35f446064077da2aa63e1fecc`。
+A 型由 0055 修复；r11 新增 0094，连续 15 次热插通过，正式 r11 上标准充电器实测
+Charging +2.906 A、AICL/ICL 3 A。
 
 ## 当前补丁总览（7.3.11 rebase）
 
@@ -29,9 +26,9 @@ PM8150B `ICL_STATUS=0/AICL_STATUS=0.9A` 状态机卡住；已实机 15 次连续
 - **已从 7.3.11 提交重新导出 82 个 patch 文件**（其中 0075 被上游吸收、重放时跳过，
   保留为历史文件）。0019/0027 仍未应用；0072–0074 是历史失败实验；0075 已在
   Linux 7.3.11 上游，不再应用。上游编号 patch 0001–0048 仍保留原始来源。
-- 我方 Y700 编号 patch `0049–0092`（有缺号）：最终树包含 0090/h2、0064/rails_kept、
-  0063/charger guard、0091/YRB3 recovery、0092/audit cleanup；**0070–0074 是失败/
-  未部署实验，仅作历史**。
+- 我方 Y700 编号 patch `0049–0094`（有缺号）：r11 最终树包含 0090/h2、0064/rails_kept、
+  0063/charger guard、0093（Shio 0055）和 0094（AICL 热插重启）；`0091`/`0092`
+  是 r9 历史，`0070–0074` 是失败/未部署实验，仅作历史。
 - **0028 是干净 v4 `07d02227d`**（7.3.11 重放，最终树一致）；不是早期 v1
   `4e895c4f6`，也不是带 T5 诊断打印的 `25b6e178b`。上游目前没有查到 v5。
 - 0091 已加固：正式 header、Kconfig `depends on SPI && DRM_MSM_KMS`、
@@ -454,9 +451,9 @@ PM8150B `ICL_STATUS=0/AICL_STATUS=0.9A` 状态机卡住；已实机 15 次连续
 - 验证：两轮 75 轮短休眠 stress 共 150 轮、20 次自动恢复（含 4 次 WDT）全部 `done(0)`、DPMS On、无 WARNING/Call trace/DRM_ERROR/PLL；长休眠 3 轮 sanity 通过；正式 r7 20 轮 sanity 2 次恢复通过。
 - 正式镜像：`artifacts/boot/boot-y700-7.3.10-r7.img`，SHA256 `3744249a3a4cdf79a3e7e567487db1c9c46814836c295305f3acd2a968375424`；uname `7.3.10-y700-rb1 #1`。
 
-### 2026-12-29 0094 AICL 热插修复（候选已上机，未重新发布）
+### 2026-12-29 0094 AICL 热插修复（已纳入 r11）
 
-- 来源：WSL `y700-7.3.11-r10` commit `729af9bf0bc4`，父 `f1ddfab94352`；作者/SoB
+- 来源：WSL `y700-7.3.11-r11` commit `729af9bf0bc4`，父 `f1ddfab94352`；作者/SoB
   River Zhou；`checkpatch.pl --no-tree --terse` 无输出，patch 4,544 B。
 - 现象与寄存器证据：标准 PD 9 V/3 A 合约、`0x370=0x3c`、`0x360=0x02`、`0x340=0`
   均正确，但热插后 `0x107 ICL_STATUS=0x00`、`0x108 AICL_STATUS=0x12`（或 0x3c），
@@ -469,4 +466,9 @@ PM8150B `ICL_STATUS=0/AICL_STATUS=0.9A` 状态机卡住；已实机 15 次连续
   `b116a036bbb6b3374f38d40864d22a0b5fad3f9f234fd1c73f167da8f327f0dd`，32,698,368 B）
   仅刷 boot_a 并回读；用户连续插拔 15 次全部恢复充电，dmesg 21 次 AICL restart，
   无 charger err/warn。第一版只按 ICL 变化 restart 的候选 `53cedb61...` 在第三次
-  快速重插复现失败，已由 v2 取代。正式 r10 artifact/tag 不变，待后续正式发布整合。
+  快速重插复现失败，已由 v2 取代。
+- r11 正式化：配置改名 `kernel/config/y700-r11.config`，WSL 分支/tag
+  `y700-7.3.11-r11`；正式 boot `artifacts/boot/boot-y700-7.3.11-r11.img`，32,702,464 B，
+  SHA256 `a069eb7e7fe57e105a16faa0486c25ff99f57b88c3cfa8b4cc60732807751daa`，
+  uname `7.3.11-y700-r11 #1`；正式 r11 上插标准充电器实测 Charging +2.906 A、
+  AICL/ICL 3 A。正式 r10 产物/tag 保留。

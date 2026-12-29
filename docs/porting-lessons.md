@@ -224,3 +224,27 @@
   （cycle76，即第二次 suspend/resume）才恢复；cycle76–80 正常，`REC=1 DONE=1
   WDT=0`，`WARNING/Call trace/BUG/DRM_ERROR/PLL=0`。0090/h2 仍在树中，因此这次
   不是独立的标准 B 型回归，而是 A 型 timeout 后 recovery 未完全清屏的限制。
+
+## 9. 2026-12-29：r11 的 AICL 热插修复与桌面输入经验
+
+- **充电协商成功 ≠ 正在充电**。标准 PD 充电器热插后可能 TCPM 报 9 V/3 A、
+  `USBIN_CURRENT_LIMIT_CFG=0x3c`、`USBIN_ADAPTER_ALLOW=0x02`、充电使能=1，但
+  `ICL_STATUS=0x00 / AICL_STATUS=0x12`，PMIC 输入电流≈0、电量计放电。必须同时看
+  `bq27z561` 的 `status/current_now` 和 PM8150B 的 `0x107/0x108`，不能只看
+  `pm8150b-charger.status=Charging`。
+- **AICL_CMD 语义要按 vendor**：只写 `AICL_CMD=1`（RERUN）可能无效；vendor
+  `smblib_run_aicl()` 的 `RESTART_AICL`（bit1）才能把锁住的状态机重新启动。只在 ICL
+  数值变化时重启仍不够：快速重插可能 ICL 值不变，必须由 `usbin-plugin` IRQ 标记并
+  在每次 PD allow/合约更新后 restart。只重启 AICL 状态机，不改电压/电流/PDO，
+  不覆盖 AICL 运行时保护限流。
+- **GNOME OSK 内建自动逻辑**：GNOME Shell 的 `KeyboardManager._syncEnabled()` 为
+  `enabled = screen-keyboard-enabled || (touch_mode && last_device_is_touchscreen)`。
+  `screen-keyboard-enabled=true` 是“强制始终显示”，不是“允许自动显示”；应保持
+  false，让 GNOME 在接实体键盘/鼠标（touch_mode=false）时自动隐藏。
+- **电脑模式方向记忆**：GNOME 在 `PanelOrientationManaged=false` 时不管理内置屏方向。
+  单独的 user service 只在检测到真实键盘/鼠标且 `orientation-lock=false` 时保存/
+  恢复 DSI-1 transform；不要抢平板模式的 iio/Mutter 原生自动旋转，也不要改
+  `monitors.xml` 的临时布局。
+- **发布 r11**：0094 作为正式补丁，配置改名 `y700-r11.config`，构建目录
+  `build-r11`；验证无 DEBUG_INFO/DEBUG_FS、15 次热插和正式 boot_a 回读后再打 tag、
+  推双远端。候选内核的临时诊断模块/工具不得进入正式树或仓库。
