@@ -5896,6 +5896,10 @@ SAMPLE_DONE 07:07:37
 - **协作规则**：AGENTS.md §7.1.1 已写入强制规则：禁止代提交、代发、重新署名或
   重复提交他人已声明负责的 patch；依赖未合入 base patch 的系列不得发送；误发必须
   立即原线程撤回并登记；不得 CC 作者明确排除的人员。
+- **基线复核（2026-12-30 18:35）**：重新拉取当前 linux-next 的
+  `q6asm-dai.c`、`dw9768.c`、`dw9768.yaml`、media i2c `Kconfig`/`Makefile`、
+  `MAINTAINERS` 与 iris 目录，均与已准备补丁的基线一致，无需 rebase；该复核
+  不替代待进行的 Y700 实机验证。
 - **列表状态**：`alsa-devel` 对非成员帖子暂挂审核；audio v4/v5/v6 已在
   `linux-sound`/`linux-arm-msm` 归档可见。audio v7 也已在该归档可见；
   v8 尚未发送。已向 `alsa-devel-owner` 发送审核/allowlist 请求
