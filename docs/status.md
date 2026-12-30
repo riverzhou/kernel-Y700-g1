@@ -5874,7 +5874,9 @@ SAMPLE_DONE 07:07:37
   `CONFIG_VIDEO_OV13B10` 未启用；`System.map` 含 `s5k4h7_probe`、
   `dw9768_probe`、`iris_hfi_gen1_session_drain`；DTB 含 `camera@10`
   （S5K4H7）、`camera-lens@c`（GT9768，`vin/vdd` 均为 `vreg_l7c_2p85`）
-  及后摄 `lens-focus`；测试脚本 Python 语法检查通过。
+  及后摄 `lens-focus`；测试脚本 Python 语法检查通过。预期测试 uname 为
+  `7.3.11-y700-r12 #1 SMP PREEMPT Wed Dec 30 18:31:40 CST 2026`。测试流程与
+  验收标准见 `work/upstream-v3/TEST-PLAN.md`。
 - **wireless**：v2 撤回；ath11k defer Yunseong Kim，hci_qca defer 原作者。
 - **input/power-y700/drm-panel/dts**：Jiekai He 已明确 ShioUmiusi 与 Jiekai He
   为同一人，其 base patches 由他本人负责上游提交；我们不获授权代提、重新署名或
