@@ -5792,7 +5792,8 @@ SAMPLE_DONE 07:07:37
 按 AGENTS.md §7 对全部 v2 系列按当前 linux-next 重做/重发；详细 Message-ID、
 收件人与逐条评审见本地 `work/upstream-v3/TRACKER.md` 和 `README.md`（不提交 Git）。
 
-- **audio q6asm 96k capture**：v7 已发送；代码与 v6 相同，保留 12/24 kHz、
+- **audio q6asm 96k capture**：v7 已发送后于 2026-12-30 19:35 撤回（详见本节末
+  “Q6ASM v7 撤回与尊重他人工作原则”）；代码与 v6 相同，保留 12/24 kHz、
   去掉 64 kHz，`rate_max=96000`；commit message 已准确说明新暴露
   12/24/88.2/96 kHz。Y700 实测 96 kHz S16_LE stereo capture（384044 B WAV，
   rc=0）。sashiko-bot v7 仍指出 4096 B capture period 上限会在 96 kHz 下
@@ -5801,7 +5802,7 @@ SAMPLE_DONE 07:07:37
   2/2 将 `CAPTURE_MAX_PERIOD_SIZE` 提到 65536（与 q6apm-dai 一致，现有
   512 KiB capture 预分配可容纳）。两个补丁在干净 linux-next 上
   `checkpatch --strict` 0/0/0、apply OK；精确上游 v8 配置的实机验证待
-  Y700 空闲后完成，暂不发送 v8。
+  Y700 空闲后完成；后于 2026-12-30 19:35 因 v7 撤回一并搁置，不得发送。
 - **cs35l45 boot sequence**：v4 已发送；boot sequence 移入 wm_adsp
   `pre_run` 回调，在 `pwr_lock` 下且 `cs_dsp.booted` 为真时设置
   MEM_RDY/`CORE_SOFT_RESET`/`PM_REMAP` 并检查 regmap 错误，补
@@ -5890,9 +5891,10 @@ SAMPLE_DONE 07:07:37
   `sm8250-lenovo-tb9707f.dtsi`；相关 follow-ups 等其 base patches 上游后再协调。
   Jake Steinman 不是 Jiekai He，已从 input v3 撤回的 Cc 中移除，后续不会在给
   Jiekai 的通信中 CC 他。
-- **依赖审查**：剩余独立系列（audio q6asm/cs35l45、bq27xxx、drm-msm、S5K4H7、
-  dw9768）均基于当前 linux-next，不依赖 Jiekai 的 base patches；Y700 DTS
-  相机节点等待 base DTSI 与 OV13B10 DT 支持后再提交。
+- **依赖审查**：剩余系列中 cs35l45、bq27xxx、drm-msm、S5K4H7、dw9768 基于当前
+  linux-next，不依赖 Jiekai 的 base patches；audio q6asm 后发现与 Jiekai 的 WIP
+  重叠并已撤回，不再列为独立系列。Y700 DTS 相机节点等待 base DTSI 与 OV13B10 DT
+  支持后再提交。
 - **协作规则**：AGENTS.md §7.1.1 已写入强制规则：禁止代提交、代发、重新署名或
   重复提交他人已声明负责的 patch；依赖未合入 base patch 的系列不得发送；误发必须
   立即原线程撤回并登记；不得 CC 作者明确排除的人员。
@@ -5916,9 +5918,9 @@ SAMPLE_DONE 07:07:37
 - **Round 30 阻塞记录（2026-12-30 18:36）**：Y700 仍有 2 个活跃用户会话
   （17:40 登录），未刷机。合并测试镜像、测试 helper/脚本与
   `work/upstream-v3/TEST-PLAN.md` 均已就绪；待用户释放 Y700 后按计划执行
-  audio/iris/camera 实机验证，并发送 audio v8、iris v6、S5K4H7 v1、dw9768
-  v1。新邮件按用户要求明天再收；Jiekai He 的 base patches 与 Antoine 的
-  OV13B10 DT 支持仍待上游。
+  audio/iris/camera 实机验证，并发送 iris v6、S5K4H7 v1、dw9768 v1（audio
+  v8 后于 19:35 撤回/搁置，不再发送）。新邮件按用户要求明天再收；Jiekai He 的
+  base patches 与 Antoine 的 OV13B10 DT 支持仍待上游。
 - **正式 r12 重刷（2026-12-30 18:38）**：用户要求刷正式版并重启，明确不是
   调试版。已仅向 boot_a 刷入 `artifacts/boot/boot-y700-7.3.11-r12.img`；
   重启后 uname 为 `7.3.11-y700-r12 #1 SMP PREEMPT Wed Dec 30 08:29:58 CST
@@ -5926,3 +5928,24 @@ SAMPLE_DONE 07:07:37
   `5a1b7737b4ea65bd3c2ec1aa3ac1f3611fac9f0a0a2e7fb1cbe23e21458b6e51`，
   与正式镜像一致。测试镜像 `test-combined.img` 仍未刷入，待用户明确允许
   测试后再进行实机验证。
+
+### 2026-12-30 19:35 Q6ASM v7 撤回与尊重他人工作原则
+
+- Jiekai He 2026-12-30 邮件指出：audio q6asm v7 的 capture DAI rate mask
+  （88.2/96 kHz）与其 2026-12-13 发布的 WIP patch 0042 重叠，同样改动也在本仓库
+  patch 0041 中且署名 Jiekai He；v7 仍由 River Zhou 署名提交，未独立验证 DSP
+  支持，来源说明与事先协调不足。我们接受批评并致歉：该改动来自 He 的工作，
+  不应改换署名提交。
+- 已在原 v7 线程撤回 v7（保留 cover Message-ID/References，保留原收件人/列表，
+  按 He 要求移除 Jake Steinman 的 Cc）：撤回邮件 Message-ID
+  `<179863050229.17652.1734249037030575295@163.com>`（Sent 已核对，正文含撤回与
+  来源说明，Cc 无 Jake）；并单独回复 He 的邮件（Message-ID
+  `<179863050987.18460.4851022798846656503@163.com>`，Sent 已核对），确认撤回、
+  说明来源、接受批评并承诺协调前不再提交。
+- v8 未发送，已一并搁置；不再以 River Zhou 署名提交重叠的 q6asm rate-mask 改动。
+  后续该领域工作需独立开发、按目标上游基线验证、说明来源与依赖，并与 Jiekai He
+  协调后再提交。此前给 He 的确认回复
+  `<179862620989.11648.18333456294060069172@163.com>` 中“audio q6asm 为独立
+  系列”的表述由本次更正。
+- AGENTS.md §0 新增最高原则“尊重他人工作与署名”，§7.1.1 新增“重叠与归属审查”
+  “来源与署名真实”“不以数量为目标”等强制条目，并更新误发处置。
