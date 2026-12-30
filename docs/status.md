@@ -5792,13 +5792,20 @@ SAMPLE_DONE 07:07:37
 按 AGENTS.md §7 对全部 v2 系列按当前 linux-next 重做/重发；详细 Message-ID、
 收件人与逐条评审见本地 `work/upstream-v3/TRACKER.md` 和 `README.md`（不提交 Git）。
 
-- **audio q6asm 96k capture**：v6 已发送；保留 12/24 kHz、去掉 64 kHz，
-  `rate_max=96000`。Y700 实测 96 kHz S16_LE stereo capture（384044 B WAV，
+- **audio q6asm 96k capture**：v7 已发送；代码与 v6 相同，保留 12/24 kHz、
+  去掉 64 kHz，`rate_max=96000`；commit message 已准确说明新暴露
+  12/24/88.2/96 kHz。Y700 实测 96 kHz S16_LE stereo capture（384044 B WAV，
   rc=0）；4096 B capture period 上限作为独立既有问题记录。
-- **cs35l45 boot sequence**：v3 单独发送，只包含 flush wm_adsp `boot_work` +
-  `CORE_SOFT_RESET` + `PM_REMAP`；SYNC 已由上游 `cs35l45_sync_controls`
-  处理，firmware-uid 留给 Ricardo，hibernate 另行讨论。Y700 两路 amp 加载
+- **cs35l45 boot sequence**：v4 已发送；boot sequence 移入 wm_adsp
+  `pre_run` 回调，在 `pwr_lock` 下且 `cs_dsp.booted` 为真时设置
+  MEM_RDY/`CORE_SOFT_RESET`/`PM_REMAP` 并检查 regmap 错误，补
+  `Fixes: 74b14e2850a3`。SYNC 已由上游 `cs35l45_sync_controls` 处理，
+  firmware-uid 留给 Ricardo，hibernate 另行讨论。Y700 两路 amp 加载
   spk1/spk2 v0.40.1 固件。
+- **人工评审线程**：已 reply-all 回复 Mark Brown（v1 audio 0/17 与 0/4）、
+  Greg KH（v1 audio checkpatch）、Dmitry Baryshkov（input v2 4/9 与 media
+  iris v2 1/1 的最终状态）；input v3 已补 commit message 但等待 base
+  driver 归属，media iris 系列已撤回待重做。
 - **bq27xxx**：v4 已发送；标准 `CONSTANT_CHARGE_VOLTAGE_MAX`（uV），
   bq27z561/bq27z746 共享 0x30；Y700 编译验证，0x30 实测 4480 mV，运行时
   新属性待重启。
