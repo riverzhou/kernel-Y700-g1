@@ -5913,3 +5913,9 @@ SAMPLE_DONE 07:07:37
   32,776,192 字节 SHA256 为
   `5a1b7737b4ea65bd3c2ec1aa3ac1f3611fac9f0a0a2e7fb1cbe23e21458b6e51`，
   与正式 r12 镜像一致。
+- **Round 30 阻塞记录（2026-12-30 18:36）**：Y700 仍有 2 个活跃用户会话
+  （17:40 登录），未刷机。合并测试镜像、测试 helper/脚本与
+  `work/upstream-v3/TEST-PLAN.md` 均已就绪；待用户释放 Y700 后按计划执行
+  audio/iris/camera 实机验证，并发送 audio v8、iris v6、S5K4H7 v1、dw9768
+  v1。新邮件按用户要求明天再收；Jiekai He 的 base patches 与 Antoine 的
+  OV13B10 DT 支持仍待上游。
