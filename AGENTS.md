@@ -36,6 +36,7 @@
 > 正式内核无调试信息：`DEBUG_INFO_NONE=y`、`DEBUG_FS` 关闭，vmlinux 无 debug/BTF 节；
 > 优化为 `CC_OPTIMIZE_FOR_PERFORMANCE` + ThinLTO（不是 O3/PGO/BOLT）。
 > 正式版本 tag：`y700-7.3.11-r12`；历史 tag `y700-7.3.11-r11`/`r10`/`r9` 保留。
+> 收尾 tag：`y700-7.3.11-r12.1`（r12 内核/音频/构建产物不变，仅字体/TMOG 最终状态与文档收尾）。
 > **r12 修复**：FUSE 内建（AppImage 直接运行无需 `fuse.ko`）；PipeWire
 > `default.clock.min-quantum=2048`（sink 实际 1024 帧）加 QQM 的 PulseAudio
 > 缓冲规则修复 44.1/48 kHz 低延迟 xrun/爆音/卡顿（QQM 各 60 秒 ERR=0）。0094 AICL 热插重启
@@ -166,7 +167,8 @@
 4. 更新文档：README、AGENTS、docs/status.md、docs/lessons-learned.md、
    docs/porting-lessons.md、patches/README.md、docs/patch-config-audit.md（如审计范围变化）。
 5. 提交并打 annotated tag（tagger River Zhou），推送 `origin` 与 `github`；核对
-   `git ls-remote`。正式发布 tag 形如 `y700-7.3.11-rN`。当前：`y700-7.3.11-r12`。
+   `git ls-remote`。正式发布 tag 形如 `y700-7.3.11-rN`。当前正式：`y700-7.3.11-r12`；
+   收尾 tag：`y700-7.3.11-r12.1`（不改变 r12 内核/音频）。
 
 ## 6. 文档与沟通约定
 

@@ -5,8 +5,9 @@
 > `5a1b7737b4ea65bd3c2ec1aa3ac1f3611fac9f0a0a2e7fb1cbe23e21458b6e51`；唯一配置 `kernel/config/y700-r12.config`
 > （`CONFIG_FUSE_FS=y`，无 DEBUG_INFO/DEBUG_FS）。r12 将 FUSE 内建并设置 PipeWire
 > `default.clock.min-quantum=2048`（sink 实际 1024 帧）加 QQM 缓冲规则，修复
-> 44.1/48 kHz 低延迟 xrun；最新记录见文末
-> **r12 / Y700 Final r12**。本文其余章节是历史时间线。
+> 44.1/48 kHz 低延迟 xrun；最新记录见文末 **r12 / Y700 Final r12** 与
+> **2026-12-30 收尾**（tag `y700-7.3.11-r12.1`，仅文档/中文/TMOG 最终状态，
+> 内核/音频不变）。本文其余章节是历史时间线。
 
 时间均为 Asia/Shanghai（2026-12-22）。大日志在 `work/`（gitignore）。
 可复用的经验/踩坑集中版见 [docs/lessons-learned.md](lessons-learned.md)。
@@ -457,6 +458,9 @@
   主目录保持英文：`/home/<user>/{Desktop,Documents,Downloads,Music,Pictures,Public,Templates,Videos}`
   未改名；`~/.config/user-dirs.dirs` 仍英文路径，`~/.config/user-dirs.locale` 为 `zh_CN`，
   `xdg-user-dir DESKTOP=/home/<user>/Desktop`、`DOWNLOAD=/home/<user>/Downloads`。
+- **后续字体/TMOG 最终状态（2026-12-30）**：系统使用发行版默认 fontconfig（无自定义
+  99 规则），Noto CJK SC 默认回退；TMOG 使用原版 AppImage，仅
+  `applicationLanguage=en`，不使用字体/AppImage 补丁。详见文末 2026-12-30 节。
 - **Patch 审计**：`patches/README.md` 逐项登记 48 个 Shio patch + 我们的
   `y700-abl-lean-cleanup.patch`：46 个应用、0019（SMB5 充电写路径）安全跳过、
   0027 上游已有、0004 内嵌 DTB 部分被 `de113e0fb` 取代；最终 config 中
@@ -3522,7 +3526,7 @@ SAMPLE_DONE 07:07:37
   - #117 diag版 `96k→48k→96k` tone 三次均 errs0/WD0，HW跟采样率变化；3轮wake/换率混合验证 errs0/WD0。
 - 已恢复 `/etc/gdm3/custom.conf`=原手动登录（AutomaticLoginEnable=false，备份文件仍在）、event-sounds=true，
   重启后 gdm active、无 river seat0 session。临时 auto-login 不再生效。
-- **r15 / kernel #118 为当前正式版**（README更新）。
+- **r15 / kernel #118 当时为当前正式版**（README 更新；后已回滚，当前为 r12）。
 
 ### 2026-12-26 14:30–14:40 r15 (#118/#119) 音频修复实测失败，已回滚 #102
 
@@ -5344,7 +5348,7 @@ SAMPLE_DONE 07:07:37
 - **DRM recovery 首次命中成功恢复**：cycle7 A1 timeout 后 dmesg `nvt_schedule_display_recovery` → `DRM display recovery start` → panel unprepare → `DRM display recovery done (0)`（约 0.64s）；之后 DPMS On、无 DRM/DSI/PLL/WARNING。`nf=2` 是循环把 scheduling 日志子串也计入的误报（真实失败 1 次）。日志 `work/a-type-hw-drm-recover-sleep5/`。
 - **recovery stress loop 已启动**：修改测试循环，允许 A 型后继续（每次等 4s，检查 DPMS On，重置计数），`y700-a-drm-recover-stress-run` 75 轮 alarm5/sleep3；用来验证多次 A 型时 DRM recovery 是否可重复、不递归、不破坏显示。
 - **DRM recovery stress 结果：成功（内核级妥协方案）**。75 轮短休眠循环完成；中途 **11 次 A 型 timeout**，**11 次 `DRM display recovery start` → `DRM display recovery done (0)`**，每次之后 DPMS On；`WDT=0`，dmesg `WARNING/Call trace/BUG/DRM_ERROR/PLL` 计数 0；最终 `suspend_stats success=82 fail=0`（含此前 7 次）、无 active test unit；`NVTCapacitiveTouchScreen`/`NVTCapacitivePen` 输入设备仍在。日志 `work/a-type-hw-drm-recover-stress/`。恢复是 display-only 的 `drm_mode_config_helper_suspend/resume`，不重启、不跳过 s2idle、不碰电压/时钟；每次约 0.64s。**这是非上游跨子系统兜底：A 型仍会发生（11/75），但不再留下黑屏/WDT；不是根因修复。** 当前设备保留该 DRM recovery 内核（uname #1 11:39:04），DPMS On、brightness102、battery70% Discharging。
-- 已将 DRM recovery 导出为 [patches/0091-input-touchscreen-nt36523-msm-kernel-display-recovery-compromise.patch](patches/0091-input-touchscreen-nt36523-msm-kernel-display-recovery-compromise.patch)（WSL `y700-a-drm-recover` commit `c7b9f85…`），并启动第二轮 75 轮 stress `y700-a-drm-recover-stress-run2`，继续观察 WDT 路径/稳定性。
+- 已将 DRM recovery 导出为 [patches/0091-input-touchscreen-nt36523-msm-kernel-display-recovery.patch](../patches/0091-input-touchscreen-nt36523-msm-kernel-display-recovery.patch)（WSL `y700-a-drm-recover` commit `c7b9f85…`），并启动第二轮 75 轮 stress `y700-a-drm-recover-stress-run2`，继续观察 WDT 路径/稳定性。
 - **第二轮 DRM recovery stress 成功（含 WDT 路径）**：`y700-a-drm-recover-stress-run2` 再跑满 75 轮短休眠；本轮 dmesg 记录 20 次 recovery start/done（累计两轮；本轮 9 次：5 次 timeout + 4 次 WDT，`WDT=4`），每次都 `DRM display recovery done (0)`，循环继续；最终 `DPMS On`、`WARNING/Call trace/BUG/DRM_ERROR/PLL=0`、无 active unit；`suspend_stats success=157 fail=0`（累计）。日志 `work/a-type-hw-drm-recover-stress2/`。**DRM display-only recovery 已覆盖 timeout 与 WDT 两条 A 型路径，150 轮 stress 共 20 次自动恢复均未破坏显示；仍是内核级非上游兜底，不是根因修复。** 当前设备保留该内核，DPMS On、brightness102、battery 约 70% Discharging。
 - **长休眠 sanity**：`y700-a-drm-recover-long-sanity` alarm+30s/sleep3 3 轮通过；`WDT` 计数保持 4（无新增），无 recovery 误触发；`succ=160 fail=0`、DPMS On。日志 `work/a-type-hw-drm-recover-long-sanity/`。设备最终保留 DRM recovery 内核，DPMS On、brightness102、battery 69% Discharging。
 
@@ -5776,6 +5780,9 @@ SAMPLE_DONE 07:07:37
   `settings.json` 为 `theme=system`、`applicationFont=Selawik`、
   `applicationLanguage=en`。实机截图确认英文界面（Summary / Processes /
   CPU OVERVIEW / TOP 13 CPU PROCESSES），LED 标题完整可读；`.deb` 始终未修改。
+- **收尾 tag**：`y700-7.3.11-r12.1`（annotated，tagger River Zhou）标记包含本节文档的
+  master 收尾提交；r12 tag `y700-7.3.11-r12` 仍在 `d0c9ddf`，不移动。r12.1 不改变
+  r12 内核、音频或 boot 镜像。
 - **收尾核对**：TMOG 原版英文进程保持运行；brightness=1234、DPMS On、
   `systemctl --failed`=0、无 active `y700-a-*` unit。以上为 r12 之后的 master
-  文档/设备状态记录，不改变 r12 boot/音频内容，未新建 tag。
+  文档/设备状态记录，不改变 r12 boot/音频内容。

@@ -1,6 +1,7 @@
 # Y700 文档索引
 
-当前正式版：**Y700 Final r12**（`7.3.11-y700-r12 #1`，tag `y700-7.3.11-r12`）。
+当前正式版：**Y700 Final r12**（`7.3.11-y700-r12 #1`，tag `y700-7.3.11-r12`）；
+当前 master 收尾 tag：`y700-7.3.11-r12.1`（r12 内核/音频不变，仅字体/TMOG 最终状态与文档收尾）。
 
 ## 先读
 
@@ -13,7 +14,7 @@
 
 ## 当前状态与记录
 
-- [status.md](status.md)：完整时间线、实验/失败记录；当前 r12 在文末。
+- [status.md](status.md)：完整时间线、实验/失败记录；当前 r12 与 2026-12-30 收尾记录在文末。
 - [lessons-learned.md](lessons-learned.md)：历史踩坑；§23 为 A/B/YRB2 总结。
 - [../patches/README.md](../patches/README.md)：补丁清单、来源、顺序与审计。
 - [../kernel/config/README.md](../kernel/config/README.md)：唯一正式配置说明。
@@ -26,10 +27,10 @@
 - [charging.md](charging.md)：充电与电池安全；
 - [ubuntu-install.md](ubuntu-install.md)：Ubuntu rootfs 安装；
 - [boot-optimization.md](boot-optimization.md)：ABL-DTB、启动优化；
-- [power-suspend-chinese.md](power-suspend-chinese.md)：桌面/中文环境（休眠历史以当前文档为准）。
+- [power-suspend-chinese.md](power-suspend-chinese.md)：桌面/中文环境（休眠历史以当前文档为准；字体/TMOG 最终状态见 status 文末）。
 
 ## 历史/研究资料
 
 `status.md` 和 `docs/` 中较早的 A 型/B 型研究、硬件测试计划、交叉驱动调研是证据与历史，
 不是当前构建指令；当前结论以 README、build-from-zero、porting-lessons、
-patch-config-audit、status 末尾 r11 节为准。
+patch-config-audit、status 末尾 r12 节为准。

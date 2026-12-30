@@ -4,6 +4,7 @@
 >
 > - 正式内核：`7.3.11-y700-r12 #1`（`CONFIG_LOCALVERSION="-y700-r12"`）
 > - 版本 tag：`y700-7.3.11-r12`
+> - 收尾 tag：`y700-7.3.11-r12.1`（r12 内核/音频/构建产物不变，仅字体/TMOG 最终状态与文档收尾）
 > - WSL 源码：commit `729af9bf0bc4`（沿用 r11 内核代码；r12 无新增内核代码补丁）
 > - Boot：`artifacts/boot/boot-y700-7.3.11-r12.img`（32,776,192 B），SHA256 `5a1b7737b4ea65bd3c2ec1aa3ac1f3611fac9f0a0a2e7fb1cbe23e21458b6e51`
 > - Image gz SHA256：`cd1d8a2e7fc74775e6e3acf638c3e29a6aefae5875074f474da2942975145748`
@@ -27,7 +28,8 @@ change. A-type is fixed by the 0055 dual-DSI command-broadcast change; the YRB3
 display-only recovery has been removed. r11 added 0094, restarting PM8150B AICL
 after PD contract updates and USB-C replug events; r12 builds FUSE into the
 kernel and raises the PipeWire minimum quantum to eliminate 44.1 kHz
-low-latency xruns.
+low-latency xruns. The post-release finalization tag `y700-7.3.11-r12.1`
+records the final Chinese-font/TMOG documentation; kernel and audio remain r12.
 
 ## 当前功能状态
 
@@ -146,6 +148,7 @@ bash /mnt/d/GitHub/Y700/scripts/build_boot.sh
 ## 发布与回退
 
 - 当前正式版：`y700-7.3.11-r12`（Y700 Final r12）；历史版本：`y700-7.3.11-r11`、`y700-7.3.11-r10`、`y700-7.3.11-r9`。
+- 收尾 tag：`y700-7.3.11-r12.1`（基于 r12；内核/音频/构建产物不变，仅字体/TMOG 最终状态与文档收尾）。
 - 安全回退基线：`y700-7.3.10-s2idle-baseline`（kernel #164，`artifacts/boot/boot-y700-7.3.10-s2idleb1.img`）。
 - 更早回退：`y700-7.3.10-r3` / camera14（kernel #58）、camera13、va6；r4 已撤回（禁用 LAB/IBB 导致花屏），不要使用。
 - 旧内部版本号（如 “r7 = #71”）只属于 YRB3 之前的历史实验，不能与正式 `y700-7.3.11-r9` 混淆；细节以 [docs/status.md](docs/status.md) 与 [patches/README.md](patches/README.md) 为准。

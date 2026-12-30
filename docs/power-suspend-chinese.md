@@ -191,7 +191,11 @@ NVT-ts-spi spi14.0: Direct firmware load for novatek/nt36523.bin failed with err
 用户确认触摸正常。initramfs 仍只保留启动阶段需要的这 4 个文件；rootfs 是 resume 所需的
 第二份副本，两者都要保留。
 
-## 4. 中文系统、字体、输入法；主目录保持英文
+## 4. 中文系统、字体、输入法；主目录保持英文（2026-12-30 核对）
+
+最终字体与 TMOG 状态见 [status.md](status.md) 文末 2026-12-30 节：系统使用
+发行版默认 fontconfig（无自定义 99 规则）；TMOG 使用原版 AppImage，仅设
+`applicationLanguage=en`。
 
 已安装（Ubuntu 26.04）：
 
@@ -205,19 +209,26 @@ ibus-gtk3
 ibus-gtk4
 ```
 
+可选字体：`fonts-wqy-microhei`、`fonts-wqy-zenhei`、`fonts-arphic-ukai`、
+`fonts-arphic-uming`；它们不参与默认回退。
+
 配置：
 
 - `/etc/default/locale` / `/etc/locale.conf`：
   `LANG=zh_CN.UTF-8`、`LANGUAGE=zh_CN:zh`；`localectl status` 为 `zh_CN.UTF-8`。
 - AccountsService 当前桌面用户的 `Language=zh_CN.UTF-8` 已设置。
 - GNOME Shell 进程环境实机 `LANG=zh_CN.UTF-8`、`LANGUAGE=zh_CN:en`。
-- `fc-match 'sans-serif:lang=zh-cn'` → `Noto Sans CJK SC`；
-  `serif:lang=zh-cn` → `Noto Serif CJK SC`。
+- 使用发行版默认 fontconfig，无自定义 99 规则：`fc-match 'sans-serif:lang=zh-cn'`
+  → `Noto Sans CJK SC`；`serif:lang=zh-cn` → `Noto Serif CJK SC`；
+  `system-ui:lang=zh-cn` → `Noto Sans CJK SC`；`monospace` 主字体为
+  `DejaVu Sans Mono`（Ubuntu 默认），中文由后备列表中的 `Noto Sans Mono CJK SC` 覆盖。
 - `/home/<user>/.xinputrc`：`run_im ibus`（`im-config -n ibus`）。
 - `gsettings get org.gnome.desktop.input-sources sources` →
   `[('xkb', 'us'), ('ibus', 'libpinyin')]`；`mru-sources` 相同；
   IBus `list-engine` 中有 `libpinyin - Intelligent Pinyin`，`ibus engine libpinyin` 实测可切换。
   默认当前引擎为 `xkb:us::eng`，用 **Super+Space** 切换到中文拼音。
+- TMOG（Task Manager OG）：使用原版 AppImage，仅将 `applicationLanguage` 设为
+  `en`；`applicationFont=Selawik`、`theme=system`，不使用任何字体/AppImage 补丁。
 - 主目录保持英文：`/home/<user>/{Desktop,Documents,Downloads,Music,Pictures,Public,Templates,Videos}`
   未改名；`~/.config/user-dirs.dirs` 仍全部是英文 `$HOME/Desktop` 等；
   `~/.config/user-dirs.locale` 由 xdg-user-dirs 写为 `zh_CN`（与当前 locale 对应，阻止下次登录
