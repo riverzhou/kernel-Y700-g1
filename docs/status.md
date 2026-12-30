@@ -5786,3 +5786,34 @@ SAMPLE_DONE 07:07:37
 - **收尾核对**：TMOG 原版英文进程保持运行；brightness=1234、DPMS On、
   `systemctl --failed`=0、无 active `y700-a-*` unit。以上为 r12 之后的 master
   文档/设备状态记录，不改变 r12 boot/音频内容。
+
+### 2026-12-30 上游 patch 合规状态（摘要）
+
+按 AGENTS.md §7 对全部 v2 系列按当前 linux-next 重做/重发；详细 Message-ID、
+收件人与逐条评审见本地 `work/upstream-v3/TRACKER.md` 和 `README.md`（不提交 Git）。
+
+- **audio q6asm 96k capture**：v6 已发送；保留 12/24 kHz、去掉 64 kHz，
+  `rate_max=96000`。Y700 实测 96 kHz S16_LE stereo capture（384044 B WAV，
+  rc=0）；4096 B capture period 上限作为独立既有问题记录。
+- **cs35l45 boot sequence**：v3 单独发送，只包含 flush wm_adsp `boot_work` +
+  `CORE_SOFT_RESET` + `PM_REMAP`；SYNC 已由上游 `cs35l45_sync_controls`
+  处理，firmware-uid 留给 Ricardo，hibernate 另行讨论。Y700 两路 amp 加载
+  spk1/spk2 v0.40.1 固件。
+- **bq27xxx**：v4 已发送；标准 `CONSTANT_CHARGE_VOLTAGE_MAX`（uV），
+  bq27z561/bq27z746 共享 0x30；Y700 编译验证，0x30 实测 4480 mV，运行时
+  新属性待重启。
+- **drm-msm**：v3 1/2 与 Jun Nie 已有补丁重复且 Dmitry 认为方案不正确，已撤回
+  并 defer；v5 仅保留 `drm_atomic_helper` resume 锁修复，补 Fixes 和
+  kernel-doc，已发送。
+- **media iris**：v5 撤回；VA-API/10-bit 与 EOS/drain 均待按 sashiko 问题重做
+  （固件版本 gating、FTB device_addr、重复 EOS flush、Fixes 等）。
+- **media-camera**：v2 因系列内部不一致撤回；v3/v4 重建并修正当前 linux-next
+  API 后仍收到 sashiko 大量架构性评审（重复 ov13b10、滥用通用 compatible、
+  内嵌 VCM、弃用 s_stream、缺 DT binding 等），v4 已撤回，计划拆为标准
+  S5K4H7 驱动 + 扩展 ov13b10 + 独立 VCM lens 驱动 + DT binding 后重做。
+- **wireless**：v2 撤回；ath11k defer Yunseong Kim，hci_qca defer 原作者。
+- **input/power-y700/drm-panel/dts**：等待 ShioUmiusi/Jiekai 回复 base
+  driver/DTS 归属；当前 linux-next 无 nt36523、PM8150B charger、Y700 panel
+  或 `sm8250-lenovo-tb9707f.dtsi`。
+- **列表状态**：`alsa-devel` 对非成员帖子暂挂审核；audio v4/v5/v6 已在
+  `linux-sound`/`linux-arm-msm` 归档可见。设备仍在 r12，未重启/刷机。
