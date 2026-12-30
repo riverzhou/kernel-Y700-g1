@@ -5867,9 +5867,21 @@ SAMPLE_DONE 07:07:37
   DTB SHA256 `460bf4c7b7cf0d5e4646e05f0d0aa29e1dabfd39596f2df9a4fe2e4d5b547c79`），
   尚未刷机。
 - **wireless**：v2 撤回；ath11k defer Yunseong Kim，hci_qca defer 原作者。
-- **input/power-y700/drm-panel/dts**：等待 ShioUmiusi/Jiekai 回复 base
-  driver/DTS 归属；当前 linux-next 无 nt36523、PM8150B charger、Y700 panel
-  或 `sm8250-lenovo-tb9707f.dtsi`。
+- **input/power-y700/drm-panel/dts**：Jiekai He 已明确 ShioUmiusi 与 Jiekai He
+  为同一人，其 base patches 由他本人负责上游提交；我们不获授权代提、重新署名或
+  作为其他系列的一部分提交。此前依赖其未合入 base patches 的四个系列已撤回：
+  drm-panel v2（`<179862618836.11132.4988650397676175413@163.com>`）、
+  power-y700 v2（`<179862618947.13120.7992928083013934917@163.com>`）、
+  input v3（`<179862619044.18252.14290742692752625399@163.com>`）、
+  dts v2（`<179862619126.18660.13549816718039557597@163.com>`）。给 Jiekai 的
+  确认回复为 `<179862620989.11648.18333456294060069172@163.com>`。当前
+  linux-next 仍无 nt36523、PM8150B charger、Y700 panel 或
+  `sm8250-lenovo-tb9707f.dtsi`；相关 follow-ups 等其 base patches 上游后再协调。
+  Jake Steinman 不是 Jiekai He，已从 input v3 撤回的 Cc 中移除，后续不会在给
+  Jiekai 的通信中 CC 他。
+- **依赖审查**：剩余独立系列（audio q6asm/cs35l45、bq27xxx、drm-msm、S5K4H7、
+  dw9768）均基于当前 linux-next，不依赖 Jiekai 的 base patches；Y700 DTS
+  相机节点等待 base DTSI 与 OV13B10 DT 支持后再提交。
 - **列表状态**：`alsa-devel` 对非成员帖子暂挂审核；audio v4/v5/v6 已在
   `linux-sound`/`linux-arm-msm` 归档可见。audio v7 也已在该归档可见；
   v8 尚未发送。已向 `alsa-devel-owner` 发送审核/allowlist 请求
