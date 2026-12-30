@@ -5814,6 +5814,12 @@ SAMPLE_DONE 07:07:37
   kernel-doc，已发送。
 - **media iris**：v5 撤回；VA-API/10-bit 与 EOS/drain 均待按 sashiko 问题重做
   （固件版本 gating、FTB device_addr、重复 EOS flush、Fixes 等）。
+- **media iris 固件版本实测（2026-12-30）**：临时测试内核（仅将 HFI image
+  version 日志改为 dev_info）启动后，dmesg 报告
+  `firmware version: 14:VIDEO.VPU.1.0-00096-PROD-2`（1.0.96）。现有本地
+  NULL EOS 补丁在该固件上 H.264/HEVC 720p 60 帧 VA-API 解码到 EOS 均
+  rc=0，说明不能直接套用 Venus 的 `<=1.0.87` 门限。设备已恢复正式 r12，
+  源码树回到 `y700-7.3.11-r11`，build-r12 已重建。
 - **media-camera**：v2 因系列内部不一致撤回；v3/v4 重建并修正当前 linux-next
   API 后仍收到 sashiko 大量架构性评审（重复 ov13b10、滥用通用 compatible、
   内嵌 VCM、弃用 s_stream、缺 DT binding 等），v4 已撤回，计划拆为标准
