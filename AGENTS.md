@@ -4,6 +4,10 @@
 [docs/status.md](docs/status.md)、[docs/porting-lessons.md](docs/porting-lessons.md) 和
 [docs/build-from-zero.md](docs/build-from-zero.md)。时间基准：**2026-12-30（Asia/Shanghai）**。
 
+> **交接文档（2026-12-30 阶段）**：新会话先读
+> [docs/handover-2026-12-30.md](docs/handover-2026-12-30.md) 和 §7.1.1；其中记录
+> 当前设备状态、已撤回系列、已准备但未发送的独立补丁、测试镜像和明天恢复顺序。
+
 > **文档隐私规则：** 任何文档都不得写入用户名、密码、登录凭据、IP 地址、MAC 地址、
 > 序列号或私人邮件地址。访问方式/凭据只保存在本机或密码管理器，不提交到仓库。
 > 文档中的 `<user>`、`<IP>`、`<MAC>` 等均为占位符。**例外**：项目作者署名
