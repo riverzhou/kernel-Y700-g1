@@ -5988,3 +5988,60 @@ SAMPLE_DONE 07:07:37
 - 此前已发出的 drm-msm v5、cs35l45 v4、bq27xxx v4 等线程不再主动发送新版本、
   测试补报或撤回邮件；所有本地准备好的 iris v6、S5K4H7 v1、dw9768 v1、audio v8
   等继续只在本地验证和维护，不再进入上游发送队列。
+
+### 2026-12-30 晚 上游进展跟踪（local-only 吸收候选）
+
+- 核对范围：mainline `master` `f69035c81d74`（2026-12-30，7.5-rc1 merge
+  window）、linux-next tag `next-20261229`（`7fb701e686ca`）以及 lore 上截至
+  2026-12-30 的相关线程。仅做本地吸收评估，未发送任何邮件。
+- **已进 mainline/linux-next、可优先回移的候选**：
+  - `ASoC: qcom: sm8250: Limit RX digital gain to 0 dB`（`55df18877471`，
+    2026-10-27）：限制 RX0/1/2 数字音量到 0 dB，避免 PipeWire/PulseAudio 满
+    音量时 +40 dB 削波；本地树尚无，低风险。
+  - `ASoC: qcom: sm8250: support 32-bit MI2S slots`（`a31ce44872ab`，
+    2026-12-01）：上游标准做法（`dai-tdm-slot-width = <32>` + hw_params 计算
+    BCLK），可替代本地补丁 0042 的自定义强制 32-bit slot 方案；需同步 Y700
+    DTS 并保留 CS35L45 slot width，重新验证 44.1/48/96 kHz。
+  - `ASoC: qcom: q6asm: fix 24-bit PCM level via media format V4/V5`
+    （`f29b683543cc`，2026-11-26）及 q6asm 小修复 `2b6e81a4d50a`、
+    `4c15e549b7ad`、`54e89fab723d`、`222d04cf55bc`：上游用 V4/V5
+    `sample_word_size` 修正 24-bit PCM 电平并移除 S24_LE；本地补丁 0041 仍是
+    V3/container_bits 方案，且与 0065/0066 的 S32_LE/96 kHz 改动相邻，需一起
+    rebase 并实测。
+  - `Bluetooth: hci_qca` 的 QCA6390 相关小修复：`691e6bfc2ecd`（qca_close
+    取消 memdump work）、`45a25a1bfd26`（丢弃 dump 包时清 qca_memdump）、
+    `eeca795cec6d`（ibs debugfs UAF）、`45e28b01e4d0`（reopen 失败后不再使用
+    serdev 端口）。本地 0080 已含 reset IBS/break crash loop，其余可回移。
+  - `power: supply: bq27xxx: Recheck the status after an external power change`
+    （`13322da1b24e`，2026-11-16）：插拔充电器后多次复查状态，可能改善电量
+    状态滞后；本地 0052 的 gauge voltage 属性仍是本地补丁。
+  - `cs35l45` 上游已新增 SYNC/ABPE/LDPM/NGATE 等特性，本地 0050 的 SYNC 部分
+    可能重叠；上游仍没有我们 pre_run boot sequence 修复，后续需对齐。
+- **尚未进 linux-next、正在评审但高度对口（需 Y700 实机验证）**：
+  - iris Gen1 解码修复：Dmitry Baryshkov v2 26-patch
+    `20261218-iris-gen1-fixes-v2-0-5eaaf1d8b652@oss.qualcomm.com`（RB5 即
+    SM8250 Gen1 已测，覆盖固件崩溃/卡死/drain/分辨率切换/DPB/session error）；
+    Alexandre Rapaille v3 5-patch
+    `20261230-iris-gen1-seq-unchanged-v3-0-789b0ff1effa@rapaille.org`（新增
+    每次 drain 返回 LAST、不每次 flush、drain 期间暂存输入、不变序列不重启
+    Gen1，UNO Q 已测并请求 SM8250 验证）；Neil Armstrong 11-patch
+    `20261125-topic-iris-decoder-drc-fixes-v1-0-58b9f6b3fe86@linaro.org` 为
+    相关重叠系列。本地 0036/0055 只是较小子集；建议以 next-20261229 + Dmitry
+    v2 为主，核对 Alexandre 新增部分后重建本地 iris 补丁。
+  - typec/PD：Vladislav Poplavskiy v6 6-patch
+    `20261230120000.62001-1-vladislav.poplavskiy2004@gmail.com`（Xiaomi Pad 6
+    SM8250/PM8150B 已测，含 CC debounce、Hard Reset 保持 sink attached、Hard
+    Reset frame type、PD PHY 启动顺序、RX 关闭 PHY）；本地 0047/0048 已覆盖
+    部分，建议以 v6 为基线重写/合并。Rakesh Kota v2 2-patch
+    `20261229-add_wakeup_support_pmic_typec-v2-0-12278a46ea38@oss.qualcomm.com`
+    增加 `wakeup-source` 使 VBUS/插拔可从 s2idle 唤醒，Y700 可评估是否启用。
+  - `qcom-spmi-pmic` flat DT RFC v2 55-patch
+    `20261229-b4-spmi-pmic-flat-v2-0-93df25316059@oss.qualcomm.com`：DT/PMIC
+    大重构，暂不建议现在吸收，等其收敛后再评估 Y700 DTS。
+- **注意**：
+  - linux-firmware 20261224 的 WCN6855 `amss.bin` 出现启动 `-110` 回归；Y700
+    使用 QCA6390，不直接受影响，但不要盲目更新 linux-firmware。
+  - `drm/msm/dsi` 的 7nm PHY `LANE_CFG1` 上游仍是硬编码 `0x84`；本地补丁
+    0005/0038 仍需保留，等上游给出通用 lane-map 修复再替换。
+  - 本地 iris 补丁 0055 含 lab-only `module_param`（`sm8250_null_decoder_eos`）
+    和 SM8250 compatible 特判；若按上游 iris 系列重建，应一并清理。
