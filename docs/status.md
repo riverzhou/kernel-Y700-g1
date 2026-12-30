@@ -5744,49 +5744,38 @@ SAMPLE_DONE 07:07:37
 - **发布**：tag `y700-7.3.11-r12`（annotated，tagger River Zhou），推送
   `origin` 与 `github` 并核对 `git ls-remote`。历史 r11/r10/r9 tag 保留。
 
-### 2026-12-30 r12 后：中文字体补全与 TMOG 中文回退（最终统一 Noto）
+### 2026-12-30 r12 后：中文字体与 TMOG 最终状态（原版程序 + 英文界面）
 
-- **字体盘点**：系统原有 `fonts-noto-cjk`、`fonts-noto-cjk-extra`、
-  `fonts-droid-fallback`、`fonts-noto-core`、`fonts-noto-mono`、
-  `fonts-noto-color-emoji`；`fc-list :lang=zh` 81 条，Noto Sans/Serif CJK
-  SC/TC/JP/KR/HK 与 Noto Sans Mono CJK 全部存在，sans/serif 默认回退 Noto SC。
-  可选中文族缺文泉驿/AR PL。
-- **补装**：`fonts-wqy-microhei`、`fonts-wqy-zenhei`、`fonts-arphic-ukai`、
-  `fonts-arphic-uming`（apt）。现中文族含文泉驿微米黑/等宽微米黑/正黑/点阵正黑/
-  等宽正黑、AR PL UKai/UMing 等；Noto CJK 全套继续保留。
-- **TMOG 诊断**：TMOG AppImage 不打包中文字体；`strace` 显示它打开内置
-  Selawik/Michroma/LED Dot-Matrix（都无 CJK），中文回退到
-  Noto Sans CJK Regular/Bold。用户指出难看的是右侧内容区的“进程”“概述”
-  （“CPU 概述 / 前 13 个 CPU 进程”），不是左侧导航；“摘要”大标题还可以。
-- **中间尝试**：先安装文泉驿/AR PL 并用 `lang contains zh` prepend
-  `WenQuanYi Micro Hei`，XCB 截图显示“进程”等小字变细；但用户明确“最好统一
-  使用 Noto”，故撤回 WQY 优先；文泉驿/AR PL 保留为可选字体，不参与回退。
-- **最终修复**：`rootfs/fontconfig/99-y700-cjk-preference.conf` 安装到
-  `/etc/fonts/conf.d/99-y700-cjk-preference.conf`；fontconfig `match` 对
-  `lang contains zh` prepend `Noto Sans CJK SC`（binding strong），并运行
-  `fc-cache -f`。`fc-match` 对 sans-serif/monospace/Michroma/LED Dot-Matrix
-  的 `lang=zh` 与 `lang=zh-cn` 全部返回 `Noto Sans CJK SC`（不再落到 Noto JP）。
-  TMOG 右侧“CPU 概述 / 前 13 个 CPU 进程”等中文回退固定 Noto SC，左侧导航与
-  “摘要”大标题保持 Noto。
-- **TMOG applicationFont**：把
-  `~/.config/TMOG/Task Manager TMOG/settings.json` 的 `applicationFont` 从
-  `Selawik` 改为 `Noto Sans CJK SC`（备份 `settings.json.before-noto`）；重启
-  TMOG 后菜单、左侧导航、表格等普通界面统一 Noto。
-- **系统层边界**：TMOG 内置 LED Dot-Matrix/Michroma 的英文仍用自带字体；系统
-  fontconfig 只控制中文回退，`applicationFont` 也不能覆盖这组内置标题字体；
-  单靠系统字体设置无法把右上“系统 / CPU 概述 / 前 13 个 CPU 进程”统一为 Noto。
-- **应用侧最终修复**：TMOG 源码不公开；把本地 AppImage 解包后，在 `AppRun` 导出
-  `LD_PRELOAD` 和 `TMOG_NOTO_FONT_DIR`，加入拦截库 `tmog-noto-fonts.so`；拦截
-  `QFontDatabase::addApplicationFont` 对 `LED Dot-Matrix` 的加载，重定向到
-  Noto Sans CJK SC Regular/Bold 的横向压缩 0.645 版本（CFF charstring/hmtx
-  水平缩放，unitsPerEm/字高不变），保留 Michroma/Selawik 与 logo。补丁版
-  AppImage 已替换原路径，约 56 MB，SHA256
-  `32baf923f1f98fc171a1e3c179f7247715668bee40018eab6e8edac134b56e0a`；
-  原 AppImage 备份为 `~/App/TaskManagerOG-1.1.1-aarch64.AppImage.before-noto`，
-  SHA256 `1192fe32271f50cf5b63f7037f585af092de54978734e7e88dbb37d38d1bd061`。
-- **验证**：从原路径启动新 AppImage，hook 日志显示两个替换字体注册成功；
-  XCB 截图显示右上“系统 / CPU 概述 / 前 12 个 CPU 进程”已走横向压缩的 Noto
-  字形，菜单、左侧导航、表格保持 Noto，logo 仍为 Michroma。此补丁是本地
-  AppImage 应用侧修改，不进入 Y700 仓库/r12 tag；原 AppImage 可用于回滚。
-- 该字体改动是 r12 tag `y700-7.3.11-r12`（d0c9ddf）之后的 master 提交，不改变
-  r12 boot/音频内容；未另打新 tag。
+- **最终决定**：放弃自定义 fontconfig 覆盖和 TMOG AppImage 字体补丁，恢复原版
+  TMOG，仅把界面语言设为英文；系统中文走发行版默认回退，不做 hack。
+- **系统中文检查（删除自定义规则后）**：
+  - locale：`LANG=zh_CN.UTF-8`、`LANGUAGE=zh_CN:zh`，其余 `LC_*` 为
+    `zh_CN.UTF-8`，`LC_ALL` 为空；`localectl` 正常；`locale -a` 有
+    `zh_CN.utf8`、`zh_SG.utf8`。
+  - 语言包：`language-pack-zh-hans`、`language-pack-gnome-zh-hans` 已安装；
+    `zh-hant` 语言包未装（繁体字体已由 Noto CJK TC/HK 覆盖，如需繁体界面可再装）。
+  - 字体包：`fonts-noto-cjk`、`fonts-noto-cjk-extra`、`fonts-droid-fallback`、
+    `fonts-noto-core`、`fonts-noto-mono`、`fonts-noto-color-emoji`，以及可选
+    `fonts-wqy-microhei`、`fonts-wqy-zenhei`、`fonts-arphic-ukai`、
+    `fonts-arphic-uming`；`fc-list :lang=zh` 共 94 条。
+  - 回退链：无 `/etc/fonts/conf.d/99-y700-cjk-preference.conf`、无
+    `/etc/fonts/local.conf`；`fc-cache -f` 正常。`sans-serif`、`serif`、
+    `system-ui`（含 `lang=zh-cn`）均回退到 Noto Sans/Serif CJK SC；
+    `monospace` 主字体为 DejaVu Sans Mono（Ubuntu 默认），
+    `fc-match -s 'monospace:lang=zh-cn'` 后备列表包含 Noto Sans Mono CJK SC。
+  - GNOME：字体为 Adwaita Sans 11/12、Ubuntu Sans Mono 11，text-scaling 1.0；
+    input-sources 为 `[('xkb', 'us'), ('ibus', 'libpinyin')]`。IBus 守护进程运行，
+    当前引擎 `xkb:us::eng`，可切换到已配置的 libpinyin。
+- **已撤回的尝试**：曾新增 `/etc/fonts/conf.d/99-y700-cjk-preference.conf`、
+  将 TMOG `applicationFont` 改为 Noto、测试主题，以及解包 AppImage 替换内置
+  LED Dot-Matrix（含横向压缩 Noto）。LED 标题按固定字格布局，换字体会裁切或
+  点阵化严重，效果仍不好，故全部撤回；`rootfs/fontconfig/` 下对应文件已从仓库
+  删除，相关备份/临时文件已从设备清理。
+- **TMOG 最终状态**：`~/App/TaskManagerOG-1.1.1-aarch64.AppImage` 已恢复为原版
+  （35 MB，SHA256 `1192fe32271f50cf5b63f7037f585af092de54978734e7e88dbb37d38d1bd061`）；
+  `settings.json` 为 `theme=system`、`applicationFont=Selawik`、
+  `applicationLanguage=en`。实机截图确认英文界面（Summary / Processes /
+  CPU OVERVIEW / TOP 13 CPU PROCESSES），LED 标题完整可读；`.deb` 始终未修改。
+- **收尾核对**：TMOG 原版英文进程保持运行；brightness=1234、DPMS On、
+  `systemctl --failed`=0、无 active `y700-a-*` unit。以上为 r12 之后的 master
+  文档/设备状态记录，不改变 r12 boot/音频内容，未新建 tag。

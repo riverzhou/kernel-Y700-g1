@@ -223,14 +223,16 @@ systemctl list-units --type=service --state=active 'y700-a-*' --no-legend
 - [sensors-video.md](sensors-video.md)：SLPI、iio-sensor-proxy、IRIS/VA-API；
 - [camera-bringup.md](camera-bringup.md)、`rootfs/camera/README.md`：相机驱动/应用；
 - [charging.md](charging.md)：PM8150B stock policy 与安全边界；
-- 字体：安装 `fonts-noto-cjk`、`fonts-noto-cjk-extra`、`fonts-wqy-microhei`、
-  `fonts-wqy-zenhei`、`fonts-arphic-ukai`、`fonts-arphic-uming`，并把
-  `rootfs/fontconfig/99-y700-cjk-preference.conf` 安装到 `/etc/fonts/conf.d/`；
-  中文回退统一 `Noto Sans CJK SC`（`lang=zh` 与 `zh-cn`）；文泉驿/AR PL 仅作可选字体。
-  TMOG 的 `settings.json` 里 `applicationFont` 设为 `Noto Sans CJK SC`。
 - `rootfs/sensors/README.md`、`rootfs/gdm/monitors.xml`：传感器服务与原生旋转；
 - [power-suspend-chinese.md](power-suspend-chinese.md)：桌面/中文环境（仅 §1–6 当前，
   休眠历史以本手册与 porting-lessons 为准）。
+
+中文字体与输入法使用发行版默认配置：`zh_CN.UTF-8`，安装
+`language-pack-zh-hans`、`language-pack-gnome-zh-hans`、`fonts-noto-cjk`/
+`fonts-noto-cjk-extra`；可选 `fonts-wqy-microhei`/`fonts-wqy-zenhei`/
+`fonts-arphic-ukai`/`fonts-arphic-uming`。不添加自定义 fontconfig 99 规则；
+GNOME 输入源为 `xkb us` + `ibus libpinyin`。TMOG 使用原版 AppImage，
+`settings.json` 仅设 `applicationLanguage=en`，不要修改 AppImage 或字体。
 
 不要恢复已删除的 autorotate helper、Phosh、旧 vendor 写充电参数或未经核对的电压/电流。
 
