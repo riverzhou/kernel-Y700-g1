@@ -111,3 +111,17 @@
   `rtc-pm8xxx ... error -34` 无 `/dev/rtc0`，因此 `rtcwake` s2idle 循环未实际
   执行。dmesg 未见新增 WARNING/Call trace/BUG/Oops/DRM_ERROR/NVT timeout。
 - 测试日志：`work/upstream-v3/upstream-20261230-test.log`。
+
+## RTC 回归修复（2026-12-30 23:25）
+
+- r11/r12 的 `5483a4260ec5` 把 RTC offset cell 放到 PM8150 SDAM 的 0xa0；
+  SDAM 实际 128 字节、nvmem 窗口仅 0x40..0x7f，`nvmem_cell_read()` 返回
+  `-ERANGE`，导致 `rtc-pm8xxx` probe `-34`、无 `/dev/rtc0`。
+- 测试分支 `upstream-20261230-test` 的 `1c36412ccd49` 将 cell 移到
+  `rtc-offset@60`，并用 `hwclock -w` 初始化 offset。
+- 新镜像 `artifacts/boot/test-upstream-20261230-rtc.img`，SHA256
+  `8d0026a57880923fe4236d1b8a1e9d70d454ff8c9239320a38a51024a3c4b3d6`；
+  已刷 `boot_a`。
+- 验证：`/dev/rtc0` 注册；启动时间 `2026-12-30T15:26:06 UTC`；`hwclock -r`
+  正确；5 轮 `rtcwake -m mem -s 5` 成功，`suspend_stats success=7 fail=0`；
+  重启后 offset 与时间保持。

@@ -6086,3 +6086,22 @@ SAMPLE_DONE 07:07:37
 - 面板驱动、DSI PHY PLL_SYSTEM_MUXES 修复、WL2868C 驱动已合入；panel 40/24 Hz
   与 lifecycle、MDSS block resets、dispcc reset、AW86937 触觉仍在评审。
 - 详细调研见 [docs/gen4-mainline-status.md](gen4-mainline-status.md)。
+
+### 2026-12-30 23:25 RTC 彻底修复与验证
+
+- 根因：r11/r12 的 `5483a4260ec5` 把 RTC offset nvmem cell 放在 PM8150
+  SDAM `rtc-offset@a0`，但 SDAM 实际 128 字节、nvmem 窗口只覆盖 0x40..0x7f；
+  `nvmem_cell_read()` 返回 `-ERANGE`，`rtc-pm8xxx` probe 以 `-34` 失败，导致
+  `/dev/rtc0` 消失。7.3.10 旧日志中 RTC 正常，确认是 r11/r12 引入的回归。
+- 修复（测试分支 `upstream-20261230-test`，commit `1c36412ccd49`）：把 cell
+  移到 SDAM 有效可写窗口内的对齐地址 `rtc-offset@60`（`reg = <0x60 0x4>`）。
+  用 `hwclock -w` 写入当前系统时间对应的 offset 后，重新启动可持久化。
+- 新测试镜像：`artifacts/boot/test-upstream-20261230-rtc.img`，32,776,192 B，
+  SHA256 `8d0026a57880923fe4236d1b8a1e9d70d454ff8c9239320a38a51024a3c4b3d6`；
+  DTB SHA256 `90d13b5d52f7b3c99218d4e4ec6877cc6c976259cd8d4a6647e2c42fcd3987d7`。
+  已仅刷入 `boot_a` 并回读校验。
+- 验证：`rtc-pm8xxx ... registered as rtc0`，`/dev/rtc0` 存在，启动时
+  `setting system clock to 2026-12-30T15:26:06 UTC`，`hwclock -r` 与系统时间
+  一致；5 轮 `rtcwake -m mem -s 5` 全部成功，`suspend_stats success=7 fail=0`；
+  重启后 RTC offset 仍有效，时间仍为 2026-12-30。其余既有非致命警告
+  （typec_displayport -71、SoundWire mismatch、fastrpc DMA range 等）未改变。
