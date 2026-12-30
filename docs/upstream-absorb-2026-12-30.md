@@ -94,3 +94,20 @@
 - 已仅向 `boot_a` 刷入并回读校验 SHA 与镜像一致；**未重启**。
 - 设备当前仍运行正式 r12；重启与实机集中测试等待用户指令。
 - 测试脚本：`work/upstream-v3/test-upstream-20261230.py`
+
+## 实机集中测试结果（2026-12-30 22:47）
+
+- 重启进入测试内核：`7.3.11-y700-r12 #1 SMP PREEMPT Wed Dec 30 22:23:18 CST 2026`；
+  `boot_a` SHA256 回读为 `0470b092...`，与镜像一致。
+- 启动状态：`systemctl --failed` 0 项；GDM active；DPMS On；brightness=1234；
+  DSI-1 connected 1600x2560；触摸/笔输入设备存在。
+- 吸收项验证：
+  - RX_RX0/1/2 Digital Volume max=84（0 dB），生效；
+  - 48 kHz/96 kHz S16_LE capture、96 kHz S32_LE capture、48 kHz S16_LE
+    playback 均 rc=0；S24_3LE capture 不在当前格式列表，属已有行为；
+  - WiFi wlp1s0 UP（ath11k QCA6390）；Bluetooth hci0 UP RUNNING；
+  - 充电器 online=1，bq27z561 Charging；Type-C `power/wakeup=enabled`。
+- 已知非本次引入：`typec_displayport ... -71`（接非 DP 充电器时已知）；
+  `rtc-pm8xxx ... error -34` 无 `/dev/rtc0`，因此 `rtcwake` s2idle 循环未实际
+  执行。dmesg 未见新增 WARNING/Call trace/BUG/Oops/DRM_ERROR/NVT timeout。
+- 测试日志：`work/upstream-v3/upstream-20261230-test.log`。

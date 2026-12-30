@@ -6061,6 +6061,21 @@ SAMPLE_DONE 07:07:37
 - 已仅向 `boot_a` 刷入该测试镜像并回读校验 SHA 为 `0470b092...`；**未重启**。
   设备当前仍运行正式 r12（`7.3.11-y700-r12 #1 SMP PREEMPT Wed Dec 30
   08:29:58 CST 2026`），等待用户指令后再重启和集中测试。
+- **2026-12-30 22:47 已重启并集中测试**：新内核
+  `7.3.11-y700-r12 #1 SMP PREEMPT Wed Dec 30 22:23:18 CST 2026`，`boot_a`
+  SHA256 仍为 `0470b09206b6ed0f92b19865b91202d84c723bcfba7af9ac73a1a3d84d897035`；
+  `systemctl --failed` 0 项，GDM active，DPMS On，brightness=1234，DSI-1
+  connected 1600x2560，触摸/笔输入设备存在。
+- 功能检查：RX_RX0/1/2 Digital Volume 最大值均为 84（0 dB）；48 kHz/96 kHz
+  S16_LE capture、96 kHz S32_LE capture、48 kHz S16_LE playback 均 rc=0；
+  S24_3LE capture 不在当前捕获格式列表（S16_LE/S32_LE）中，属于已有行为；
+  WiFi `wlp1s0` UP（ath11k QCA6390），Bluetooth `hci0` UP RUNNING；充电器
+  online=1，bq27z561 状态 Charging；Type-C wakeup sysfs 为 enabled。
+- 已知非本次引入：启动日志仍有 `typec_displayport ... -71`（接非 DP 充电器时
+  已知现象）；`rtc-pm8xxx ... failed with error -34` 导致无 `/dev/rtc0`，
+  本次 `rtcwake` s2idle 循环测试未实际执行。dmesg 未见新增 WARNING/Call
+  trace/BUG/Oops/DRM_ERROR/NVT timeout。测试日志见
+  `work/upstream-v3/upstream-20261230-test.log`。
 
 ### 2026-12-30 22:35 Y700 Gen4（TB322FC / elden）主线支持调研
 
