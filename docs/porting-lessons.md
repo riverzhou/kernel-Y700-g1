@@ -1,8 +1,8 @@
 # Y700 移植与休眠修复经验总结（面向后续移植项目）
 
-> 目的：把 Y700 TB-9707F 从 0 到可日常使用系统（r9/YRB3）的经验、失败路径、
+> 目的：把 Y700 TB-9707F 从 0 到可日常使用系统（r9→r12）的经验、失败路径、
 > 休眠系统修复方法沉淀下来，供后续 SM8250/ARM64 平板移植参考。当前正式版本：
-> **Y700 Recovery Baseline 3（YRB3）/ r9**，内核 `7.3.11-y700-rb3 #1`。
+> **Y700 Final r12**，内核 `7.3.11-y700-r12 #1`。
 > 详细时间线见 [status.md](status.md)，构建步骤见 [build-from-zero.md](build-from-zero.md)。
 
 ## 1. 先记住结论
@@ -171,7 +171,10 @@
 ## 6. 其他子系统的移植教训（摘要）
 
 - **音频**：CS35L45/WCD9385；44.1/48k 原生、24-bit S32_LE；不要重开 88.2/96k；
-  PipeWire 测试先看实际 sink/source。
+  PipeWire 测试先看实际 sink/source。r12：QQM 44.1 kHz 在 256 帧 quantum 下持续
+  xrun/爆音/卡顿；最终需要 `default.clock.min-quantum=2048`（sink 实际 1024 帧）
+  加 QQM 的 PulseAudio 缓冲规则（节点 44.1=2048、48k=2230 帧），44.1/48 各 60 秒
+  ERR=0；不要急着禁用 44.1。
 - **相机**：先确认 CFA（前 GRBG/后 BGGR）和硬件链路；ISP 是自研用户态；V4L2
   streamoff 必须正常，避免强杀造成 WARNING；GT9768 AF 用缓存 + hill-climb。
 - **传感器/旋转**：SLPI + iio-sensor-proxy 属性广播；DTS rotation + 180° mount
@@ -248,3 +251,7 @@
 - **发布 r11**：0094 作为正式补丁，配置改名 `y700-r11.config`，构建目录
   `build-r11`；验证无 DEBUG_INFO/DEBUG_FS、15 次热插和正式 boot_a 回读后再打 tag、
   推双远端。候选内核的临时诊断模块/工具不得进入正式树或仓库。
+- **发布 r12**：配置 `y700-r12.config`（`CONFIG_FUSE_FS=y`、localversion
+  `-y700-r12`），构建目录 `build-r12`；r12 无新增代码补丁，内核源码仍为 r11
+  commit `729af9bf0bc4`。FUSE 内建与 PipeWire min-quantum=2048 + QQM 缓冲规则
+  实机验证后再打 tag、推双远端。

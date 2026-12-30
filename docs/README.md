@@ -1,6 +1,6 @@
 # Y700 文档索引
 
-当前正式版：**Y700 Final r11**（`7.3.11-y700-r11 #1`，tag `y700-7.3.11-r11`）。
+当前正式版：**Y700 Final r12**（`7.3.11-y700-r12 #1`，tag `y700-7.3.11-r12`）。
 
 ## 先读
 
@@ -13,7 +13,7 @@
 
 ## 当前状态与记录
 
-- [status.md](status.md)：完整时间线、实验/失败记录；当前 r11 在文末。
+- [status.md](status.md)：完整时间线、实验/失败记录；当前 r12 在文末。
 - [lessons-learned.md](lessons-learned.md)：历史踩坑；§23 为 A/B/YRB2 总结。
 - [../patches/README.md](../patches/README.md)：补丁清单、来源、顺序与审计。
 - [../kernel/config/README.md](../kernel/config/README.md)：唯一正式配置说明。

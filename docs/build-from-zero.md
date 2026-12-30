@@ -1,6 +1,6 @@
 # Y700 TB-9707F 从 0 到完整系统构建操作手册
 
-> 目标：从干净主机重建 **Y700 Final r11** 的可启动 Linux 7.3.11-y700-r11 + Ubuntu 26.04.1 ARM64 系统。
+> 目标：从干净主机重建 **Y700 Final r12** 的可启动 Linux 7.3.11-y700-r12 + Ubuntu 26.04.1 ARM64 系统。
 > 适用硬件：Lenovo Legion Y700 Gen1（TB-9707F，SM8250-AC，12GB RAM，256GB UFS，已解锁 bootloader）。
 > 安全红线、分区边界和硬件参数规则见 [safety.md](safety.md)；时间线与失败记录见 [status.md](status.md)。
 
@@ -8,20 +8,23 @@
 
 | 项目 | 当前正式值 |
 |---|---|
-| 正式名称 | **Y700 Final r11** |
-| 正式版本 tag | `y700-7.3.11-r11` |
-| WSL 分支 / commit | `y700-7.3.11-r11` / `729af9bf0bc4`（r10 `f1ddfab94352` + 0094 AICL 热插重启） |
-| 内核 uname | `7.3.11-y700-r11 #1` |
-| 唯一正式配置 | `kernel/config/y700-r11.config` |
-| 正式补丁 | `patches/0093-drm-msm-dsi-support-dual-DSI-command-broadcast.patch`（0055） + `patches/0094-power-supply-pm8150b-restart-AICL-after-PD-contract-updates.patch`（0094） |
-| Boot 镜像 | `artifacts/boot/boot-y700-7.3.11-r11.img`，32,702,464 B，SHA256 `a069eb7e7fe57e105a16faa0486c25ff99f57b88c3cfa8b4cc60732807751daa` |
-| Image gz SHA256 | `c2f7a8ce14a62d251a04d6aeb08b2581b858f4e35f446064077da2aa63e1fecc` |
-| 上一正式版（保留回退） | r10 `y700-7.3.11-r10`，uname `7.3.11-y700-r10 #1`，boot SHA256 `614bfa29...` |
+| 正式名称 | **Y700 Final r12** |
+| 正式版本 tag | `y700-7.3.11-r12` |
+| 内核源码基线 / commit | `729af9bf0bc4`（沿用 r11；r12 无新增内核代码补丁） |
+| 内核 uname | `7.3.11-y700-r12 #1` |
+| 唯一正式配置 | `kernel/config/y700-r12.config` |
+| 正式补丁 | `patches/0093-drm-msm-dsi-support-dual-DSI-command-broadcast.patch`（0055） + `patches/0094-power-supply-pm8150b-restart-AICL-after-PD-contract-updates.patch`（0094）；r12 无新增补丁 |
+| Boot 镜像 | `artifacts/boot/boot-y700-7.3.11-r12.img`，32,776,192 B，SHA256 `5a1b7737b4ea65bd3c2ec1aa3ac1f3611fac9f0a0a2e7fb1cbe23e21458b6e51` |
+| Image gz SHA256 | `cd1d8a2e7fc74775e6e3acf638c3e29a6aefae5875074f474da2942975145748` |
+| 上一正式版（保留回退） | r11 `y700-7.3.11-r11`，uname `7.3.11-y700-r11 #1`，boot SHA256 `a069eb7e7fe57e105a16faa0486c25ff99f57b88c3cfa8b4cc60732807751daa` |
 | 安全回退基线 | `y700-7.3.10-s2idle-baseline`，kernel #164，`artifacts/boot/boot-y700-7.3.10-s2idleb1.img` |
 
-r11 在 r10 的 0055 双 DSI 命令广播修复基础上，新增 0094：标准 PD 充电器热插后
-重新启动 PM8150B AICL 状态机。r9+0055 80 轮 manual80 中 `NORMAL_RUN` timeout=0、
-WDT=0、recovery=0；0094 已连续 15 次热插验证。不要重新引入 A-DIAG 调试。
+r12 在 r11 基础上把 FUSE 改为内建（`CONFIG_FUSE_FS=y`），并把 PipeWire
+`default.clock.min-quantum` 设为 2048（sink 实际 1024 帧），另加只匹配 QQM 的
+PulseAudio 缓冲规则（`rootfs/99-y700-qqm-buffer.conf`），修复 44.1/48 kHz 低延迟
+xrun/爆音/卡顿。
+r12 无新增内核代码补丁；r11 的 0094（PM8150B AICL 热插重启）、0055 双 DSI 命令
+广播与 0090/h2 等继续保留。不要重新引入 A-DIAG 调试。
 
 ## 1. 主机准备
 
@@ -54,7 +57,7 @@ WDT=0、recovery=0；0094 已连续 15 次热插验证。不要重新引入 A-DI
 # WSL 内核树
 cd /home/<user>/y700/linux
 git fetch --all --tags
-git checkout y700-7.3.11-r11               # 或 tag y700-7.3.11-r11
+git checkout y700-7.3.11-r11               # r12 源码基线（r12 无新增内核代码补丁）
 git log --oneline -3
 # 应看到 729af9bf0bc4 power: supply: pm8150b: restart AICL after PD contract updates
 #          f1ddfab94352 r10: remove YRB3 display-only recovery after 0055 fix
@@ -64,7 +67,7 @@ git log --oneline -3
 - 上游 ShioUmiusi 编号 patch：`0001–0048`；其中 **0019、0027 未应用**（0019 为
   qcom_smbx SMB5 写路径，硬件安全上跳过；0027 已被 v7.3.11 上游等价修复）。
 - 我方 Y700 编号 patch：`0049–0094`（有缺号；`0070–0074` 是失败/未部署实验，仅作历史）。
-- r11 正式树在 r10 基础上新增 **0094（PM8150B AICL 热插 RESTART_AICL）**，并保留
+- r11 正式树在 r10 基础上新增 **0094（PM8150B AICL 热插 RESTART_AICL）**，r12 源码沿用该树，无新增代码补丁；并保留
   0090/h2（B 型修复）、0064（rails_kept）、0063（charger guard）和 0093（0055 双 DSI
   命令广播）；`0091`/`0092` 是 r9 历史补丁，r10/r11 已 revert YRB3 recovery。
 - **0028 必须是干净 v4**：commit `809f5847d`（不是带 T5 诊断的 `25b6e178b`，也不是
@@ -80,15 +83,15 @@ git log --oneline -3
 
 ## 3. 唯一正式配置
 
-- **只使用** `kernel/config/y700-r11.config`；旧 `y700-abl-lean.config`、
+- **只使用** `kernel/config/y700-r12.config`；旧 `y700-abl-lean.config`、
   `y700-display.config`、`y700-old-display-prev.config`、`y700-old-26patch.config`
   已从仓库删除（git 历史可查）。不要再创建并行“官方配置”。
-- 关键项：`CONFIG_LOCALVERSION="-y700-r11"`、`CONFIG_LOCALVERSION_AUTO` 未设、
+- 关键项：`CONFIG_LOCALVERSION="-y700-r12"`、`CONFIG_FUSE_FS=y`、`CONFIG_LOCALVERSION_AUTO` 未设、
   `CONFIG_MODULES=y`、`CONFIG_DRM_MSM_KMS=y`、`CONFIG_TOUCHSCREEN_NT36523_SPI=y`、
   `CONFIG_QCOM_FASTRPC=y`、`CONFIG_VIDEO_QCOM_IRIS=y`、`# CONFIG_VIDEO_QCOM_VENUS is not set`、
   `CONFIG_CHARGER_QCOM_PM8150B=y`、`CONFIG_VIDEO_Y700_CAMERA=y`、
   `CONFIG_VIDEO_QCOM_CAMSS=y`、`CONFIG_SM_CAMCC_8250=y`、`CONFIG_I2C_QCOM_CCI=y`。
-- 最终配置是 r11 实际 `olddefconfig` 后的 `.config`；不要仅把旧 lean 配置改
+- 最终配置是 r12 实际 `olddefconfig` 后的 `.config`（在 r11 配置上改 localversion 与 FUSE_FS）；不要仅把旧 lean 配置改
   `LOCALVERSION` 后直接构建，因为 `olddefconfig` 会改变 LTO、DVB/media tuner、
   SQUASHFS 等 35 项（详见 [patch-config-audit.md](patch-config-audit.md)）。
 - 不要打开 `CONFIG_CHARGER_QCOM_PM8150B` 的写参数之外的未知选项；默认只读，只有
@@ -102,7 +105,7 @@ git log --oneline -3
 ```bash
 export Y700_ROOT=/home/<user>/y700
 export KERNEL_DIR=$Y700_ROOT/linux
-export BUILD_DIR=$KERNEL_DIR/build-r11
+export BUILD_DIR=$KERNEL_DIR/build-r12
 export FW_DIR=$Y700_ROOT/initramfs-fw
 export OUT_DIR=$Y700_ROOT
 export REPO=/mnt/d/GitHub/Y700
@@ -121,7 +124,7 @@ Y700_CMDLINE_EXTRA="qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_po
 
 ```bash
 cd "$KERNEL_DIR"
-cp "$REPO/kernel/config/y700-r11.config" "$BUILD_DIR/.config"
+cp "$REPO/kernel/config/y700-r12.config" "$BUILD_DIR/.config"
 make ARCH=arm64 LLVM=1 O="$BUILD_DIR" olddefconfig
 make ARCH=arm64 LLVM=1 O="$BUILD_DIR" DTC_FLAGS=-@ -j"$(nproc)" \
      qcom/sm8250-lenovo-tb9707f.dtb
@@ -131,15 +134,15 @@ make ARCH=arm64 LLVM=1 O="$BUILD_DIR" LOCALVERSION= -j"$(nproc)" Image
 构建后检查：
 
 ```bash
-grep '^CONFIG_LOCALVERSION' "$BUILD_DIR/.config"       # -y700-r11
+grep '^CONFIG_LOCALVERSION' "$BUILD_DIR/.config"       # -y700-r12
 grep -E '^CONFIG_DRM_MSM_KMS|^CONFIG_TOUCHSCREEN_NT36523_SPI' "$BUILD_DIR/.config"
 sha256sum "$BUILD_DIR/arch/arm64/boot/Image"
 ```
 
-r11 参考 Image gz SHA256：`c2f7a8ce14a62d251a04d6aeb08b2581b858f4e35f446064077da2aa63e1fecc`。
+r12 参考 Image gz SHA256：`cd1d8a2e7fc74775e6e3acf638c3e29a6aefae5875074f474da2942975145748`。
 构建时间和路径会改变 Image 的绝对 hash；以 boot 镜像的 SHA 作为发布校验。若需要与
-r11 字节完全一致，使用同一个编译器/配置/源码和同一 pack 流程，并核对 `uname -a` 的
-`7.3.11-y700-r11 #1` 与构建时间。
+r12 字节完全一致，使用同一个编译器/配置/源码和同一 pack 流程，并核对 `uname -a` 的
+`7.3.11-y700-r12 #1` 与构建时间。
 
 ## 5. Initramfs 与固件
 
@@ -166,11 +169,11 @@ regulatory.db.p7s
 - 固件来源：原厂 OTA 的 `vendor.img`/`vendor_boot.img`/`modem.img` 等（按
   [status.md](status.md) 的提取记录；不要把真实路径/设备序列号写入文档）。
 - 缺任何一个都会在 `build_initramfs.py` 阶段报 `missing firmware`，必须补齐后再 pack。
-- 生成文件名为 `y700-initramfs-next.cpio.gz`（与 r11 打包一致）；不要使用旧
+- 生成文件名为 `y700-initramfs-next.cpio.gz`（与 r12 打包一致）；不要使用旧
   `y700-initramfs-min.cpio.gz`（旧版只有 392KB，不含完整固件）。
 - 最终 pack 需要 stock `boot.img` 骨架；`pack_boot.py` 会把 kernel、initramfs、DTB、
   cmdline 合成 boot image。没有 `Y700_CMDLINE_EXTRA` 时充电驱动保持只读，且与正式
-  r11 的 cmdline 不一致。
+  r12 的 cmdline 不一致。
 
 ## 6. 根文件系统（Ubuntu 26.04.1 ARM64）
 
@@ -192,15 +195,15 @@ regulatory.db.p7s
 ## 7. 刷机、启动与回滚
 
 - **只写 `boot_a`**。禁止写 `boot_b`、`dtbo`、`vbmeta`、`xbl/abl/tz`、`modem` 等。
-- 方式 A（设备可 SSH）：把 `boot-y700-7.3.11-r11.img` 上传到设备临时目录，核对 SHA，
+- 方式 A（设备可 SSH）：把 `boot-y700-7.3.11-r12.img` 上传到设备临时目录，核对 SHA，
   `dd` 到 boot_a 分区，回读 SHA，重启。
-- 方式 B（fastboot）：`fastboot flash boot_a boot-y700-7.3.11-r11.img`（仅 boot_a；
+- 方式 B（fastboot）：`fastboot flash boot_a boot-y700-7.3.11-r12.img`（仅 boot_a；
   使用 Python subprocess 超时，避免僵尸 fastboot）。
 - 刷完等待 **30–35 秒**，核对：
 
 ```bash
 uname -a
-# Linux y700-tablet 7.3.11-y700-r11 #1 ... aarch64 GNU/Linux
+# Linux y700-tablet 7.3.11-y700-r12 #1 ... aarch64 GNU/Linux
 uptime
 cat /sys/class/drm/card0-DSI-1/dpms     # On
 cat /sys/class/backlight/ktz8866-backlight/brightness
@@ -228,14 +231,16 @@ systemctl list-units --type=service --state=active 'y700-a-*' --no-legend
 
 ## 9. 首次启动验收清单
 
-- [ ] `uname -a` 为 `7.3.11-y700-r11 #1`（不是旧 #164/r7）。
-- [ ] `dpms=On`、亮度可调（r11 生产状态 brightness 1234）、触摸输入设备存在。
+- [ ] `uname -a` 为 `7.3.11-y700-r12 #1`（不是旧 #164/r7）。
+- [ ] `CONFIG_FUSE_FS=y`，`/dev/fuse` 存在且不依赖 `fuse.ko`；AppImage 直接运行验证通过。
+- [ ] PipeWire `clock.min-quantum=2048`；QQM 缓冲规则已安装；44.1/48 kHz 各 60 秒播放 ERR=0。
+- [ ] `dpms=On`、亮度可调（r12 生产状态 brightness 1234）、触摸输入设备存在。
 - [ ] `/sys/kernel/debug/nvt_adbg_dump` 不存在、无 `nvt_adbg_per_retry`。
 - [ ] `dmesg | grep -cE 'WARNING:|Call trace|BUG:|DRM_ERROR|PLL'` = 0（常规启动；
       已知 11 条既有 err/warn 不等于完全无错，见 lessons-learned）。
 - [ ] `systemctl --failed` 无系统级失败；无 active `y700-a-*` 测试 unit。
 - [ ] `cat /sys/power/mem_sleep` 为 `[s2idle]`；短休眠 sanity：无 `NORMAL_RUN` timeout/WDT，
-      无 `A-type display recovery start`（r10/r11 已移除 recovery），无 DRM error。
+      无 `A-type display recovery start`（r10 起已移除 recovery），无 DRM error。
 - [ ] 音频、WiFi/BT、传感器、相机、视频硬解、充电按各自文档复验。
 - [ ] 只写 boot_a；记录最终 Image/boot SHA256 与 tag。
 
@@ -258,12 +263,12 @@ systemctl list-units --type=service --state=active 'y700-a-*' --no-legend
 | 现象 | 处理 |
 |---|---|
 | 刷机后 SSH 暂不可达 | 等 ≥30–35s；若仍无响应，长按电源 10–15s 强制重启；确认 uname 为新版本 |
-| 短休眠后黑屏/WDT | r11 已移除 YRB3 recovery；确认内核为 r11 且 dmesg 无 `NORMAL_RUN` timeout/WDT；若复现请保留日志并回报 |
+| 短休眠后黑屏/WDT | r10 起已移除 YRB3 recovery；确认内核为 r12 且 dmesg 无 `NORMAL_RUN` timeout/WDT；若复现请保留日志并回报 |
 | B 型条纹 | 确认 0090/h2 在树（`drm_atomic_helper_resume` reset 在 modeset 锁内）；不要退回旧 panel reinit work |
 | 充电协商但不充 | 查 gauge/PM8150B ICL/AICL 状态；重启重新初始化；不要绕过安全参数 |
 | 相机偏色/对焦错 | 确认前 GRBG/后 BGGR、AF 路径和 libcamera 参数；不要启用未匹配 vendor CCM |
 | 启动卡住 | 只回退 boot_a 到 #164/r7；不要写其它分区；必要时长按电源 |
-| 无法复现构建 | 检查唯一配置 `y700-r11.config`、`LOCALVERSION=`、固件清单、WSL ext4 路径、stock boot 骨架 |
+| 无法复现构建 | 检查唯一配置 `y700-r12.config`、`LOCALVERSION=`、固件清单、WSL ext4 路径、stock boot 骨架 |
 
 ## 11. 发布、tag 与双远端
 
@@ -271,22 +276,22 @@ systemctl list-units --type=service --state=active 'y700-a-*' --no-legend
 # 文档仓库
 git status
 git add ...
-git commit -m "final: ..."
-git tag -a y700-7.3.11-r11 -m "Y700 Final r11: 0094 PM8150B AICL replug recovery"
+git commit -m "release r12: FUSE built-in and 44.1 kHz xrun fix"
+git tag -a y700-7.3.11-r12 -m "Y700 Final r12: FUSE built-in and 44.1 kHz PipeWire min-quantum fix"
 git push origin master
-git push origin refs/tags/y700-7.3.11-r11
+git push origin refs/tags/y700-7.3.11-r12
 git push github master
-git push github refs/tags/y700-7.3.11-r11
+git push github refs/tags/y700-7.3.11-r12
 ```
 
-- 内核树对应 tag：`y700-7.3.11-r11`（`729af9bf0bc4`）；分支 `y700-7.3.11-r11`。
+- 内核源码基线：`y700-7.3.11-r11`（`729af9bf0bc4`）；r12 无新增内核代码补丁，未创建新的内核源码 tag。
 - 发布前检查作者、敏感信息、patch 结构、config 只有一份、README/AGENTS 无旧 r7/r6
   当前声明、所有验证日志与 hash 一致。详见 [patch-config-audit.md](patch-config-audit.md)。
 
 ## 12. 已知限制
 
 - A 型由 0055 双 DSI 命令广播修复；r9+0055 manual80 80 轮 0 次 timeout/WDT/recovery；
-  r11 已移除 YRB3 recovery。
+  r10 起已移除 YRB3 recovery。
 - 45W PPS 未移植（需 2× SMB1396）；GPS/GNSS 本机无硬件链路。
 - GNOME Shell 仍 EGL/GL；GTK4 应用才使用 `GSK_RENDERER=vulkan`。
 - 相机 ISP 是用户态/自研软件 ISP；Spectra IPE/BPS/DSP 未接入主线。

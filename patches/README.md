@@ -1,25 +1,26 @@
-# Kernel patch 清单与审计（Y700 Final r11，Linux 7.3.11）
+# Kernel patch 清单与审计（Y700 Final r12，Linux 7.3.11）
 
 > **8 KiB 截断事故（2026-12-28）**：r9 刷新时 0013/0015/0016/0018/0057 被 Windows
 > 8 KiB 管道截断；已用 WSL 直接重定向重导出并校验。以后任何 patch 导出都必须 WSL 内
 > 直接写文件，禁止经 Windows 管道/命令替换；写后必须 `wc -c`、`cmp`、`git apply --check`。
 > 详见 [docs/status.md](../docs/status.md) 和 [AGENTS.md](../AGENTS.md) 顶部红线。
 
-当前正式版本：**Y700 Final r11**，内核 `7.3.11-y700-r11 #1`。
-最终源码基线：`y700-7.3.11-r11`，commit **`729af9bf0bc4`**（r10 `f1ddfab94352` +
-0094 PM8150B AICL 热插重启；r10 含 0055 双 DSI 命令广播并移除 YRB3 recovery）。
-正式配置：**`kernel/config/y700-r11.config`（唯一正式配置）**。正式补丁：
+当前正式版本：**Y700 Final r12**，内核 `7.3.11-y700-r12 #1`。
+最终源码基线：`y700-7.3.11-r11`，commit **`729af9bf0bc4`**（r12 无新增内核代码补丁；
+沿用 r10 `f1ddfab94352` + 0094 PM8150B AICL 热插重启；r10 含 0055 双 DSI 命令广播并移除 YRB3 recovery）。
+正式配置：**`kernel/config/y700-r12.config`（唯一正式配置）**。正式补丁：
 `0093-drm-msm-dsi-support-dual-DSI-command-broadcast.patch`（ShioUmiusi 0055）+
 `0094-power-supply-pm8150b-restart-AICL-after-PD-contract-updates.patch`；
 `0091`/`0092` 为 r9 历史补丁，r10/r11 已不再应用 recovery。
-Boot：`artifacts/boot/boot-y700-7.3.11-r11.img`，32,702,464 B，SHA256
-`a069eb7e7fe57e105a16faa0486c25ff99f57b88c3cfa8b4cc60732807751daa`；Image gz SHA256
-`c2f7a8ce14a62d251a04d6aeb08b2581b858f4e35f446064077da2aa63e1fecc`。
+Boot：`artifacts/boot/boot-y700-7.3.11-r12.img`，32,776,192 B，SHA256
+`5a1b7737b4ea65bd3c2ec1aa3ac1f3611fac9f0a0a2e7fb1cbe23e21458b6e51`；Image gz SHA256 `cd1d8a2e7fc74775e6e3acf638c3e29a6aefae5875074f474da2942975145748`。
 A 型由 0055 修复；r11 新增 0094，连续 15 次热插通过，正式 r11 上标准充电器实测
-Charging +2.906 A、AICL/ICL 3 A。
+Charging +2.906 A、AICL/ICL 3 A。r12 无新增代码补丁；将 FUSE 内建并调整 PipeWire
+min-quantum 修复 44.1 kHz 低延迟 xrun（配置/用户态）。
 
 ## 当前补丁总览（7.3.11 rebase）
 
+- **r12 未新增或修改 patch**；本目录 90 个 `.patch` 与 r11 相同。
 - 本目录共 **90 个 `.patch`**：40 个 River Zhou、25 个 ShioUmiusi、21 个 Jiekai He、
   4 个其他上游作者。上游原样 patch 保留原作者；本项目 patch 全部 River Zhou 且全部
   含 `Signed-off-by`。

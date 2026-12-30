@@ -1,9 +1,10 @@
 # Kernel config
 
-Only **`y700-r11.config`** is the official configuration for the current
-**Y700 Final r11** release. It is the exact
-`olddefconfig`-resolved configuration used to build r11, including
-`CONFIG_LOCALVERSION="-y700-r11"`, `CONFIG_DEBUG_INFO_NONE=y`,
+Only **`y700-r12.config`** is the official configuration for the current
+**Y700 Final r12** release. It is the exact
+`olddefconfig`-resolved configuration used to build r12, including
+`CONFIG_LOCALVERSION="-y700-r12"`, `CONFIG_FUSE_FS=y` (FUSE built in),
+`CONFIG_DEBUG_INFO_NONE=y`,
 `# CONFIG_DEBUG_INFO is not set`, and `# CONFIG_DEBUG_FS is not set`.
 The build retains `CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y` and ThinLTO;
 it is not an O3/PGO/BOLT build.

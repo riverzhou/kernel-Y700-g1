@@ -1,6 +1,16 @@
-# 全量内核补丁与配置审计（Y700 Final r11，含 r10/r9/r8 审计历史）
+# 全量内核补丁与配置审计（Y700 Final r12，含 r11/r10/r9/r8 审计历史）
 
-> **2026-12-29 r11 定版**：在 r10 `f1ddfab94352` 基础上合入
+> **2026-12-30 r12 定版**：内核源码沿用 r11 `729af9bf0bc4`，无新增代码补丁；唯一正式配置
+> `kernel/config/y700-r12.config`（`CONFIG_LOCALVERSION="-y700-r12"`、`CONFIG_FUSE_FS=y`，
+> 无 DEBUG_INFO/DEBUG_FS，`olddefconfig` 后与仓库配置逐字节一致）；boot
+> `artifacts/boot/boot-y700-7.3.11-r12.img`，32,776,192 B，SHA256
+> `5a1b7737b4ea65bd3c2ec1aa3ac1f3611fac9f0a0a2e7fb1cbe23e21458b6e51`；Image gz SHA256 `cd1d8a2e7fc74775e6e3acf638c3e29a6aefae5875074f474da2942975145748`。
+> r12 修复：FUSE 内建（AppImage 直接运行）；PipeWire `default.clock.min-quantum=2048`
+> （sink 实际 1024 帧）加 `rootfs/99-y700-qqm-buffer.conf` 的 QQM 缓冲规则消除
+> 44.1/48 kHz 低延迟 xrun（QQM 44.1/48 各 60 秒 ERR=0；干净 276 帧 pw-play 流 ERR=0）。
+> 以下保留 r11/r10/r9/r8 审计历史。
+
+> **2026-12-29 r11 定版历史**：在 r10 `f1ddfab94352` 基础上合入
 > **0094 `power: supply: pm8150b: restart AICL after PD contract updates`**
 > （WSL commit `729af9bf0bc4`，作者/SoB River Zhou，4,544 B，checkpatch 无输出）。
 > 正式分支 `y700-7.3.11-r11`，commit `729af9bf0bc4`；唯一正式配置

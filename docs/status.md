@@ -1,11 +1,12 @@
 # 移植状态与实验记录
 
-> **当前正式状态（2026-12-29）：`y700-7.3.11-r11` / Y700 Final r11** — 内核
-> `7.3.11-y700-r11 #1`，boot `artifacts/boot/boot-y700-7.3.11-r11.img` SHA256
-> `a069eb7e7fe57e105a16faa0486c25ff99f57b88c3cfa8b4cc60732807751daa`；唯一配置
-> `kernel/config/y700-r11.config`（无 DEBUG_INFO/DEBUG_FS）。r11 在 r10 基础上新增
-> 0094 PM8150B AICL 热插重启；最新记录见文末 **r11 / Y700 Final r11**。本文其余章节
-> 是历史时间线。
+> **当前正式状态（2026-12-30）：`y700-7.3.11-r12` / Y700 Final r12** — 内核
+> `7.3.11-y700-r12 #1`，boot `artifacts/boot/boot-y700-7.3.11-r12.img` SHA256
+> `5a1b7737b4ea65bd3c2ec1aa3ac1f3611fac9f0a0a2e7fb1cbe23e21458b6e51`；唯一配置 `kernel/config/y700-r12.config`
+> （`CONFIG_FUSE_FS=y`，无 DEBUG_INFO/DEBUG_FS）。r12 将 FUSE 内建并设置 PipeWire
+> `default.clock.min-quantum=2048`（sink 实际 1024 帧）加 QQM 缓冲规则，修复
+> 44.1/48 kHz 低延迟 xrun；最新记录见文末
+> **r12 / Y700 Final r12**。本文其余章节是历史时间线。
 
 时间均为 Asia/Shanghai（2026-12-22）。大日志在 `work/`（gitignore）。
 可复用的经验/踩坑集中版见 [docs/lessons-learned.md](lessons-learned.md)。
@@ -5693,3 +5694,52 @@ SAMPLE_DONE 07:07:37
   saved=0；K380 Paired/Bonded/Connected=yes；`systemctl --failed` 空。
 - 发布 tag：文档仓库 `y700-7.3.11-r11`（annotated，tagger River Zhou）；内核树
   `y700-7.3.11-r11` 指向 `729af9bf0bc4`。r10 tag/产物和 r9 历史保留。
+
+### 2026-12-30 08:18–08:55 r12 / Y700 Final r12：FUSE 内建与 44.1/48 kHz 低延迟 xrun 修复
+
+- **版本/配置**：内核源码沿用 r11 `729af9bf0bc4`（无新增代码补丁）；正式配置改名
+  `kernel/config/y700-r12.config`，`CONFIG_LOCALVERSION="-y700-r12"`，
+  `CONFIG_FUSE_FS=y`（`CONFIG_CUSE=m` 不变）；`olddefconfig` 后
+  `build-r12/.config` 与仓库配置逐字节一致，`UTS_RELEASE="7.3.11-y700-r12"`；
+  无 DEBUG_INFO/DEBUG_FS。
+- **构建**：`uname` 版本串 `7.3.11-y700-r12 #1 SMP PREEMPT Wed Dec 30 08:29:58 CST 2026`。
+  boot `artifacts/boot/boot-y700-7.3.11-r12.img`，32,776,192 B，SHA256
+  `5a1b7737b4ea65bd3c2ec1aa3ac1f3611fac9f0a0a2e7fb1cbe23e21458b6e51`；Image gz
+  `cd1d8a2e7fc74775e6e3acf638c3e29a6aefae5875074f474da2942975145748`；
+  initramfs `452944964d490fda7b6554b7401373fbc6f201f863671af5147162794a4a4cb1`；
+  DTB `5873b1d4130af8ec83616244b1ab458ab2b22ab8bc650a9d027bd8076669fd83`。
+- **刷机**：只写 `boot_a=/dev/sde11`；上传后 boot 镜像 SHA 核对，`dd` 后回读
+  32,776,192 字节 SHA 为 `5a1b7737...b6e51`；`boot_b=/dev/sde34` 全分区 SHA
+  写前写后均 `9e2a81da432b63fe01ad3ebf83d1f419aee3863c77d4aae2dbbafc8d86aa9390`，
+  未写 boot_b。重启后 `uname -a` 为 `Linux y700-tablet 7.3.11-y700-r12 #1`。
+- **FUSE 内建**：r11 的 `CONFIG_FUSE_FS=m` 但 rootfs `/lib/modules` 为空，
+  AppImage type 2 报 `fuse: device not found` / `Cannot mount AppImage`。r12 运行
+  内核 `lsmod | grep -c '^fuse\b'` = 0，`/sys/module/fuse`、`/dev/fuse`、
+  `/proc/filesystems` 的 `fuse` 均存在，`modinfo -F filename fuse` 报 not found
+  （内建，不需要模块）。`TaskManagerOG` 直接运行出现 `Task Manager TMOG` 窗口；
+  QQM 解包运行和 ARMSX2 直接运行进程/FUSE 挂载正常。
+- **音频定位**：QQM（Flutter/miniaudio，libpulse）44.1 kHz 播放时 stream
+  `node.latency=276/44100`、sink quantum=256；08:18:31→08:20:17 `pw-top` ERR
+  从 sink 445→517、QQM 260→500，可闻爆音/卡顿。`clock.force-rate 48000` 后
+  08:20:19→08:20:39 的 20 秒 sink/QQM ERR 保持 520/505（无新增）；恢复 44.1 后
+  08:20:42→08:20:56 从 526/520→542/574，xrun 复现。
+- **中间失败（512 帧不够）**：`clock.force-quantum 1024`/`min-quantum 1024` 时
+  sink 实际 quantum=512，短时 ERR 暂稳；但重启后用户仍听到轻微卡顿，采样确认
+  sink=512 时 QQM ERR 仍 8→20→36→42→…→90 持续增长。因此未停在 1024 的
+  min-quantum 配置，也未禁用 44.1 kHz。
+- **最终配置**：`rootfs/99-y700-rates.conf` 设 `default.clock.min-quantum=2048`，
+  重启后 `clock.quantum/min-quantum/max-quantum=2048`，实际 sink quantum=1024
+  （44.1/48 kHz 都是 1024）；新增
+  `rootfs/99-y700-qqm-buffer.conf` 安装到
+  `/etc/pipewire/pipewire-pulse.conf.d/99-y700-qqm-buffer.conf`，按
+  `application.name="QQM"` 设 `pulse.min.req=2048/44100`、
+  `pulse.min.quantum=1024/44100`。实测 QQM `node.latency` 在 44.1 为
+  `2048/44100`、在 48 为 `2230/48000`；`pulse.attr.minreq` 从 2200 升到
+  8192/8920 字节。
+- **最终验证**：重启后 44.1 与 48 kHz 的干净低延迟 `pw-play --latency 276`
+  都落 sink quantum=1024、15 秒 ERR=0、`hw_params` 分别 44100/48000。
+  QQM 用 `QM_AUTO` 播放 60 秒 44.1/48 kHz 音轨视频，在 8/26/44/54 秒采样
+  sink/QQM ERR 始终为 0，硬件率分别为 44100/48000。44.1/48 kHz 均保留，
+  S32_LE 24 valid bits 不变。
+- **发布**：tag `y700-7.3.11-r12`（annotated，tagger River Zhou），推送
+  `origin` 与 `github` 并核对 `git ls-remote`。历史 r11/r10/r9 tag 保留。

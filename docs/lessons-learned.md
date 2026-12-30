@@ -768,3 +768,24 @@
 - **发布纪律**：先确认设备实测通过、正式配置只保留一份、无 DEBUG_INFO/DEBUG_FS 和
   A-DIAG；boot_a 写入后回读 SHA；再提交、打 annotated tag、推双远端并核对
   `git ls-remote`。r11 的正式产物与 tag 为 `y700-7.3.11-r11`。
+
+## 26. 2026-12-30：r12 FUSE 内建与 44.1 kHz 低延迟 xrun
+
+- **AppImage type 2 需要 `/dev/fuse`**。`CONFIG_FUSE_FS=m` 但 rootfs 的 `/lib/modules`
+  为空时，`modprobe fuse` 报找不到模块，直接运行报 `fuse: device not found` /
+  `Cannot mount AppImage`。r12 正式配置改为 `CONFIG_FUSE_FS=y`，无需 `fuse.ko` 或
+  `modules-load.d`；不要用临时模块掩盖配置缺口。
+- **`pw-top` 的 ERR 是累积 xrun 计数**。QQM（miniaudio）44.1 kHz 播放时
+  `node.latency=276/44100`、sink quantum=256，sink/stream ERR 持续增加并伴随可闻
+  爆音/卡顿；`clock.force-rate 48000` 后 20 秒 ERR 不增，恢复 44.1 又增长。
+- **先调 quantum，但 512 帧仍不够**：44.1 下 `clock.force-quantum 1024` 或
+  `clock.min-quantum 1024` 时 sink=512，短测 ERR 暂稳；重启后 QQM 仍轻微卡顿，
+  ERR 继续 8→…→90。最终 `default.clock.min-quantum = 2048`（sink 实际 1024 帧），
+  并用 `rootfs/99-y700-qqm-buffer.conf` 按 `application.name="QQM"` 设置
+  `pulse.min.req=2048/44100`、`pulse.min.quantum=1024/44100`，把 QQM 节点从
+  276 帧提升到 44.1 的 2048 帧、48k 的 2230 帧；两处缺一不可。
+- **验证要看实际链路**：`pw-metadata -n settings`、`/proc/asound/card0/pcm0p/sub0/hw_params`、
+  `pw-top -b -n 2` 三处一起核对；最终 QQM 44.1/48 各 60 秒 ERR=0，干净的 276 帧
+  `pw-play` 流 44.1/48 各 15 秒 ERR=0，sink 两者均 1024 帧。
+- r12 发布：配置 `kernel/config/y700-r12.config`，`CONFIG_LOCALVERSION="-y700-r12"`，
+  内核源码沿用 r11 commit `729af9bf0bc4`（无新增代码补丁）。

@@ -2,7 +2,7 @@
 
 本文件是 Y700 仓库的操作入口。先读 [README.md](README.md)、[docs/safety.md](docs/safety.md)、
 [docs/status.md](docs/status.md)、[docs/porting-lessons.md](docs/porting-lessons.md) 和
-[docs/build-from-zero.md](docs/build-from-zero.md)。时间基准：**2026-12-29（Asia/Shanghai）**。
+[docs/build-from-zero.md](docs/build-from-zero.md)。时间基准：**2026-12-30（Asia/Shanghai）**。
 
 > **文档隐私规则：** 任何文档都不得写入用户名、密码、登录凭据、IP 地址、MAC 地址、
 > 序列号或私人邮件地址。访问方式/凭据只保存在本机或密码管理器，不提交到仓库。
@@ -27,24 +27,22 @@
 > 校验，禁止用“看起来已生成”代替校验。详见 [docs/status.md](docs/status.md)
 > 的“r9 patch 导出截断修复”节。
 
-> **2026-12-29 当前正式状态：`y700-7.3.11-r11`（Y700 Final r11）**：
-> 内核 uname **`7.3.11-y700-r11 #1`**；WSL 分支 `y700-7.3.11-r11`，commit
-> `729af9bf0bc4`（r10 `f1ddfab94352` + 0094 PM8150B AICL 热插重启）。
-> 正式 boot `artifacts/boot/boot-y700-7.3.11-r11.img`，32,702,464 B，SHA256
-> `a069eb7e7fe57e105a16faa0486c25ff99f57b88c3cfa8b4cc60732807751daa`；Image gz SHA256
-> `c2f7a8ce14a62d251a04d6aeb08b2581b858f4e35f446064077da2aa63e1fecc`。唯一正式配置
-> `kernel/config/y700-r11.config`（`CONFIG_LOCALVERSION="-y700-r11"`）；新增补丁
-> `patches/0094-power-supply-pm8150b-restart-AICL-after-PD-contract-updates.patch`。
+> **2026-12-30 当前正式状态：`y700-7.3.11-r12`（Y700 Final r12）**：
+> 内核 uname **`7.3.11-y700-r12 #1`**；内核源码沿用 r11 commit
+> `729af9bf0bc4`（r12 无新增内核代码补丁）。正式 boot
+> `artifacts/boot/boot-y700-7.3.11-r12.img`，32,776,192 B，SHA256
+> `5a1b7737b4ea65bd3c2ec1aa3ac1f3611fac9f0a0a2e7fb1cbe23e21458b6e51`；Image gz SHA256 `cd1d8a2e7fc74775e6e3acf638c3e29a6aefae5875074f474da2942975145748`。唯一正式配置
+> `kernel/config/y700-r12.config`（`CONFIG_LOCALVERSION="-y700-r12"`、`CONFIG_FUSE_FS=y`）。
 > 正式内核无调试信息：`DEBUG_INFO_NONE=y`、`DEBUG_FS` 关闭，vmlinux 无 debug/BTF 节；
 > 优化为 `CC_OPTIMIZE_FOR_PERFORMANCE` + ThinLTO（不是 O3/PGO/BOLT）。
-> 正式版本 tag：`y700-7.3.11-r11`；历史 tag `y700-7.3.11-r10`/`r9` 保留。
-> **A 型：0055 双 DSI 命令广播修复；r9+0055 manual80 中 `NORMAL_RUN` timeout=0、
-> WDT=0、A-type recovery=0；r10/r11 已移除 YRB3 recovery 代码。** 0094 在每次
-> `usbin-plugin`/PD 合约更新后发 `AICL_CMD.RESTART_AICL`，不改电压/电流/PDO；
-> 15 次连续热插通过，r11 上标准充电器实测 Charging +2.906 A、AICL/ICL 3 A。
-> 设备当前 r11：正式 boot 已刷 boot_a；K380 `Bonded: yes`；OSK
-> `screen-keyboard-enabled=false`；电脑模式方向记忆 user service active/enabled，
-> saved=0；自动息屏 App 已关闭自动息屏（`IDLE_TIMEOUT=0`，保存超时 180）。
+> 正式版本 tag：`y700-7.3.11-r12`；历史 tag `y700-7.3.11-r11`/`r10`/`r9` 保留。
+> **r12 修复**：FUSE 内建（AppImage 直接运行无需 `fuse.ko`）；PipeWire
+> `default.clock.min-quantum=2048`（sink 实际 1024 帧）加 QQM 的 PulseAudio
+> 缓冲规则修复 44.1/48 kHz 低延迟 xrun/爆音/卡顿（QQM 各 60 秒 ERR=0）。0094 AICL 热插重启
+> （15 次连续热插通过、标准充电器 Charging +2.906 A）、0055 A 型修复与
+> r10 起移除 YRB3 recovery 继续保留。设备当前 r12：正式 boot 已刷 boot_a；
+> K380 `Bonded: yes`；OSK `screen-keyboard-enabled=false`；电脑模式方向记忆
+> active/enabled、saved=0；自动息屏 App 已关闭自动息屏（`IDLE_TIMEOUT=0`，保存超时 180）。
 
 ## 0. 最高原则
 
@@ -53,25 +51,29 @@
 > 机型猜参数；不确定就保持原厂状态或不启用驱动。详见 [docs/safety.md](docs/safety.md)。
 
 > **优先 upstream 合规；非合规 hack 必须被删除或明确标为未批准实验。** 修复应遵循
-> 子系统标准 API/状态机，先定位根因；不得为了绕过根因引入临时 hack。r10/r11 已由
+> 子系统标准 API/状态机，先定位根因；不得为了绕过根因引入临时 hack。r10 起已由
 > 0055 修复 A 型并移除 YRB3 recovery；0091/0092 仅保留为 r9 历史，不再属于正式镜像。
 
 > **验证前不得写“修复/完成”。** 目视验证不可省；`dmesg` 干净不等于显示正常。
 > 每次改动必须有可复现命令、前后对照、日志与 SHA。不要把随机通过当成稳定修复。
 
-## 1. 当前状态（r11 / Y700 Final r11）
+## 1. 当前状态（r12 / Y700 Final r12）
 
 - 设备：Lenovo Legion Y700 Gen1，**TB-9707F**，SM8250-AC，12 GB RAM，256 GB UFS；
   bootloader 已解锁，**不要重新上锁**。
-- 运行内核：Linux **7.3.11-y700-r11 #1**；当前 boot_a 为正式 r11 镜像
-  `artifacts/boot/boot-y700-7.3.11-r11.img`（32,702,464 B，SHA256
-  `a069eb7e7fe57e105a16faa0486c25ff99f57b88c3cfa8b4cc60732807751daa`）。
-- 正式配置只有一份：`kernel/config/y700-r11.config`；旧的 display/lean/old config
+- 运行内核：Linux **7.3.11-y700-r12 #1**；当前 boot_a 为正式 r12 镜像
+  `artifacts/boot/boot-y700-7.3.11-r12.img`（32,776,192 B，SHA256
+  `5a1b7737b4ea65bd3c2ec1aa3ac1f3611fac9f0a0a2e7fb1cbe23e21458b6e51`）。
+- 正式配置只有一份：`kernel/config/y700-r12.config`；旧的 display/lean/old config
   已删除（git 历史仍可查）。构建脚本必须复制这份配置，不能再创建并行“官方配置”。
 - 正式补丁：`0093`（0055 双 DSI 命令广播）+ `0094`（PM8150B AICL 热插重启）；
   正式基线 commit `729af9bf0bc4`。
   0090/h2 是 B 型修复；0064 是面板保留电源轨；0063 是 charger I2C guard；
   这些不可回退。
+- **r12 变更**：`CONFIG_FUSE_FS=y`（FUSE 内建，不再依赖 `fuse.ko`）；
+  PipeWire `default.clock.min-quantum=2048`（sink 实际 1024 帧）和
+  `rootfs/99-y700-qqm-buffer.conf` 的 QQM 缓冲规则修复 44.1/48 kHz 低延迟 xrun。
+  44.1 kHz 保留，不降为仅 48k。
 - **A 型 / B 型定义**：
   - **A 型**：s2idle resume 后全黑屏，伴随 NVT `NORMAL_RUN` timeout（A1/62）或
     WDT all-FD/FE；r9+0055 80 轮 manual80 中 0 次，r10 定案为 0055 双 DSI 命令
@@ -81,7 +83,7 @@
     #162/h2 100 轮、#164 再 50 轮无条纹。B 型修复不等于 A 型修复。
 - **A 型修复与 recovery 移除**：r9+0055 80 轮 manual80 完成，`NORMAL_RUN` timeout=0、
   WDT=0、`A-type display recovery start`=0、WARNING/Call trace/BUG/DRM_ERROR/PLL=0；
-  r10/r11 已移除 `msm_kms_recover_display()` 及 touch recovery 调用。YRB3 recovery 不再
+  r10 起已移除 `msm_kms_recover_display()` 及 touch recovery 调用。YRB3 recovery 不再
   属于正式版本；r9 历史镜像/说明仅作回退。
 - 回退：`y700-7.3.10-s2idle-baseline`（kernel #164，
   `artifacts/boot/boot-y700-7.3.10-s2idleb1.img`）是当前安全回退；更早 r3/camera14、
@@ -95,13 +97,20 @@
 ## 2. 不可回退的关键行为
 
 - **0090/h2**：B 型修复，modeset 锁内 reset；不可用旧 workqueue panel reinit 替代。
-- **0055/0093**：双 DSI 命令广播；r10/r11 已移除 YRB3 recovery，不得把 recovery 代码
+- **0055/0093**：双 DSI 命令广播；r10 起已移除 YRB3 recovery，不得把 recovery 代码
   加回正式镜像。
 - **0064/rails_kept**：首次 init 成功后保留 vddio/vdd/lab/ibb 电源轨；不可回退到
   unprepare 关轨，也不可禁 LAB/IBB 或改电压/电流值。
 - **0063**：suspend 时 charger policy work 跳过硬件 I/O；不可删掉。
 - **0094**：每次 `usbin-plugin` / PD allow / ICL 更新后按 vendor 语义发
   `AICL_CMD.RESTART_AICL`；不可只按 ICL 数值变化触发，不可改电压/电流/PDO 数值。
+- **FUSE 内建**：正式配置保持 `CONFIG_FUSE_FS=y`，不要改回 `=m` 或依赖设备
+  `/lib/modules` 下的临时 `fuse.ko`；AppImage 直接运行验证。
+- **音频 min-quantum 与 QQM 缓冲规则**：PipeWire `default.clock.min-quantum=2048`
+  （sink 实际 1024 帧）和 `rootfs/99-y700-qqm-buffer.conf`（只匹配
+  `application.name="QQM"`，`pulse.min.req=2048/44100`、
+  `pulse.min.quantum=1024/44100`）两处都必须保留；QQM 44.1 kHz 节点 2048 帧、
+  48 kHz 节点 2230 帧。降低或删除会复现 xrun/爆音/卡顿。
 - **正式无调试内核**：不得重新引入 A-DIAG、`nvt_adbg_dump`、`nvt_adbg_per_retry`
   或诊断日志到正式镜像；诊断只能单独分支/镜像。
 - 相机：前摄 GRBG / 后摄 BGGR；全幅拍照与录像路径；不要改回 GRBG 或启用未匹配的
@@ -115,14 +124,14 @@
 
 - Windows 工作区：`D:\GitHub\Y700`（本仓库）。WSL1：`wsl.exe -d Ubuntu-26.04 -u root -- bash ...`。
 - WSL 源码：`/home/<user>/y700/linux`（**ext4 路径**，不要放 `/mnt/d` NTFS）；
-  正式分支 `y700-7.3.11-r11`，commit `729af9bf0bc4`；正式配置
-  `kernel/config/y700-r11.config`。
+  内核源码基线 commit `729af9bf0bc4`（沿用 r11，r12 无新增内核代码补丁）；正式配置
+  `kernel/config/y700-r12.config`。
 - 正式构建入口（tracked）：[scripts/build_boot.sh](scripts/build_boot.sh)。它复制正式
   配置、`olddefconfig`、构建 DTB/Image、wrap/gzip、initramfs、pack_boot；内置
   `Y700_CMDLINE_EXTRA="qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1"`。
-  默认 `BUILD_DIR=$KERNEL_DIR/build-r11`，产物 `boot-y700-7.3.11-r11.img`。
+  默认 `BUILD_DIR=$KERNEL_DIR/build-r12`，产物 `boot-y700-7.3.11-r12.img`。
 - 必须使用 `LOCALVERSION=`（空）构建，避免 uname 追加 `+`；配置中
-  `CONFIG_LOCALVERSION="-y700-r11"`。正式 uname 应为 `7.3.11-y700-r11 #1`。
+  `CONFIG_LOCALVERSION="-y700-r12"`。正式 uname 应为 `7.3.11-y700-r12 #1`。
 - 完整从零构建步骤、外部输入、固件提取、rootfs 安装、验收与故障恢复见
   [docs/build-from-zero.md](docs/build-from-zero.md)。不要依赖未跟踪的 `work/` 脚本作为
   唯一构建入口。
@@ -146,13 +155,13 @@
 
 1. 代码/配置/patch 改动后，先审计：`git status` 干净（除本机忽略目录），作者全为
    River Zhou（上游原样 patch 除外），无 TEST/A-DIAG/占位作者，无真实凭据。
-2. 正式配置只保留 `kernel/config/y700-r11.config`；旧配置不再并存。
+2. 正式配置只保留 `kernel/config/y700-r12.config`；旧配置不再并存。
 3. 重新构建并实机验证：uname、SHA、DPMS On、无 debugfs；至少做短休眠 sanity；
    0055/A 型改动需做 manual80 对照并记录 timeout/WDT 次数。
 4. 更新文档：README、AGENTS、docs/status.md、docs/lessons-learned.md、
    docs/porting-lessons.md、patches/README.md、docs/patch-config-audit.md（如审计范围变化）。
 5. 提交并打 annotated tag（tagger River Zhou），推送 `origin` 与 `github`；核对
-   `git ls-remote`。正式发布 tag 形如 `y700-7.3.11-rN`。当前：`y700-7.3.11-r11`。
+   `git ls-remote`。正式发布 tag 形如 `y700-7.3.11-rN`。当前：`y700-7.3.11-r12`。
 
 ## 6. 文档与沟通约定
 

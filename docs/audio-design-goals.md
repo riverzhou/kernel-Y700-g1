@@ -1,6 +1,9 @@
 # Y700 (TB-9707F) 音频设计目标与验收基线
 
 > 2026-12-27 定案（用户）。此前 88.2/96 kHz 需求已取消；录音只需要 48 kHz。
+> 2026-12-30 r12 更新：44.1/48 kHz 都保留；最终用 PipeWire
+> `default.clock.min-quantum = 2048`（实际 sink quantum=1024）加 QQM 的 PulseAudio
+> 缓冲规则，修复两种采样率下的低延迟 xrun/爆音/卡顿，详见 §8。
 
 ## 1. 设计目标（验收标准）
 
@@ -19,9 +22,10 @@
 | 内核 playback rate | `sm8250_snd_startup()` 对 PLAYBACK runtime `snd_pcm_hw_constraint_minmax(... RATE, 44100, 48000)`（patch 0086, WSL `ff45e06e3`） | `sound/soc/qcom/sm8250.c` |
 | 位深/容器 | `q6asm-dai.c`：`S32_LE` → `bits_per_sample=24`，`container_bits=params_physical_width()`=32；`q6afe-dai.c` capture `bit_width=24` | `sound/soc/qcom/qdsp6/q6asm-dai.c`, `q6afe-dai.c` |
 | ALSA format | playback + capture 都暴露/使用 `S32_LE`（24 valid bits） | q6asm-dai.hw / q6afe-dai |
-| PipeWire graph | `default.clock.allowed-rates = [ 44100 48000 ]`，`default.clock.rate = 48000` | `/etc/pipewire/pipewire.conf.d/99-y700-rates.conf` |
+| PipeWire graph | `default.clock.allowed-rates = [ 44100 48000 ]`，`default.clock.rate = 48000`，`default.clock.min-quantum = 2048` | `/etc/pipewire/pipewire.conf.d/99-y700-rates.conf` |
 | WirePlumber | sink + source `audio.format="S32LE"`, 2ch FL/FR；**source `audio.rate=48000`**（录音固定 48k）。allowed-rates 同 [44100 48000] | `/etc/wireplumber/wireplumber.conf.d/51-y700-format.conf` |
-| 仓库源 | 以上两份配置来自 `rootfs/99-y700-rates.conf`、`rootfs/51-y700-format.conf` | `rootfs/` |
+| PipeWire Pulse | QQM 专用 `pulse.min.req=2048/44100`、`pulse.min.quantum=1024/44100`（只匹配 `application.name="QQM"`） | `/etc/pipewire/pipewire-pulse.conf.d/99-y700-qqm-buffer.conf` |
+| 仓库源 | 以上配置来自 `rootfs/99-y700-rates.conf`、`rootfs/51-y700-format.conf`、`rootfs/99-y700-qqm-buffer.conf` | `rootfs/` |
 
 > source 的 `audio.rate=48000` 不可删除：实测删掉后 capture 节点 `set_hw_params: EINVAL`（PipeWire 报无效参数），`pw-record` 0 字节；hw:0,1 直接测试 44100 采集也在 ALSA 层失败，48k 正常。因此录音固定 48k 是由该属性保证，正合设计目标。
 
@@ -68,3 +72,34 @@ grep -E 'format:|rate:' /proc/asound/card0/pcm1c/sub0/hw_params; wait; ls -l /tm
 - **用户听感结论：全部正常（音质正常、44.1/48 切换无爆音）。→ 音频 PASS，结案。**
 - 基线 tag：`y700-7.3.10-audio-baseline`（workspace HEAD 含本文件；kernel #151 `cleanaudio1`，WSL 504871665，tree #140 edda7648b）。
 - 基线镜像：`artifacts/boot/boot-y700-7.3.10-cleanaudio1.img`（32,804,864 B，SHA-256 `7898baa175ef1129d8c9e7e68fd4674488761f7d43df09617e1b8059cb695696`）。
+
+## 8. 2026-12-30 r12：44.1/48 kHz 低延迟 xrun 修复
+
+- **现场（44.1 kHz）**：QQM AppImage（Flutter/miniaudio）播放 44.1 kHz 音乐，
+  PipeWire stream node `node.latency=276/44100`、sink quantum=256、hw
+  `S32_LE/44100`。`pw-top` ERR 在 08:18:31→08:20:17 从 sink 445→517、
+  QQM 260→500；可闻爆音/卡顿。
+- **48 kHz 对照**：`pw-metadata -n settings 0 clock.force-rate 48000` 后 hw=48000；
+  08:20:19→08:20:39 的 20 秒 sink/QQM ERR 保持 520/505（无新增）；reset
+  force-rate=0 回 44.1 后 08:20:42→08:20:56 sink/QQM 526/520→542/574，xrun 复现。
+- **第一轮不够**：44.1 下 `clock.force-quantum 1024` 或 `clock.min-quantum 1024`
+  后 sink quantum=512，当时 ERR 暂稳；但重启后用户仍听到轻微卡顿，采样确认
+  sink=512 时 QQM ERR 仍 8→20→36→42→…→90 持续增长。因此 512 帧不够。
+- **最终修复**：
+  - `rootfs/99-y700-rates.conf`：`default.clock.min-quantum = 2048`；重启后
+    `pw-metadata -n settings` 的 `clock.quantum/min-quantum/max-quantum=2048`，
+    实际 sink quantum=1024（44.1/48 kHz 都是 1024）。
+  - `rootfs/99-y700-qqm-buffer.conf`（安装到
+    `/etc/pipewire/pipewire-pulse.conf.d/99-y700-qqm-buffer.conf`）：只匹配
+    `application.name="QQM"`，`pulse.min.req=2048/44100`、
+    `pulse.min.quantum=1024/44100`。实测 QQM `node.latency` 在 44.1 kHz 为
+    `2048/44100`、在 48 kHz 为 `2230/48000`；`pulse.attr.minreq` 从 2200 字节
+    升到 8192（44.1 mono f32）/8920（48k mono f32）。
+  - 干净低延迟对照：`pw-play --latency 276` 44.1 与 48 kHz 都落在 sink
+    quantum=1024，15 秒 ERR=0，`/proc/asound/.../hw_params` 分别 44100/48000。
+  - QQM 60 秒自动播放测试（`QM_AUTO` 带 44.1/48 kHz 音轨的视频）：44.1 与 48 kHz
+    的 sink/QQM ERR 在 8/26/44/54 秒采样始终为 0；硬件率分别为 44100/48000。
+- **结论**：44.1 kHz 与 48 kHz 都保留，24-bit S32LE 不变。根因是 QQM 的
+  miniaudio/PulseAudio 小缓冲（minreq≈275 帧）叠加图 quantum 过低；最终同时需要
+  PipeWire `min-quantum=2048`（实际 sink=1024）与 QQM 的 PulseAudio 缓冲规则，
+  不能只靠 512 帧或关闭 44.1 kHz。

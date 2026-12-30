@@ -1,40 +1,43 @@
 # Lenovo Legion Y700 Gen1 (TB-9707F) — Linux 7.3.11-y700 / Ubuntu 26.04.1 ARM64 移植
 
-> **当前正式版：`y700-7.3.11-r11`（Y700 Final r11）**
+> **当前正式版：`y700-7.3.11-r12`（Y700 Final r12）**
 >
-> - 正式内核：`7.3.11-y700-r11 #1`（`CONFIG_LOCALVERSION="-y700-r11"`）
-> - 版本 tag：`y700-7.3.11-r11`
-> - WSL 源码：`y700-7.3.11-r11`，commit `729af9bf0bc4`（r10 `f1ddfab94352` + 0094 PM8150B AICL 热插重启）
-> - Boot：`artifacts/boot/boot-y700-7.3.11-r11.img`（32,702,464 B），SHA256 `a069eb7e7fe57e105a16faa0486c25ff99f57b88c3cfa8b4cc60732807751daa`
-> - Image gz SHA256：`c2f7a8ce14a62d251a04d6aeb08b2581b858f4e35f446064077da2aa63e1fecc`
-> - 正式配置：`kernel/config/y700-r11.config`（唯一正式配置，无调试诊断）
-> - 新增补丁：`patches/0094-power-supply-pm8150b-restart-AICL-after-PD-contract-updates.patch`
+> - 正式内核：`7.3.11-y700-r12 #1`（`CONFIG_LOCALVERSION="-y700-r12"`）
+> - 版本 tag：`y700-7.3.11-r12`
+> - WSL 源码：commit `729af9bf0bc4`（沿用 r11 内核代码；r12 无新增内核代码补丁）
+> - Boot：`artifacts/boot/boot-y700-7.3.11-r12.img`（32,776,192 B），SHA256 `5a1b7737b4ea65bd3c2ec1aa3ac1f3611fac9f0a0a2e7fb1cbe23e21458b6e51`
+> - Image gz SHA256：`cd1d8a2e7fc74775e6e3acf638c3e29a6aefae5875074f474da2942975145748`
+> - 正式配置：`kernel/config/y700-r12.config`（唯一正式配置，无调试诊断；`CONFIG_FUSE_FS=y`）
+> - 正式补丁：沿用 r11 的 0093/0055、0094 等（r12 无新增代码补丁）
 > - 无调试信息：`CONFIG_DEBUG_INFO_NONE=y`、`# CONFIG_DEBUG_INFO is not set`、`# CONFIG_DEBUG_FS is not set`；优化为 `CC_OPTIMIZE_FOR_PERFORMANCE` + ThinLTO（非 O3/PGO/BOLT）
 >
-> **A 型已由 0055 双 DSI 命令广播修复；r10 起移除 YRB3 recovery；r11 新增 0094：标准 PD 充电器热插后重新启动 PM8150B AICL，15 次连续插拔验证通过。** r9+0055 的 80 轮 manual80 结果：`NORMAL_RUN` timeout=0、WDT=0、A-type recovery=0、WARNING/Call trace/BUG/DRM_ERROR/PLL=0。详见 [docs/status.md](docs/status.md)、[docs/charging.md](docs/charging.md) 与 [docs/porting-lessons.md](docs/porting-lessons.md)。
+> **r12：FUSE 已内建（`CONFIG_FUSE_FS=y`），AppImage 直接运行不再依赖 `fuse.ko`；PipeWire 设置 `default.clock.min-quantum = 2048`（sink 实际 1024 帧），并给 QQM 增加 PulseAudio 缓冲规则，修复 44.1/48 kHz 低延迟 xrun/爆音/卡顿。** r11 的 0094 充电热插修复、0055 A 型修复与 r10 起移除 YRB3 recovery 继续保留。r9+0055 的 80 轮 manual80 结果：`NORMAL_RUN` timeout=0、WDT=0、A-type recovery=0、WARNING/Call trace/BUG/DRM_ERROR/PLL=0。详见 [docs/status.md](docs/status.md)、[docs/audio-design-goals.md](docs/audio-design-goals.md) 与 [docs/porting-lessons.md](docs/porting-lessons.md)。
 
-![Kernel](https://img.shields.io/badge/kernel-7.3.11--y700--r11-blue)
+![Kernel](https://img.shields.io/badge/kernel-7.3.11--y700--r12-blue)
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-26.04.1%20ARM64-E95420)
 ![License: GPL-2.0](https://img.shields.io/badge/license-GPL--2.0-blue)
 
 ## English summary
 
 A mainline Linux port for the **Lenovo Legion Y700 Gen1 (TB-9707F, Snapdragon 870 /
-SM8250-AC)**: Linux **7.3.11-y700-r11**, minimal initramfs, and Ubuntu 26.04.1 ARM64
-with standard GDM / GNOME 50.1 Wayland. The final release is **r11**
-(`y700-7.3.11-r11`). B-type s2idle stripes are fixed by the h2/0090 modeset-lock
+SM8250-AC)**: Linux **7.3.11-y700-r12**, minimal initramfs, and Ubuntu 26.04.1 ARM64
+with standard GDM / GNOME 50.1 Wayland. The final release is **r12**
+(`y700-7.3.11-r12`). B-type s2idle stripes are fixed by the h2/0090 modeset-lock
 change. A-type is fixed by the 0055 dual-DSI command-broadcast change; the YRB3
-display-only recovery has been removed. r11 adds 0094, restarting PM8150B AICL
-after PD contract updates and USB-C replug events; 15 consecutive replugs passed.
+display-only recovery has been removed. r11 added 0094, restarting PM8150B AICL
+after PD contract updates and USB-C replug events; r12 builds FUSE into the
+kernel and raises the PipeWire minimum quantum to eliminate 44.1 kHz
+low-latency xruns.
 
 ## 当前功能状态
 
 | 子系统 | 状态 |
 |---|---|
-| 内核 / 启动 | Linux **7.3.11-y700-r11 #1**；ABL-DTB boot；正式 r11 镜像已刷入 boot_a；无 A-DIAG/debugfs 诊断 |
+| 内核 / 启动 | Linux **7.3.11-y700-r12 #1**；ABL-DTB boot；正式 r12 镜像已刷入 boot_a；无 A-DIAG/debugfs 诊断 |
+| FUSE / AppImage | `CONFIG_FUSE_FS=y` 内建；`/dev/fuse` 不依赖模块；三个 ARM64 AppImage 直接运行验证通过 |
 | 显示 / 触控 | 8.8" 1600×2560 120 Hz IPS、NT36523；GNOME Wayland；DP 4K60（4-lane HBR2）已实机确认；2026-12-29 诊断见下 |
-| 休眠 / 唤醒 | B 型条纹由 0090/h2 修复（100+50 轮对照）；A 型由 0055 双 DSI 命令广播修复（r9+0055 manual80 80 轮 0 timeout/WDT/recovery）；r10/r11 已移除 YRB3 recovery |
-| 音频 | QDSP6 ADSP、WCD9385 SoundWire、2× CS35L45；扬声器/麦克风/耳机；PipeWire 播放/采集正常 |
+| 休眠 / 唤醒 | B 型条纹由 0090/h2 修复（100+50 轮对照）；A 型由 0055 双 DSI 命令广播修复（r9+0055 manual80 80 轮 0 timeout/WDT/recovery）；r10 起已移除 YRB3 recovery |
+| 音频 | QDSP6 ADSP、WCD9385 SoundWire、2× CS35L45；扬声器/麦克风/耳机；PipeWire 44.1/48 kHz 播放、48 kHz 采集正常；r12 修复 44.1 低延迟 xrun |
 | 网络 / 蓝牙 | QCA6390 WiFi + BT；BLE 键盘/鼠标、A2DP 已验证；K380 经典 3.0 重新配对后已持久绑定并生成输入设备（实际按键待实测） |
 | 电源 / 充电 | PM8150B stock 策略、JEITA、BC1.2、终止/自动回充；PD 9V/3A 与外接显示器 12V/2.25A 均已实测；0094 热插 AICL 修复已纳入 r11，连续 15 次插拔通过；45W PPS 未移植 |
 | 桌面 | Ubuntu 26.04.1 + 标准 GDM / GNOME 50.1 Wayland（EGL/GL on Turnip）；GTK4 应用 `GSK_RENDERER=vulkan`；Chrome、IBus 中文输入；GDM 手动登录；含“Y700 自动息屏”拨片应用、电脑模式方向记忆 |
@@ -43,6 +46,15 @@ after PD contract updates and USB-C replug events; 15 consecutive replugs passed
 | 相机 | 前 S5K4H7（GRBG）、后 OV13B10（BGGR），mainline CAMSS/CAMCC/CCI；GTK4 “Y700 相机”应用：预览、全幅拍照、GPU 去马赛克、后摄 AF、IRIS H.264 + AAC 录像 |
 | GPS / GNSS | 本机 APQ 无 GNSS 固件/DT/权限，无法通过驱动修复 |
 | 45W PPS | 需要 2× SMB1396 泵；尚未移植 |
+
+**2026-12-30 r12 修复**：设备缺少 `/lib/modules` 下的 `fuse.ko` 导致 AppImage 无法
+挂载；r12 将 FUSE 改为内建（`CONFIG_FUSE_FS=y`）。同时 QQM 在 44.1 kHz、256 帧
+quantum 下 `pw-top` 的 sink/stream ERR 持续增长并出现可闻爆音/卡顿；将 PipeWire
+`default.clock.min-quantum` 设为 2048（sink 实际 1024 帧），并新增只匹配 QQM 的
+`pulse.min.req=2048/44100` / `pulse.min.quantum=1024/44100` 缓冲规则。重启后 QQM
+在 44.1 kHz 与 48 kHz 各 60 秒自动播放测试中 ERR 全程为 0；276 帧低延迟 `pw-play`
+流两者 ERR 也为 0。44.1/48 kHz 均保留。详见
+[docs/audio-design-goals.md](docs/audio-design-goals.md)。
 
 **2026-12-29 实机诊断**：屏幕约 30 秒变暗来自当前 GNOME 电源模式 `power-saver`，
 约 180 秒完整息屏来自 `y700-screen-toggle.service`（`IDLE_TIMEOUT=180`），不是背光
@@ -81,8 +93,8 @@ GNOME 原生重力自动旋转；实测重启服务可恢复保存的方向。
 
 ## 仓库内容
 
-- `kernel/`：Y700 DTS、正式配置 `config/y700-r11.config`、initramfs 源码。
-- `patches/`：上游 ShioUmiusi 原始 patch 与 Y700 patch 历史；r11 新增 `0094`；完整说明见 [patches/README.md](patches/README.md)。
+- `kernel/`：Y700 DTS、正式配置 `config/y700-r12.config`、initramfs 源码。
+- `patches/`：上游 ShioUmiusi 原始 patch 与 Y700 patch 历史；r12 无新增代码补丁，正式补丁沿用 r11 的 `0094` 等；完整说明见 [patches/README.md](patches/README.md)。
 - `rootfs/`：用户态配置、传感器/相机源码与服务、GDM monitors.xml 等。
 - `scripts/`：initramfs、boot image、打包与辅助脚本；正式构建入口是 [scripts/build_boot.sh](scripts/build_boot.sh)。
 - `docs/`：完整操作手册、经验总结、安全、状态与各子系统记录。
@@ -109,23 +121,23 @@ export FW_DIR=$Y700_ROOT/initramfs-fw
 export OUT_DIR=$Y700_ROOT
 bash /mnt/d/GitHub/Y700/scripts/build_boot.sh
 
-# 产物：$OUT_DIR/boot-y700-7.3.11-r11.img
+# 产物：$OUT_DIR/boot-y700-7.3.11-r12.img
 # 刷机只写 boot_a，回读 SHA 校验，重启后等 ≥30 秒再核对 uname -a / uptime。
-# 预期 uname：Linux y700-tablet 7.3.11-y700-r11 #1 ...
+# 预期 uname：Linux y700-tablet 7.3.11-y700-r12 #1 ...
 ```
 
 完整步骤、依赖、固件提取、rootfs 安装、首次启动验收与故障恢复见
 [docs/build-from-zero.md](docs/build-from-zero.md)。正式配置包含
-`CONFIG_LOCALVERSION="-y700-r11"`；构建时必须使用 `LOCALVERSION=`，避免 uname 追加 `+`。
+`CONFIG_LOCALVERSION="-y700-r12"`；构建时必须使用 `LOCALVERSION=`，避免 uname 追加 `+`。
 `scripts/build_boot.sh` 已内置 stock 充电 cmdline 参数
 `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1`。
 
 ## 发布与回退
 
-- 当前正式版：`y700-7.3.11-r11`（Y700 Final r11）；历史版本：`y700-7.3.11-r10`、`y700-7.3.11-r9`。
+- 当前正式版：`y700-7.3.11-r12`（Y700 Final r12）；历史版本：`y700-7.3.11-r11`、`y700-7.3.11-r10`、`y700-7.3.11-r9`。
 - 安全回退基线：`y700-7.3.10-s2idle-baseline`（kernel #164，`artifacts/boot/boot-y700-7.3.10-s2idleb1.img`）。
 - 更早回退：`y700-7.3.10-r3` / camera14（kernel #58）、camera13、va6；r4 已撤回（禁用 LAB/IBB 导致花屏），不要使用。
 - 旧内部版本号（如 “r7 = #71”）只属于 YRB3 之前的历史实验，不能与正式 `y700-7.3.11-r9` 混淆；细节以 [docs/status.md](docs/status.md) 与 [patches/README.md](patches/README.md) 为准。
-- 历史：r1（早期稳定版）、r2（clean rebuild / 传感器 / 视频）、r3/camera14（相机）、r5（s2idle 电源轨修复）、r6（文档审计）、r7（YRB1 recovery baseline）、r8（YRB2 audit-hardened recovery baseline）、r9（YRB3 7.3.11 rebase）、r10（0055 dual-DSI + 移除 recovery）。
+- 历史：r1（早期稳定版）、r2（clean rebuild / 传感器 / 视频）、r3/camera14（相机）、r5（s2idle 电源轨修复）、r6（文档审计）、r7（YRB1 recovery baseline）、r8（YRB2 audit-hardened recovery baseline）、r9（YRB3 7.3.11 rebase）、r10（0055 dual-DSI + 移除 recovery）、r11（0094 充电热插修复与桌面输入）。
 
 许可证：[GPL-2.0](LICENSE)。
