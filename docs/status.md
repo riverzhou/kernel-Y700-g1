@@ -5866,6 +5866,10 @@ SAMPLE_DONE 07:07:37
   `a294ad77d6b987398c0db1f2703d1303310c1e83e8ebc40db5e8f0ec80708db6`；
   DTB SHA256 `460bf4c7b7cf0d5e4646e05f0d0aa29e1dabfd39596f2df9a4fe2e4d5b547c79`），
   尚未刷机。
+  另构建合并测试镜像 `artifacts/boot/test-combined.img`（`combined-test` 分支：
+  iris v6 + audio v8 + S5K4H7 + GT9768；32,776,192 B，SHA256
+  `1791fb9c4eabe76fc06ec12e0d28fdb934ac4cfd72ca9e25d09807262653b19f`），
+  同样尚未刷机。
 - **wireless**：v2 撤回；ath11k defer Yunseong Kim，hci_qca defer 原作者。
 - **input/power-y700/drm-panel/dts**：Jiekai He 已明确 ShioUmiusi 与 Jiekai He
   为同一人，其 base patches 由他本人负责上游提交；我们不获授权代提、重新署名或
@@ -5882,6 +5886,9 @@ SAMPLE_DONE 07:07:37
 - **依赖审查**：剩余独立系列（audio q6asm/cs35l45、bq27xxx、drm-msm、S5K4H7、
   dw9768）均基于当前 linux-next，不依赖 Jiekai 的 base patches；Y700 DTS
   相机节点等待 base DTSI 与 OV13B10 DT 支持后再提交。
+- **协作规则**：AGENTS.md §7.1.1 已写入强制规则：禁止代提交、代发、重新署名或
+  重复提交他人已声明负责的 patch；依赖未合入 base patch 的系列不得发送；误发必须
+  立即原线程撤回并登记；不得 CC 作者明确排除的人员。
 - **列表状态**：`alsa-devel` 对非成员帖子暂挂审核；audio v4/v5/v6 已在
   `linux-sound`/`linux-arm-msm` 归档可见。audio v7 也已在该归档可见；
   v8 尚未发送。已向 `alsa-devel-owner` 发送审核/allowlist 请求
