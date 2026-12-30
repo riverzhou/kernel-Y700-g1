@@ -6061,3 +6061,13 @@ SAMPLE_DONE 07:07:37
 - 已仅向 `boot_a` 刷入该测试镜像并回读校验 SHA 为 `0470b092...`；**未重启**。
   设备当前仍运行正式 r12（`7.3.11-y700-r12 #1 SMP PREEMPT Wed Dec 30
   08:29:58 CST 2026`），等待用户指令后再重启和集中测试。
+
+### 2026-12-30 22:35 Y700 Gen4（TB322FC / elden）主线支持调研
+
+- Gen4 的 `sm8750-lenovo-elden.dts` 已进入主线（`ca0eb21c2777`），但当前只启用
+  `gpi_dma2`、`qupv3_2`、`i2c10` 上的 WL2868C 相机 PMIC 和保留 GPIO；没有
+  SPMI PMIC、UFS/存储、console、USB、显示、触摸、音频、WiFi/BT、充电等，
+  仍是最小 bring-up 骨架。
+- 面板驱动、DSI PHY PLL_SYSTEM_MUXES 修复、WL2868C 驱动已合入；panel 40/24 Hz
+  与 lifecycle、MDSS block resets、dispcc reset、AW86937 触觉仍在评审。
+- 详细调研见 [docs/gen4-mainline-status.md](gen4-mainline-status.md)。
