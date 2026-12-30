@@ -5848,6 +5848,15 @@ SAMPLE_DONE 07:07:37
   `dongwoon,dw9768.yaml` 增加 `giantec,gt9768`，2/2 在 `dw9768_of_table`
   增加该 compatible；均 `checkpatch --strict` 0/0/0、clean apply OK，Y700
   7.3.11 树 `dw9768.o` 编译通过。GT9768 实机对焦验证待 Y700 空闲，暂不发送。
+  另已准备 **S5K4H7 v1 2/2**：1/2 增加 `samsung,s5k4h7.yaml` 和 MAINTAINERS
+  条目，2/2 增加 `s5k4h7.c`、Kconfig/Makefile 及 MAINTAINERS 驱动文件项。
+  驱动使用 `enable_streams`/`disable_streams` 与
+  `v4l2_subdev_s_stream_helper`、`v4l2_subdev_init_finalize`/`init_state`、
+  fwnode 属性、`v4l2_async_register_subdev_sensor`，提供曝光/模拟增益/
+  HBLANK/VBLANK/crop selection、runtime PM、三路 regulator、reset GPIO 和
+  S5K4H7 model ID 校验。两个补丁 `checkpatch --strict` 0/0/0、clean apply OK，
+  binding 通过 `dt_binding_check`，驱动使用 current linux-next V4L2 头文件
+  编译通过；实机探测/取流验证待 Y700 空闲，暂不发送。
 - **wireless**：v2 撤回；ath11k defer Yunseong Kim，hci_qca defer 原作者。
 - **input/power-y700/drm-panel/dts**：等待 ShioUmiusi/Jiekai 回复 base
   driver/DTS 归属；当前 linux-next 无 nt36523、PM8150B charger、Y700 panel
