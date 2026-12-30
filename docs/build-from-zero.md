@@ -223,6 +223,10 @@ systemctl list-units --type=service --state=active 'y700-a-*' --no-legend
 - [sensors-video.md](sensors-video.md)：SLPI、iio-sensor-proxy、IRIS/VA-API；
 - [camera-bringup.md](camera-bringup.md)、`rootfs/camera/README.md`：相机驱动/应用；
 - [charging.md](charging.md)：PM8150B stock policy 与安全边界；
+- 字体：安装 `fonts-noto-cjk`、`fonts-noto-cjk-extra`、`fonts-wqy-microhei`、
+  `fonts-wqy-zenhei`、`fonts-arphic-ukai`、`fonts-arphic-uming`，并把
+  `rootfs/fontconfig/99-y700-cjk-preference.conf` 安装到 `/etc/fonts/conf.d/`；
+  中文回退优先文泉驿微米黑（TMOG 小字号中文更清爽）。
 - `rootfs/sensors/README.md`、`rootfs/gdm/monitors.xml`：传感器服务与原生旋转；
 - [power-suspend-chinese.md](power-suspend-chinese.md)：桌面/中文环境（仅 §1–6 当前，
   休眠历史以本手册与 porting-lessons 为准）。

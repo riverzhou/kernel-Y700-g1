@@ -41,6 +41,7 @@ low-latency xruns.
 | 网络 / 蓝牙 | QCA6390 WiFi + BT；BLE 键盘/鼠标、A2DP 已验证；K380 经典 3.0 重新配对后已持久绑定并生成输入设备（实际按键待实测） |
 | 电源 / 充电 | PM8150B stock 策略、JEITA、BC1.2、终止/自动回充；PD 9V/3A 与外接显示器 12V/2.25A 均已实测；0094 热插 AICL 修复已纳入 r11，连续 15 次插拔通过；45W PPS 未移植 |
 | 桌面 | Ubuntu 26.04.1 + 标准 GDM / GNOME 50.1 Wayland（EGL/GL on Turnip）；GTK4 应用 `GSK_RENDERER=vulkan`；Chrome、IBus 中文输入；GDM 手动登录；含“Y700 自动息屏”拨片应用、电脑模式方向记忆 |
+| 字体 | Noto Sans/Serif CJK 全字重 + Extra、Noto emoji、Droid fallback；已补装文泉驿微米黑/正黑/等宽与 AR PL UKai/UMing；中文回退优先文泉驿微米黑 |
 | 传感器 / 方向 | SLPI Sensor Core（重力/陀螺/光线/距离/罗盘）；iio-sensor-proxy + 原生自动旋转；`tb9707f-als.service` 当前 disabled/inactive |
 | 视频硬解 | H.264 / HEVC / VP9 8/10-bit，qcom-iris + VA-API/V4L2；Chrome 2160p60 经用户代理已验证 |
 | 相机 | 前 S5K4H7（GRBG）、后 OV13B10（BGGR），mainline CAMSS/CAMCC/CCI；GTK4 “Y700 相机”应用：预览、全幅拍照、GPU 去马赛克、后摄 AF、IRIS H.264 + AAC 录像 |
@@ -55,6 +56,12 @@ quantum 下 `pw-top` 的 sink/stream ERR 持续增长并出现可闻爆音/卡�
 在 44.1 kHz 与 48 kHz 各 60 秒自动播放测试中 ERR 全程为 0；276 帧低延迟 `pw-play`
 流两者 ERR 也为 0。44.1/48 kHz 均保留。详见
 [docs/audio-design-goals.md](docs/audio-design-goals.md)。
+
+**2026-12-30 字体补全**：系统原有 Noto Sans/Serif CJK 全套（含 Extra）和 Noto emoji；
+补装文泉驿微米黑/正黑/等宽与 AR PL UKai/UMing。TMOG 内置的 Selawik/Michroma/LED
+Dot-Matrix 没有中文，中文原先回退 Noto Sans CJK；新增
+`/etc/fonts/conf.d/99-y700-cjk-preference.conf` 让中文回退优先文泉驿微米黑，
+重启应用后“进程/概述”等小字更清爽，“摘要”大标题仍清晰。
 
 **2026-12-29 实机诊断**：屏幕约 30 秒变暗来自当前 GNOME 电源模式 `power-saver`，
 约 180 秒完整息屏来自 `y700-screen-toggle.service`（`IDLE_TIMEOUT=180`），不是背光

@@ -5743,3 +5743,25 @@ SAMPLE_DONE 07:07:37
   S32_LE 24 valid bits 不变。
 - **发布**：tag `y700-7.3.11-r12`（annotated，tagger River Zhou），推送
   `origin` 与 `github` 并核对 `git ls-remote`。历史 r11/r10/r9 tag 保留。
+
+### 2026-12-30 r12 后：中文字体补全与 TMOG 中文回退
+
+- **字体盘点**：系统原有 `fonts-noto-cjk`、`fonts-noto-cjk-extra`、
+  `fonts-droid-fallback`、`fonts-noto-core`、`fonts-noto-mono`、
+  `fonts-noto-color-emoji`；`fc-list :lang=zh` 81 条，Noto Sans/Serif CJK
+  SC/TC/JP/KR/HK 与 Noto Sans Mono CJK 全部存在，sans/serif 默认回退 Noto SC。
+  可选中文族缺文泉驿/AR PL。
+- **补装**：`fonts-wqy-microhei`、`fonts-wqy-zenhei`、`fonts-arphic-ukai`、
+  `fonts-arphic-uming`（apt）。现中文族含文泉驿微米黑/等宽微米黑/正黑/点阵正黑/
+  等宽正黑、AR PL UKai/UMing 等；Noto CJK 全套继续保留。
+- **TMOG 诊断**：TMOG AppImage 不打包中文字体；`strace` 显示它打开内置
+  Selawik/Michroma/LED Dot-Matrix（都无 CJK），中文回退到
+  Noto Sans CJK Regular/Bold。小字号“进程”“概述”等中文比大标题“摘要”更厚重。
+- **修复**：新增 `rootfs/fontconfig/99-y700-cjk-preference.conf` 并安装到
+  `/etc/fonts/conf.d/99-y700-cjk-preference.conf`；fontconfig `match` 对
+  `lang contains zh` prepend `WenQuanYi Micro Hei`（binding strong），
+  运行 `fc-cache -f`。`fc-match sans-serif:lang=zh-cn` → 文泉驿微米黑；
+  TMOG `lsof` 只映射 `wqy-microhei.ttc`。XCB 截图对比：进程/概述等小字更清爽，
+  摘要大标题仍清晰。
+- 该字体改动是 r12 tag `y700-7.3.11-r12`（d0c9ddf）之后的 master 提交，不改变
+  r12 boot/音频内容；未另打新 tag。
