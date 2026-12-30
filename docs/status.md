@@ -6096,12 +6096,17 @@ SAMPLE_DONE 07:07:37
 - 修复（测试分支 `upstream-20261230-test`，commit `1c36412ccd49`）：把 cell
   移到 SDAM 有效可写窗口内的对齐地址 `rtc-offset@60`（`reg = <0x60 0x4>`）。
   用 `hwclock -w` 写入当前系统时间对应的 offset 后，重新启动可持久化。
+- 同时修复 `typec_displayport ... -71`：当端口数据角色不是 host 时，DisplayPort
+  altmode 以 `-EPROTO` 返回导致 driver core 报错；改为 `-ENODEV`（同样不绑定，
+  但不再打印错误），commit `3f7cf29618e2`。
 - 新测试镜像：`artifacts/boot/test-upstream-20261230-rtc.img`，32,776,192 B，
-  SHA256 `8d0026a57880923fe4236d1b8a1e9d70d454ff8c9239320a38a51024a3c4b3d6`；
+  SHA256 `6e289681a3c2233d8c254516b9e32f6f5bba9a673e3c900221081ac6cd5b9fe6`；
   DTB SHA256 `90d13b5d52f7b3c99218d4e4ec6877cc6c976259cd8d4a6647e2c42fcd3987d7`。
   已仅刷入 `boot_a` 并回读校验。
-- 验证：`rtc-pm8xxx ... registered as rtc0`，`/dev/rtc0` 存在，启动时
-  `setting system clock to 2026-12-30T15:26:06 UTC`，`hwclock -r` 与系统时间
-  一致；5 轮 `rtcwake -m mem -s 5` 全部成功，`suspend_stats success=7 fail=0`；
-  重启后 RTC offset 仍有效，时间仍为 2026-12-30。其余既有非致命警告
-  （typec_displayport -71、SoundWire mismatch、fastrpc DMA range 等）未改变。
+- 验证（最终内核 `7.3.11-y700-r12 #2 SMP PREEMPT Wed Dec 30 23:31:23 CST 2026`）：
+  `rtc-pm8xxx ... registered as rtc0`，`/dev/rtc0` 存在，启动时
+  `setting system clock to 2026-12-30T15:32:07 UTC`，`hwclock -r` 与系统时间
+  一致；5 轮 `rtcwake -m mem -s 5` 全部成功，`suspend_stats success=5 fail=0`；
+  重启后 RTC offset 仍有效。`typec_displayport` 启动错误已消失；DSI connected、
+  brightness=1234、`systemctl --failed` 0 项。其余既有非致命警告
+  （SoundWire mismatch、fastrpc DMA range 等）未改变。

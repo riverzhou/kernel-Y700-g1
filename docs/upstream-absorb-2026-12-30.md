@@ -119,9 +119,12 @@
   `-ERANGE`，导致 `rtc-pm8xxx` probe `-34`、无 `/dev/rtc0`。
 - 测试分支 `upstream-20261230-test` 的 `1c36412ccd49` 将 cell 移到
   `rtc-offset@60`，并用 `hwclock -w` 初始化 offset。
+- 同时修复 `typec_displayport -71` 日志：非 host 数据角色时 altmode probe 改为
+  返回 `-ENODEV`，commit `3f7cf29618e2`。
 - 新镜像 `artifacts/boot/test-upstream-20261230-rtc.img`，SHA256
-  `8d0026a57880923fe4236d1b8a1e9d70d454ff8c9239320a38a51024a3c4b3d6`；
+  `6e289681a3c2233d8c254516b9e32f6f5bba9a673e3c900221081ac6cd5b9fe6`；
   已刷 `boot_a`。
-- 验证：`/dev/rtc0` 注册；启动时间 `2026-12-30T15:26:06 UTC`；`hwclock -r`
-  正确；5 轮 `rtcwake -m mem -s 5` 成功，`suspend_stats success=7 fail=0`；
-  重启后 offset 与时间保持。
+- 验证（内核 `7.3.11-y700-r12 #2 ... 23:31:23 CST 2026`）：`/dev/rtc0` 注册；
+  启动时间 `2026-12-30T15:32:07 UTC`；`hwclock -r` 正确；5 轮
+  `rtcwake -m mem -s 5` 成功，`suspend_stats success=5 fail=0`；重启后 offset
+  与时间保持；`typec_displayport` 错误消失。
