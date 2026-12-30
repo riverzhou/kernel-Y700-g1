@@ -6043,5 +6043,21 @@ SAMPLE_DONE 07:07:37
     使用 QCA6390，不直接受影响，但不要盲目更新 linux-firmware。
   - `drm/msm/dsi` 的 7nm PHY `LANE_CFG1` 上游仍是硬编码 `0x84`；本地补丁
     0005/0038 仍需保留，等上游给出通用 lane-map 修复再替换。
-  - 本地 iris 补丁 0055 含 lab-only `module_param`（`sm8250_null_decoder_eos`）
-    和 SM8250 compatible 特判；若按上游 iris 系列重建，应一并清理。
+- 本地 iris 补丁 0055 含 lab-only `module_param`（`sm8250_null_decoder_eos`）
+  和 SM8250 compatible 特判；若按上游 iris 系列重建，应一并清理。
+
+### 2026-12-30 22:23 上游吸收补丁集中测试版本（已刷 boot_a，未重启）
+
+- 人工审核与吸收记录见 [docs/upstream-absorb-2026-12-30.md](upstream-absorb-2026-12-30.md)。
+- 测试分支：`upstream-20261230-test`（基于 `729af9bf0bc4`），共 11 个提交：
+  sm8250 RX 数字音量限制到 0 dB、q6dsp iommus 节点泄漏修复、hci_qca 取消
+  memdump work、bq27xxx 状态复查/缺失属性告警修复、typec CC debounce 两项、
+  typec PD PHY 启动顺序、typec wakeup-source 绑定/驱动、Y700 DTS 标记
+  Type-C wakeup-source。
+- 构建产物：`artifacts/boot/test-upstream-20261230.img`，32,776,192 B，SHA256
+  `0470b09206b6ed0f92b19865b91202d84c723bcfba7af9ac73a1a3d84d897035`；
+  DTB SHA256 `8208db2062bc2e90343175d1f1c1f048ee976175d8f3ef8900a022ca44ed0341`；
+  Image gz SHA256 `962d84495540e623c22ce2b4284312bfe1e9a53039a8d4c05447ace7930f79c4`。
+- 已仅向 `boot_a` 刷入该测试镜像并回读校验 SHA 为 `0470b092...`；**未重启**。
+  设备当前仍运行正式 r12（`7.3.11-y700-r12 #1 SMP PREEMPT Wed Dec 30
+  08:29:58 CST 2026`），等待用户指令后再重启和集中测试。
