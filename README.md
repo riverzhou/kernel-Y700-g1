@@ -63,7 +63,9 @@ Selawik/Michroma/LED Dot-Matrix 没有中文；最终按统一使用 Noto 的要
 `/etc/fonts/conf.d/99-y700-cjk-preference.conf` 对 `lang=zh` 强偏好
 `Noto Sans CJK SC`（覆盖 zh 与 zh-cn，避免混用文泉驿或落到 Noto JP）。
 TMOG 的 Display font（`applicationFont`）也从 `Selawik` 改为 `Noto Sans CJK SC`；
-菜单、左侧导航和表格统一 Noto。右侧 LED/Michroma 标题是应用内置字体，系统设置无法覆盖。
+菜单、左侧导航和表格统一 Noto。右侧 LED 标题已通过本地 AppImage 补丁解决：把内置
+`LED Dot-Matrix` 替换为横向压缩 0.645 的 `Noto Sans CJK SC`（保持字高）；原 AppImage
+备份为 `~/App/TaskManagerOG-1.1.1-aarch64.AppImage.before-noto`。
 
 **2026-12-29 实机诊断**：屏幕约 30 秒变暗来自当前 GNOME 电源模式 `power-saver`，
 约 180 秒完整息屏来自 `y700-screen-toggle.service`（`IDLE_TIMEOUT=180`），不是背光

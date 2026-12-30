@@ -94,7 +94,9 @@
 - 字体：Noto Sans/Serif CJK 全字重 + Extra、Droid fallback；补装文泉驿/AR PL
   作为可选字体但不参与回退；fontconfig 中文回退统一 Noto Sans CJK SC
   （`rootfs/fontconfig/99-y700-cjk-preference.conf`，覆盖 zh 与 zh-cn）；TMOG 的
-  `applicationFont` 设为 Noto Sans CJK SC（LED/Michroma 标题仍为应用内置字体）。
+  `applicationFont` 设为 Noto Sans CJK SC；TMOG AppImage 本地补丁把内置
+  `LED Dot-Matrix` 替换为横向压缩 0.645 的 Noto Sans CJK SC（原 AppImage 备份
+  `~/App/TaskManagerOG-1.1.1-aarch64.AppImage.before-noto`），右上标题也统一 Noto。
 - 未完成：45W PPS（需 2× SMB1396）；GPS/GNSS 本机无硬件链路。A 型已由 0055 修复
   （80 轮 manual80 未见复发）。
 

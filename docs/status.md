@@ -5772,10 +5772,21 @@ SAMPLE_DONE 07:07:37
   `~/.config/TMOG/Task Manager TMOG/settings.json` 的 `applicationFont` 从
   `Selawik` 改为 `Noto Sans CJK SC`（备份 `settings.json.before-noto`）；重启
   TMOG 后菜单、左侧导航、表格等普通界面统一 Noto。
-- **限制**：TMOG 内置 LED Dot-Matrix/Michroma 的英文仍用自带字体；系统
+- **系统层边界**：TMOG 内置 LED Dot-Matrix/Michroma 的英文仍用自带字体；系统
   fontconfig 只控制中文回退，`applicationFont` 也不能覆盖这组内置标题字体；
-  因此右上“CPU 概述 / 前 13 个 CPU 进程”的 LED/Michroma 英文仍无法用系统设置
-  统一为 Noto。若要把这组标题也统一 Noto，需要修改 TMOG 应用本身（系统字体
-  设置已到边界）。
+  单靠系统字体设置无法把右上“系统 / CPU 概述 / 前 13 个 CPU 进程”统一为 Noto。
+- **应用侧最终修复**：TMOG 源码不公开；把本地 AppImage 解包后，在 `AppRun` 导出
+  `LD_PRELOAD` 和 `TMOG_NOTO_FONT_DIR`，加入拦截库 `tmog-noto-fonts.so`；拦截
+  `QFontDatabase::addApplicationFont` 对 `LED Dot-Matrix` 的加载，重定向到
+  Noto Sans CJK SC Regular/Bold 的横向压缩 0.645 版本（CFF charstring/hmtx
+  水平缩放，unitsPerEm/字高不变），保留 Michroma/Selawik 与 logo。补丁版
+  AppImage 已替换原路径，约 56 MB，SHA256
+  `32baf923f1f98fc171a1e3c179f7247715668bee40018eab6e8edac134b56e0a`；
+  原 AppImage 备份为 `~/App/TaskManagerOG-1.1.1-aarch64.AppImage.before-noto`，
+  SHA256 `1192fe32271f50cf5b63f7037f585af092de54978734e7e88dbb37d38d1bd061`。
+- **验证**：从原路径启动新 AppImage，hook 日志显示两个替换字体注册成功；
+  XCB 截图显示右上“系统 / CPU 概述 / 前 12 个 CPU 进程”已走横向压缩的 Noto
+  字形，菜单、左侧导航、表格保持 Noto，logo 仍为 Michroma。此补丁是本地
+  AppImage 应用侧修改，不进入 Y700 仓库/r12 tag；原 AppImage 可用于回滚。
 - 该字体改动是 r12 tag `y700-7.3.11-r12`（d0c9ddf）之后的 master 提交，不改变
   r12 boot/音频内容；未另打新 tag。
