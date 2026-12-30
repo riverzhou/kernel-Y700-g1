@@ -5838,7 +5838,16 @@ SAMPLE_DONE 07:07:37
 - **media-camera**：v2 因系列内部不一致撤回；v3/v4 重建并修正当前 linux-next
   API 后仍收到 sashiko 大量架构性评审（重复 ov13b10、滥用通用 compatible、
   内嵌 VCM、弃用 s_stream、缺 DT binding 等），v4 已撤回，计划拆为标准
-  S5K4H7 驱动 + 扩展 ov13b10 + 独立 VCM lens 驱动 + DT binding 后重做。
+  S5K4H7 驱动 + 扩展 dw9768 + DT binding 后重做。
+  调研确认：OV13B10 的 DT 支持已有 Antoine Bernard 的补丁在推进（2026-03-20
+  发出，Sakari 要求修正 regulator 错误路径和 `of_match_table`，暂未看到重发；
+  当前 linux-next `ov13b10.c` 仍无 `of_match_table`），不应重复提交；S5K4H7
+  上游无驱动、也无其他待发补丁，可由我们提交标准驱动；独立 GT97xx VCM 驱动
+  已于 2024 年被 Sakari 拒绝，正确做法是扩展已支持 `giantec,gt9769` 的
+  `dw9768`。已准备 **dw9768 GT9768 v1 2/2**：1/2 在
+  `dongwoon,dw9768.yaml` 增加 `giantec,gt9768`，2/2 在 `dw9768_of_table`
+  增加该 compatible；均 `checkpatch --strict` 0/0/0、clean apply OK，Y700
+  7.3.11 树 `dw9768.o` 编译通过。GT9768 实机对焦验证待 Y700 空闲，暂不发送。
 - **wireless**：v2 撤回；ath11k defer Yunseong Kim，hci_qca defer 原作者。
 - **input/power-y700/drm-panel/dts**：等待 ShioUmiusi/Jiekai 回复 base
   driver/DTS 归属；当前 linux-next 无 nt36523、PM8150B charger、Y700 panel
