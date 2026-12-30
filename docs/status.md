@@ -5744,7 +5744,7 @@ SAMPLE_DONE 07:07:37
 - **发布**：tag `y700-7.3.11-r12`（annotated，tagger River Zhou），推送
   `origin` 与 `github` 并核对 `git ls-remote`。历史 r11/r10/r9 tag 保留。
 
-### 2026-12-30 r12 后：中文字体补全与 TMOG 中文回退
+### 2026-12-30 r12 后：中文字体补全与 TMOG 中文回退（最终统一 Noto）
 
 - **字体盘点**：系统原有 `fonts-noto-cjk`、`fonts-noto-cjk-extra`、
   `fonts-droid-fallback`、`fonts-noto-core`、`fonts-noto-mono`、
@@ -5756,12 +5756,26 @@ SAMPLE_DONE 07:07:37
   等宽正黑、AR PL UKai/UMing 等；Noto CJK 全套继续保留。
 - **TMOG 诊断**：TMOG AppImage 不打包中文字体；`strace` 显示它打开内置
   Selawik/Michroma/LED Dot-Matrix（都无 CJK），中文回退到
-  Noto Sans CJK Regular/Bold。小字号“进程”“概述”等中文比大标题“摘要”更厚重。
-- **修复**：新增 `rootfs/fontconfig/99-y700-cjk-preference.conf` 并安装到
+  Noto Sans CJK Regular/Bold。用户指出难看的是右侧内容区的“进程”“概述”
+  （“CPU 概述 / 前 13 个 CPU 进程”），不是左侧导航；“摘要”大标题还可以。
+- **中间尝试**：先安装文泉驿/AR PL 并用 `lang contains zh` prepend
+  `WenQuanYi Micro Hei`，XCB 截图显示“进程”等小字变细；但用户明确“最好统一
+  使用 Noto”，故撤回 WQY 优先；文泉驿/AR PL 保留为可选字体，不参与回退。
+- **最终修复**：`rootfs/fontconfig/99-y700-cjk-preference.conf` 安装到
   `/etc/fonts/conf.d/99-y700-cjk-preference.conf`；fontconfig `match` 对
-  `lang contains zh` prepend `WenQuanYi Micro Hei`（binding strong），
-  运行 `fc-cache -f`。`fc-match sans-serif:lang=zh-cn` → 文泉驿微米黑；
-  TMOG `lsof` 只映射 `wqy-microhei.ttc`。XCB 截图对比：进程/概述等小字更清爽，
-  摘要大标题仍清晰。
+  `lang contains zh` prepend `Noto Sans CJK SC`（binding strong），并运行
+  `fc-cache -f`。`fc-match` 对 sans-serif/monospace/Michroma/LED Dot-Matrix
+  的 `lang=zh` 与 `lang=zh-cn` 全部返回 `Noto Sans CJK SC`（不再落到 Noto JP）。
+  TMOG 右侧“CPU 概述 / 前 13 个 CPU 进程”等中文回退固定 Noto SC，左侧导航与
+  “摘要”大标题保持 Noto。
+- **TMOG applicationFont**：把
+  `~/.config/TMOG/Task Manager TMOG/settings.json` 的 `applicationFont` 从
+  `Selawik` 改为 `Noto Sans CJK SC`（备份 `settings.json.before-noto`）；重启
+  TMOG 后菜单、左侧导航、表格等普通界面统一 Noto。
+- **限制**：TMOG 内置 LED Dot-Matrix/Michroma 的英文仍用自带字体；系统
+  fontconfig 只控制中文回退，`applicationFont` 也不能覆盖这组内置标题字体；
+  因此右上“CPU 概述 / 前 13 个 CPU 进程”的 LED/Michroma 英文仍无法用系统设置
+  统一为 Noto。若要把这组标题也统一 Noto，需要修改 TMOG 应用本身（系统字体
+  设置已到边界）。
 - 该字体改动是 r12 tag `y700-7.3.11-r12`（d0c9ddf）之后的 master 提交，不改变
   r12 boot/音频内容；未另打新 tag。

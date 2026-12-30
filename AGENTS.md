@@ -91,9 +91,10 @@
 - 用户态状态：标准 GDM / GNOME 50.1 Wayland（Turnip EGL/GL；GTK4 apps 的
   `GSK_RENDERER=vulkan` 保留）；GDM 手动登录；自动亮度服务当前 disabled/inactive；
   相机/传感器/音频/视频/充电等状态见 [README.md](README.md) 与 [docs/status.md](docs/status.md)。
-- 字体：Noto Sans/Serif CJK 全字重 + Extra、Droid fallback；已补装文泉驿微米黑/正黑/
-  等宽与 AR PL UKai/UMing；fontconfig 中文回退优先文泉驿微米黑
-  （`rootfs/fontconfig/99-y700-cjk-preference.conf`），TMOG 的“进程/概述”等小字改善。
+- 字体：Noto Sans/Serif CJK 全字重 + Extra、Droid fallback；补装文泉驿/AR PL
+  作为可选字体但不参与回退；fontconfig 中文回退统一 Noto Sans CJK SC
+  （`rootfs/fontconfig/99-y700-cjk-preference.conf`，覆盖 zh 与 zh-cn）；TMOG 的
+  `applicationFont` 设为 Noto Sans CJK SC（LED/Michroma 标题仍为应用内置字体）。
 - 未完成：45W PPS（需 2× SMB1396）；GPS/GNSS 本机无硬件链路。A 型已由 0055 修复
   （80 轮 manual80 未见复发）。
 

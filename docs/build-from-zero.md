@@ -226,7 +226,8 @@ systemctl list-units --type=service --state=active 'y700-a-*' --no-legend
 - 字体：安装 `fonts-noto-cjk`、`fonts-noto-cjk-extra`、`fonts-wqy-microhei`、
   `fonts-wqy-zenhei`、`fonts-arphic-ukai`、`fonts-arphic-uming`，并把
   `rootfs/fontconfig/99-y700-cjk-preference.conf` 安装到 `/etc/fonts/conf.d/`；
-  中文回退优先文泉驿微米黑（TMOG 小字号中文更清爽）。
+  中文回退统一 `Noto Sans CJK SC`（`lang=zh` 与 `zh-cn`）；文泉驿/AR PL 仅作可选字体。
+  TMOG 的 `settings.json` 里 `applicationFont` 设为 `Noto Sans CJK SC`。
 - `rootfs/sensors/README.md`、`rootfs/gdm/monitors.xml`：传感器服务与原生旋转；
 - [power-suspend-chinese.md](power-suspend-chinese.md)：桌面/中文环境（仅 §1–6 当前，
   休眠历史以本手册与 porting-lessons 为准）。
