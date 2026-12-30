@@ -5909,4 +5909,7 @@ SAMPLE_DONE 07:07:37
   （iris v6 + audio v8 回移植），在独立 `build-test` 目录构建测试镜像
   `artifacts/boot/test-iris-audio-v6-v8.img`（32,776,192 B，SHA256
   `27a2b0099a44f492f4fddca15404453001db7fc99b2ef7b8573e477e32f817d3`），
-  尚未刷机；正式 `build-r12` 保持不变。
+  尚未刷机；正式 `build-r12` 保持不变。另只读校验设备 boot_a 前
+  32,776,192 字节 SHA256 为
+  `5a1b7737b4ea65bd3c2ec1aa3ac1f3611fac9f0a0a2e7fb1cbe23e21458b6e51`，
+  与正式 r12 镜像一致。
