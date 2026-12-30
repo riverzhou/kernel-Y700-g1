@@ -5856,7 +5856,12 @@ SAMPLE_DONE 07:07:37
   HBLANK/VBLANK/crop selection、runtime PM、三路 regulator、reset GPIO 和
   S5K4H7 model ID 校验。两个补丁 `checkpatch --strict` 0/0/0、clean apply OK，
   binding 通过 `dt_binding_check`，驱动使用 current linux-next V4L2 头文件
-  编译通过；实机探测/取流验证待 Y700 空闲，暂不发送。
+  编译通过；binding 接受 `clock-names` 的 `xvclk`/`mclk`，Y700 dmesg 已确认
+  S5K4H7 ID 为 `0x00487b`（model ID byte 0x48）。实机探测/取流验证待 Y700
+  空闲，暂不发送。另建本地 `camera-split-test` 测试分支（标准 S5K4H7 驱动 +
+  GT9768 VCM 节点 + `lens-focus`），DTB 构建通过；测试配置
+  `camera-test.config` 已准备（`S5K4H7=y`、`DW9768=y`、`Y700_CAMERA=n`），
+  尚未构建/刷机。
 - **wireless**：v2 撤回；ath11k defer Yunseong Kim，hci_qca defer 原作者。
 - **input/power-y700/drm-panel/dts**：等待 ShioUmiusi/Jiekai 回复 base
   driver/DTS 归属；当前 linux-next 无 nt36523、PM8150B charger、Y700 panel
