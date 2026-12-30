@@ -230,7 +230,10 @@
 - 发送前在干净的当前上游树执行 `git am`（或至少 `git apply --check`）验证每个 patch
   能按顺序应用；任何 hunk 冲突、依赖缺失或上下文不匹配都必须先修好。
 - **一个 patch 只做一个逻辑改动。** 不相关的修复、清理、板级支持、DT binding、
-  userspace/HAL 改动必须拆开；系列必须有 cover letter，编号连续，不能缺 patch。
+  userspace/HAL 改动必须拆开；多 patch 系列必须有 cover letter，编号连续，不能
+  缺 patch。**单 patch 系列不发 cover letter**：变更说明写入 patch 的 commit
+  message，纯行政说明放在 `---` 之后（不进入 commit message），避免增加邮件量
+  和把重要信息与 changelog 分离。
 - 通用驱动里不得塞入 Y700 板级特判、Y700 注释或仅本机需要的 hack；确需 workaround
   时必须有明确证据、最小范围，并优先通过通用 DT property/兼容性设计实现。
 - 不照搬 out-of-tree 驱动或他人 patch；其他作者已声明要提交的改动（例如
@@ -310,7 +313,8 @@
   AGENTS/README/docs 或 Git。文档不写真实邮箱、IP、MAC、序列号等私人信息。
 - 发送前自检清单（全部打勾才可发送）：
   1. 基于当前上游树，干净树 `git am`/`git apply --check` 通过；
-  2. 每个 patch 单一逻辑改动，系列编号连续，cover letter 齐全；
+  2. 每个 patch 单一逻辑改动，多 patch 系列编号连续且 cover letter 齐全；
+     单 patch 系列不发 cover letter；
   3. commit message 完整，Subject 未截断，作者/DCO/标签合规；
   4. `checkpatch --strict` 0 errors/0 warnings/0 checks；
   5. 构建/实机验证完成并记录；
@@ -324,3 +328,6 @@
   没有进入正文；部分 Subject 被截断；media iris 的正文被折进 Subject。修复方式是
   改为从 patch 文件发送（`work/mail/mail.py send-series`），并在发送后核对 Sent
   正文。后续任何 upstream 系列发送都必须按 §7.3/§7.5 核对，不能只看 SMTP 返回成功。
+- 2026-12-30 Mark Brown 指出：单个 patch 的系列仍发送了 cover letter，增加邮件量
+  并把说明与 patch changelog 分离。今后单 patch 系列不发 cover letter，变更说明
+  写入 commit message，纯行政说明放在 `---` 之后。

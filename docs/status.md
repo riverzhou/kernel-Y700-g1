@@ -5949,3 +5949,19 @@ SAMPLE_DONE 07:07:37
   系列”的表述由本次更正。
 - AGENTS.md §0 新增最高原则“尊重他人工作与署名”，§7.1.1 新增“重叠与归属审查”
   “来源与署名真实”“不以数量为目标”等强制条目，并更新误发处置。
+
+### 2026-12-30 20:52 Mark Brown 对单 patch cover letter 的批评
+
+- Mark Brown 2026-12-30 邮件（Re: [PATCH v4 0/1] ASoC: qcom: q6asm: allow 96 kHz
+  capture，Message-ID `<62384610-ecb4-4dc8-b624-ba68e8506a70@sirena.org.uk>`）
+  指出：单个 patch 的系列不要发送 cover letter；需要说明的内容放在 patch 的
+  changelog 中，纯行政说明放在 `---` 之后。这样可以减少邮件量，并确保重要信息
+  记录在 changelog 中而不丢失。
+- 接受反馈；已 reply-all 回复并移除 Jake Steinman 的 Cc，保留原列表/收件人，
+  Message-ID `<179863511893.16016.3179035868889332795@163.com>`（Sent 已核对）；
+  回复中说明 q6asm v7 已撤回，后续按单 patch 不发 cover letter 执行。
+- AGENTS.md §7.1 更新：多 patch 系列才需要 cover letter；单 patch 系列不发
+  cover letter，变更说明写入 patch 的 commit message，纯行政说明放在 `---`
+  之后。§7.5 自检项 2 与 §7.6 事故记录同步更新。
+- 后续单 patch 直接发送 patch 本身，不生成/发送 `[PATCH 0/1]` cover letter；
+  现有 v8 仍搁置，不得发送。
