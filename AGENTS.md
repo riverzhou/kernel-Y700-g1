@@ -55,6 +55,10 @@
 > 子系统标准 API/状态机，先定位根因；不得为了绕过根因引入临时 hack。r10 起已由
 > 0055 修复 A 型并移除 YRB3 recovery；0091/0092 仅保留为 r9 历史，不再属于正式镜像。
 
+> **上游 patch 合规优先于速度（强制，见 §7）。** 发送前必须按当前上游树重做/拆分、
+> 写完整 commit message、通过 `checkpatch --strict`、在干净上游树 `git am`、完成构建/
+> 实机验证、以完整正文发送并核对 Sent；任一项不满足不得发送。
+
 > **验证前不得写“修复/完成”。** 目视验证不可省；`dmesg` 干净不等于显示正常。
 > 每次改动必须有可复现命令、前后对照、日志与 SHA。不要把随机通过当成稳定修复。
 
@@ -188,3 +192,81 @@
   - [patches/README.md](patches/README.md) — 补丁来源、顺序与审计。
   - [docs/camera-bringup.md](docs/camera-bringup.md)、[docs/sensors-video.md](docs/sensors-video.md)、
     [docs/charging.md](docs/charging.md)、[docs/audio-design-goals.md](docs/audio-design-goals.md)。
+
+## 7. 上游 patch 提交合规规范（强制）
+
+> **合规优先于速度。** 任何 upstream patch 在发送前必须完成本节检查；任一项不满足，
+> 不得发送。不得用“先发出去再说”“维护者会帮忙改”作为理由。
+
+### 7.1 基线与拆分
+
+- 先读目标子系统的 `MAINTAINERS`、文档和近期邮件；用内核树
+  `scripts/get_maintainer.pl` 生成收件人/抄送列表，不凭记忆猜收件人。
+- 必须基于**当前上游代码**（对应子系统的 `for-next` / `linux-next` / 维护者树）重做并
+  rebase；不得把基于 Y700 私有树或旧版本（如 7.3.11）的 patch 直接发到当前上游。
+- 发送前在干净的当前上游树执行 `git am`（或至少 `git apply --check`）验证每个 patch
+  能按顺序应用；任何 hunk 冲突、依赖缺失或上下文不匹配都必须先修好。
+- **一个 patch 只做一个逻辑改动。** 不相关的修复、清理、板级支持、DT binding、
+  userspace/HAL 改动必须拆开；系列必须有 cover letter，编号连续，不能缺 patch。
+- 通用驱动里不得塞入 Y700 板级特判、Y700 注释或仅本机需要的 hack；确需 workaround
+  时必须有明确证据、最小范围，并优先通过通用 DT property/兼容性设计实现。
+- 不照搬 out-of-tree 驱动或他人 patch；其他作者已声明要提交的改动（例如
+  `cirrus,firmware-uid`）必须让出 ownership，不重复提交。
+
+### 7.2 Commit message、作者与标签
+
+- 每个 patch 必须有完整 Subject 和正文：**问题现象、根因、修改内容、测试环境/结果**。
+  禁止空正文、禁止把正文折进 Subject、禁止 Subject 截断、禁止只写 `Signed-off-by`。
+- 作者、提交者和 `Signed-off-by` 必须是 `River Zhou <riverzhou2000@163.com>`；
+  禁止 agent/占位作者。DCO 链完整；引用他人工作时按规则保留原作者/`From`/
+  `Co-developed-by`，不得伪造。
+- 正确使用 `Fixes:`、`Reported-by:`、`Tested-by:`、`Cc: stable` 等标签；不得编造或滥用。
+- 不在通用代码注释里写 Y700/本机路径；不在 patch 中保留 lab-only `module_param`、
+  调试开关、A/B 测试代码、临时 `printk`、未验证的 hack 或私有凭据。
+
+### 7.3 发送前验证
+
+- 运行 `scripts/checkpatch.pl --strict`：必须 **0 errors / 0 warnings / 0 checks**；
+  有告警先修，不能带着 checkpatch 问题发送。
+- 完成相关构建/编译验证和实机验证；记录命令、日志、内核/固件版本和结果。未验证的
+  改动必须明确标注，不能写成“已验证/修复完成”。
+- 检查 patch 文件本身：Subject 完整、正文含 commit message、diffstat/diff 完整、
+  `---` 分隔正确、行尾 LF、没有 CRLF/DOS line endings、没有尾随空白。
+- 检查发送内容：必须从 patch 文件或经核对的 `git send-email` 发送；发送后核对 Sent
+  邮件的**正文**确实包含 commit message、diffstat 和 diff，Subject 未被截断，系列
+  没有缺 patch。禁止只从缺 commit message 的本地 commit 直接发送。
+
+### 7.4 收件人、线程与回复
+
+- 使用 `get_maintainer.pl` 和维护者邮件列表收件；回复评审必须 **reply-all** 到原线程
+  （维护者 + 列表 + 原 Cc），保留 `In-Reply-To` / `References` 线程头。
+- 不得只回复个人而漏掉列表，不得重复发送同一版本，不得把不同系列混在一个线程。
+- 列表审核、退信、限流或“缺 patch/无法应用”提示必须跟进处理；不能把“SMTP 发送成功”
+  当成“列表已接受”。
+- 收到“不能应用/缺 patch/checkpatch/缺 commit message/需拆分/影响其他板子/请让给
+  他人”等意见时，**先修正并重新验证，再发 vN+1**；不得原样重发，不得跳过评审意见。
+- 每个 reviewer 的每个问题都要有明确答复；需要实验/数据的先补实验。一个线程只有在
+  维护者接受/合并，或维护者明确拒绝且原因已记录后，才能标记为闭环。
+
+### 7.5 记录与安全
+
+- 每次发送/回复后登记：线程主题、版本、收件人、Message-ID、发送结果、待办和下一步；
+  本地记录可放在 `work/upstream-v3/README.md`，重要状态同步到 `docs/status.md`。
+- 邮箱授权码、密码等凭据只能保存在本机被 Git 忽略的目录；不得写入 patch、邮件正文、
+  AGENTS/README/docs 或 Git。文档不写真实邮箱、IP、MAC、序列号等私人信息。
+- 发送前自检清单（全部打勾才可发送）：
+  1. 基于当前上游树，干净树 `git am`/`git apply --check` 通过；
+  2. 每个 patch 单一逻辑改动，系列编号连续，cover letter 齐全；
+  3. commit message 完整，Subject 未截断，作者/DCO/标签合规；
+  4. `checkpatch --strict` 0 errors/0 warnings/0 checks；
+  5. 构建/实机验证完成并记录；
+  6. 收件人由 `get_maintainer.pl` 生成，reply-all 与线程头正确；
+  7. 从 patch 文件发送，Sent 正文核对包含 commit message/diffstat/diff；
+  8. 发送后登记 Message-ID、状态和后续待办。
+
+### 7.6 已发生事故（不得重犯）
+
+- 2026-12-30 发现：部分 v2 邮件只发出了 `Signed-off-by` 和 diff，commit message
+  没有进入正文；部分 Subject 被截断；media iris 的正文被折进 Subject。修复方式是
+  改为从 patch 文件发送（`work/mail/mail.py send-series`），并在发送后核对 Sent
+  正文。后续任何 upstream 系列发送都必须按 §7.3/§7.5 核对，不能只看 SMTP 返回成功。
