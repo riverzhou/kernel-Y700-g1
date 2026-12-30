@@ -5919,3 +5919,10 @@ SAMPLE_DONE 07:07:37
   audio/iris/camera 实机验证，并发送 audio v8、iris v6、S5K4H7 v1、dw9768
   v1。新邮件按用户要求明天再收；Jiekai He 的 base patches 与 Antoine 的
   OV13B10 DT 支持仍待上游。
+- **正式 r12 重刷（2026-12-30 18:38）**：用户要求刷正式版并重启，明确不是
+  调试版。已仅向 boot_a 刷入 `artifacts/boot/boot-y700-7.3.11-r12.img`；
+  重启后 uname 为 `7.3.11-y700-r12 #1 SMP PREEMPT Wed Dec 30 08:29:58 CST
+  2026`，boot_a 前 32,776,192 字节 SHA256
+  `5a1b7737b4ea65bd3c2ec1aa3ac1f3611fac9f0a0a2e7fb1cbe23e21458b6e51`，
+  与正式镜像一致。测试镜像 `test-combined.img` 仍未刷入，待用户明确允许
+  测试后再进行实机验证。
