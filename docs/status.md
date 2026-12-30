@@ -5795,7 +5795,13 @@ SAMPLE_DONE 07:07:37
 - **audio q6asm 96k capture**：v7 已发送；代码与 v6 相同，保留 12/24 kHz、
   去掉 64 kHz，`rate_max=96000`；commit message 已准确说明新暴露
   12/24/88.2/96 kHz。Y700 实测 96 kHz S16_LE stereo capture（384044 B WAV，
-  rc=0）；4096 B capture period 上限作为独立既有问题记录。
+  rc=0）。sashiko-bot v7 仍指出 4096 B capture period 上限会在 96 kHz 下
+  阻止 10 ms period（stereo S24_3LE 需 5760 B，4ch S24_3LE 需 11520 B，
+  4ch S16_LE 需 7680 B）。已准备 **v8 2/2**：1/2 保持 96 kHz rates，
+  2/2 将 `CAPTURE_MAX_PERIOD_SIZE` 提到 65536（与 q6apm-dai 一致，现有
+  512 KiB capture 预分配可容纳）。两个补丁在干净 linux-next 上
+  `checkpatch --strict` 0/0/0、apply OK；精确上游 v8 配置的实机验证待
+  Y700 空闲后完成，暂不发送 v8。
 - **cs35l45 boot sequence**：v4 已发送；boot sequence 移入 wm_adsp
   `pre_run` 回调，在 `pwr_lock` 下且 `cs_dsp.booted` 为真时设置
   MEM_RDY/`CORE_SOFT_RESET`/`PM_REMAP` 并检查 regmap 错误，补
@@ -5813,13 +5819,22 @@ SAMPLE_DONE 07:07:37
   并 defer；v5 仅保留 `drm_atomic_helper` resume 锁修复，补 Fixes 和
   kernel-doc，已发送。
 - **media iris**：v5 撤回；VA-API/10-bit 与 EOS/drain 均待按 sashiko 问题重做
-  （固件版本 gating、FTB device_addr、重复 EOS flush、Fixes 等）。
+  （固件版本 gating、FTB device_addr、重复 EOS flush、Fixes 等）。已准备
+  **v6 1/1**：解析 HFI 版本、增加 `sm8250_eos_quirk` platform data、
+  <=1.0.87 用 NULL EOS、较新固件分配 4 KiB 真实 EOS buffer、FTB 匹配
+  `device_addr`、忽略 EOS ETB、防重复 flush、检查 flush 写失败、
+  `INPUT_STREAMING` 允许 DRAIN_LAST、close 释放 EOS buffer，并补两个
+  Fixes。Subject 已修正为 `[PATCH v6 1/1]`，checkpatch --strict 0/0/0、
+  clean apply OK；Y700 回移植测试内核已编译但未刷机，真实 EOS buffer
+  路径尚未实机验证，因此暂不发送 v6。
 - **media iris 固件版本实测（2026-12-30）**：临时测试内核（仅将 HFI image
   version 日志改为 dev_info）启动后，dmesg 报告
   `firmware version: 14:VIDEO.VPU.1.0-00096-PROD-2`（1.0.96）。现有本地
   NULL EOS 补丁在该固件上 H.264/HEVC 720p 60 帧 VA-API 解码到 EOS 均
   rc=0，说明不能直接套用 Venus 的 `<=1.0.87` 门限。设备已恢复正式 r12，
-  源码树回到 `y700-7.3.11-r11`，build-r12 已重建。
+  源码树回到 `y700-7.3.11-r11`，build-r12 已重建。v6 的 commit message
+  已明确区分：1.0.96 NULL EOS 解码已实测，真实 EOS buffer 路径仅编译验证，
+  运行时验证待重启。
 - **media-camera**：v2 因系列内部不一致撤回；v3/v4 重建并修正当前 linux-next
   API 后仍收到 sashiko 大量架构性评审（重复 ov13b10、滥用通用 compatible、
   内嵌 VCM、弃用 s_stream、缺 DT binding 等），v4 已撤回，计划拆为标准
@@ -5829,4 +5844,12 @@ SAMPLE_DONE 07:07:37
   driver/DTS 归属；当前 linux-next 无 nt36523、PM8150B charger、Y700 panel
   或 `sm8250-lenovo-tb9707f.dtsi`。
 - **列表状态**：`alsa-devel` 对非成员帖子暂挂审核；audio v4/v5/v6 已在
-  `linux-sound`/`linux-arm-msm` 归档可见。设备仍在 r12，未重启/刷机。
+  `linux-sound`/`linux-arm-msm` 归档可见。audio v7 也已在该归档可见；
+  v8 尚未发送。已向 `alsa-devel-owner` 发送审核/allowlist 请求
+  （Message-ID `<179862377252.9760.690269491708736988@163.com>`，Sent 已核对），
+  暂无管理员回复。设备仍在 r12，未重启/刷机；用户当前正在使用 Y700，
+  测试内核验证需等待设备空闲。已创建 `test-iris-audio` 合并测试分支
+  （iris v6 + audio v8 回移植），在独立 `build-test` 目录构建测试镜像
+  `artifacts/boot/test-iris-audio-v6-v8.img`（32,776,192 B，SHA256
+  `27a2b0099a44f492f4fddca15404453001db7fc99b2ef7b8573e477e32f817d3`），
+  尚未刷机；正式 `build-r12` 保持不变。
