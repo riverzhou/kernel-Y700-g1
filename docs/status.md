@@ -5861,7 +5861,11 @@ SAMPLE_DONE 07:07:37
   空闲，暂不发送。另建本地 `camera-split-test` 测试分支（标准 S5K4H7 驱动 +
   GT9768 VCM 节点 + `lens-focus`），DTB 构建通过；测试配置
   `camera-test.config` 已准备（`S5K4H7=y`、`DW9768=y`、`Y700_CAMERA=n`），
-  尚未构建/刷机。
+  测试内核已构建成功（独立 `build-camera-test` 目录），镜像
+  `artifacts/boot/test-camera-split.img`（32,776,192 B，SHA256
+  `a294ad77d6b987398c0db1f2703d1303310c1e83e8ebc40db5e8f0ec80708db6`；
+  DTB SHA256 `460bf4c7b7cf0d5e4646e05f0d0aa29e1dabfd39596f2df9a4fe2e4d5b547c79`），
+  尚未刷机。
 - **wireless**：v2 撤回；ath11k defer Yunseong Kim，hci_qca defer 原作者。
 - **input/power-y700/drm-panel/dts**：等待 ShioUmiusi/Jiekai 回复 base
   driver/DTS 归属；当前 linux-next 无 nt36523、PM8150B charger、Y700 panel
