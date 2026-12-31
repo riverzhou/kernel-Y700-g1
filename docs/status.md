@@ -6373,3 +6373,28 @@ SAMPLE_DONE 07:07:37
   GNOME/Mutter 原生 panel orientation + iio-sensor-proxy + monitors.xml 管理，无外挂监控。
 - 设备当前：`y700-screen-toggle.service` active，`IDLE_TIMEOUT=180`，屏幕 On、亮度 1234；
   GDM greeter 保持 r15.3 的背光-only 稳定方案。
+
+### 2027-01-01 r15.6：Mutter 50.1 桌面模式方向重置为竖屏的根因修复（上游 MR 4898）
+
+- 清掉 `monitors.xml` immutable 后，仍复现：鼠标连接时 `PanelOrientationManaged=false`，
+  断开/重连蓝牙鼠标后 transform 从 0（横屏）变为 1（竖屏），monitors.xml 无法改变结果。
+- 根因是 Mutter 50.1 的 `update_panel_orientation_managed()`：当 touch-mode 变为
+  false（桌面模式）时，为退出自动旋转执行
+  `meta_monitor_config_manager_create_for_orientation(..., MTK_MONITOR_TRANSFORM_NORMAL)`；
+  但该函数参数是 **CRTC/sensor transform**，不是 logical transform。本机 DTS 面板
+  `rotation=90`，CRTC normal 对应逻辑 transform=1（竖屏），于是每次鼠标重连都被强制
+  重置为竖屏，覆盖用户保存的横屏。
+- 上游 Mutter MR 4898（`backend: Reset to logical normal orientation rather than crtc
+  normal`）已修复：用 `meta_monitor_logical_to_crtc_transform(builtin_monitor, NORMAL)`
+  换算后再创建 orientation config，并同步更新 `monitor-orientation-tests` 期望为
+  `META_ORIENTATION_LEFT_UP`。
+- 本地按 Ubuntu 源包 `mutter 50.1-0ubuntu2.6` 应用 MR 4898，构建为
+  `50.1-0ubuntu2.6+local1`，安装 `libmutter-18-0`、`gir1.2-mutter-18`；
+  `meson test monitor-orientation-tests` 通过。原库备份在
+  `/root/libmutter-18.so.0.0.0.orig`。**需要注销/重启 GNOME 会话或重启系统**才能加载
+  新 libmutter；当前运行中的 gnome-shell 仍映射旧库。
+- 本地修改的系统包已用 `apt-mark hold` 防止 `apt upgrade` 覆盖：
+  `libmutter-18-0`、`gir1.2-mutter-18`、`mutter-common`、`mutter-common-bin`、
+  `iio-sensor-proxy`（iio-sensor-proxy 是此前本地源码修改包；`hexagonrpcd`/`libssc`
+  是手工安装、不是 dpkg 包，apt 不会直接覆盖，但以后若打包需同样处理）。
+  重新安装本地包后需再次 `apt-mark hold`（apt 可能在版本替换后清除部分 hold 状态）。

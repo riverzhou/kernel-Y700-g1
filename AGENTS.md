@@ -249,7 +249,9 @@
   服务（其轮询会在 `PanelOrientationManaged` 短暂翻转时造成二次方向调整）。桌面模式
   方向由 GNOME 写回用户 `~/.config/monitors.xml`，该文件**不得设置 immutable**
   （否则 GNOME 保存失败、重连鼠标后方向丢失；用 `lsattr`/`chattr -i` 检查修复）。
-  自动亮度服务默认 disabled，需用户同意才启用。
+  Mutter 50.1 本地已打上游 MR 4898（`50.1-0ubuntu2.6+local1`）：鼠标接入/桌面模式退出
+  自动旋转时改为 logical normal，避免面板 `rotation=90` 下被重置为竖屏；修改需注销/
+  重启 GNOME 会话生效。自动亮度服务默认 disabled，需用户同意才启用。
 - 充电：`qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1` 才启用
   stock 写路径；不要开 `set_float_voltage=1`，不要写 9.2 A。
 
@@ -270,6 +272,11 @@
   [docs/build-from-zero.md](docs/build-from-zero.md)。不要依赖未跟踪的 `work/` 脚本作为
   唯一构建入口。
 - 内核/用户态镜像、完整原厂镜像、dump、私钥不提交 Git。
+- **本地修改/源码编译的系统 deb 包必须 `apt-mark hold`**，防止 `apt upgrade` 覆盖：
+  当前 hold 包含 `libmutter-18-0`、`gir1.2-mutter-18`、`mutter-common`、
+  `mutter-common-bin`、`iio-sensor-proxy`。重新安装本地包后检查 `apt-mark showhold`
+  （apt 可能在版本替换后清除部分 hold）。`hexagonrpcd`/`libssc` 是手工安装、非 dpkg
+  包，apt 不会直接覆盖；若以后打包需同样 hold。
 
 ## 4. 设备访问与刷机
 
