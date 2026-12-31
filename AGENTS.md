@@ -246,8 +246,10 @@
   vendor CCM；相机用户态与内核状态见 [docs/camera-bringup.md](docs/camera-bringup.md)。
 - 传感器/旋转：原生方案（DTS rotation + iio-sensor-proxy 属性广播）；不要恢复旧
   autorotate helper，也不要恢复已删除的外部 `y700-desktop-orientation` 监控/回写
-  服务（其轮询会在 `PanelOrientationManaged` 短暂翻转时造成二次方向调整）。自动亮度
-  服务默认 disabled，需用户同意才启用。
+  服务（其轮询会在 `PanelOrientationManaged` 短暂翻转时造成二次方向调整）。桌面模式
+  方向由 GNOME 写回用户 `~/.config/monitors.xml`，该文件**不得设置 immutable**
+  （否则 GNOME 保存失败、重连鼠标后方向丢失；用 `lsattr`/`chattr -i` 检查修复）。
+  自动亮度服务默认 disabled，需用户同意才启用。
 - 充电：`qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1` 才启用
   stock 写路径；不要开 `set_float_voltage=1`，不要写 9.2 A。
 

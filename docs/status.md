@@ -6353,3 +6353,23 @@ SAMPLE_DONE 07:07:37
 - 设备当前：方向外部服务文件已删除；`y700-screen-toggle.service` active，
   `IDLE_TIMEOUT=180`，屏幕 On、亮度 1234；GDM greeter 设置恢复为
   `lock-enabled=false`、`idle-activation-enabled=false`、`idle-delay=0`。
+
+### 2027-01-01 r15.5：桌面模式方向不持久化的真正根因（monitors.xml 被 immutable 锁住）
+
+- 用户报告：接蓝牙鼠标进入 GNOME 桌面模式后，手工设置的横屏方向在关闭/重开蓝牙鼠标后
+  丢失，每次重新连接都回到竖屏，要求从根因修复、不使用外挂监控。
+- 根因不是 Mutter 不保存，而是用户配置 `/home/river/.config/monitors.xml` 被设置了
+  immutable 属性（`lsattr` 显示 `----i---------e-------`）。GNOME Shell 日志明确报：
+  `Saving monitor configuration failed: 打开文件“/home/river/.config/monitors.xml”出错：
+  不允许的操作`。因此桌面模式手工旋转只能临时应用，无法写回 monitors.xml；蓝牙鼠标
+  重连时 GNOME 读取旧的 monitors.xml，回到旧方向。此前外部
+  `y700-desktop-orientation` 服务试图回写 transform 正是掩盖了这个文件系统问题，已按
+  r15.4 删除。
+- 修复：`chattr -i /home/river/.config/monitors.xml`；验证文件属性变为仅 `e`（extent），
+  以 UID 1000 打开写入成功，GNOME `ApplyMonitorsConfig` 持久化调用成功。GNOME Shell
+  现在可以正常保存用户手工设置的 DSI-1 transform；鼠标重连时从 monitors.xml 恢复。
+- 记录：`monitors.xml` 不应设置 immutable；若未来出现“Saving monitor configuration
+  failed ... 不允许的操作”，先检查 `lsattr` 并用 `chattr -i` 清除。方向仍完全由
+  GNOME/Mutter 原生 panel orientation + iio-sensor-proxy + monitors.xml 管理，无外挂监控。
+- 设备当前：`y700-screen-toggle.service` active，`IDLE_TIMEOUT=180`，屏幕 On、亮度 1234；
+  GDM greeter 保持 r15.3 的背光-only 稳定方案。

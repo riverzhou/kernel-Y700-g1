@@ -21,6 +21,10 @@
     `/var/lib/gdm3/seat0/config/monitors.xml`），DSI-1 为 2560x1600 横屏。
   - 用户已实测：原生自动旋转横屏/竖屏方向正确、跟随正常；锁定→解锁不再闪竖屏。
     连接鼠标时 Mutter 的 `touch-mode=false`，自动旋转停止（这是接受的行为）。
+  - **桌面模式方向持久化**：GNOME 会把用户手工旋转写回用户
+    `~/.config/monitors.xml`；该文件**不能设置 immutable**（否则 GNOME 日志报
+    `Saving monitor configuration failed ... 不允许的操作`，重连鼠标后方向丢失）。
+    若发现保存失败，用 `lsattr` 检查并 `chattr -i` 清除。
 - 另外 `tb9707f-fastrpc.service` 已 disable；GNOME 环境光调节
   `gsettings set org.gnome.settings-daemon.plugins.power ambient-enabled false`；
   GDM greeter 也设置 `ambient-enabled=false`。
