@@ -2,11 +2,13 @@
 
 本文件是 Y700 仓库的操作入口。先读 [README.md](README.md)、[docs/safety.md](docs/safety.md)、
 [docs/status.md](docs/status.md)、[docs/porting-lessons.md](docs/porting-lessons.md) 和
-[docs/build-from-zero.md](docs/build-from-zero.md)。时间基准：**2026-12-30（Asia/Shanghai）**。
+[docs/build-from-zero.md](docs/build-from-zero.md)。时间基准：**2027-01-01（Asia/Shanghai）**。
 
-> **交接文档（2026-12-30 阶段）**：新会话先读
-> [docs/handover-2026-12-30.md](docs/handover-2026-12-30.md) 和 §7.1.1；其中记录
-> 当前设备状态、已停止的上游提交、本地自用 patch 系列、测试镜像和恢复顺序。
+> **交接文档**：当前 r13 状态、社区调研、吸收/跳过项与测试记录先读
+> [docs/community-2027-01-01.md](docs/community-2027-01-01.md)、
+> [docs/status.md](docs/status.md) 末尾 r13 节和 [patches/README.md](patches/README.md)。
+> [docs/handover-2026-12-30.md](docs/handover-2026-12-30.md) 与 §7.1.1 仅作为
+> 2026-12-30 阶段历史记录保留。
 
 > **文档隐私规则：** 任何文档都不得写入用户名、密码、登录凭据、IP 地址、MAC 地址、
 > 序列号或私人邮件地址。访问方式/凭据只保存在本机或密码管理器，不提交到仓库。
@@ -31,21 +33,24 @@
 > 校验，禁止用“看起来已生成”代替校验。详见 [docs/status.md](docs/status.md)
 > 的“r9 patch 导出截断修复”节。
 
-> **2026-12-30 当前正式状态：`y700-7.3.11-r12`（Y700 Final r12）**：
-> 内核 uname **`7.3.11-y700-r12 #1`**；内核源码沿用 r11 commit
-> `729af9bf0bc4`（r12 无新增内核代码补丁）。正式 boot
-> `artifacts/boot/boot-y700-7.3.11-r12.img`，32,776,192 B，SHA256
-> `5a1b7737b4ea65bd3c2ec1aa3ac1f3611fac9f0a0a2e7fb1cbe23e21458b6e51`；Image gz SHA256 `cd1d8a2e7fc74775e6e3acf638c3e29a6aefae5875074f474da2942975145748`。唯一正式配置
-> `kernel/config/y700-r12.config`（`CONFIG_LOCALVERSION="-y700-r12"`、`CONFIG_FUSE_FS=y`）。
+> **2027-01-01 当前正式状态：`y700-7.3.11-r13`（Y700 r13）**：
+> 内核 uname **`7.3.11-y700-r13 #1`**；内核源码 branch/tag `y700-7.3.11-r13`，
+> commit `f530ee4ce82954338abbfc0dd1f7c77eddf340fc`（父 `729af9bf0bc4` = r12 内核基线）。
+> 正式 boot `artifacts/boot/boot-y700-7.3.11-r13.img`，32,776,192 B，SHA256
+> `7b3bc7f756c463eae5ede4cd979846ddd953e1e273b2e85262efb08f67b91563`；Image gz SHA256 `79d2565fc9caeba89c79a3411191311bbb5a8d873481014dead6d3322e4c5562`；DTB SHA256
+> `ec644a778e8af37fb393e93566889dc3311b6bb038af674dc79d5e0fe9686323`。唯一正式配置 `kernel/config/y700-r13.config`
+> （`CONFIG_LOCALVERSION="-y700-r13"`、`CONFIG_FUSE_FS=y`）。
 > 正式内核无调试信息：`DEBUG_INFO_NONE=y`、`DEBUG_FS` 关闭，vmlinux 无 debug/BTF 节；
 > 优化为 `CC_OPTIMIZE_FOR_PERFORMANCE` + ThinLTO（不是 O3/PGO/BOLT）。
-> 正式版本 tag：`y700-7.3.11-r12`；历史 tag `y700-7.3.11-r11`/`r10`/`r9` 保留。
-> 收尾 tag：`y700-7.3.11-r12.1`（r12 内核/音频/构建产物不变，仅字体/TMOG 最终状态与文档收尾）。
-> **r12 修复**：FUSE 内建（AppImage 直接运行无需 `fuse.ko`）；PipeWire
-> `default.clock.min-quantum=2048`（sink 实际 1024 帧）加 QQM 的 PulseAudio
-> 缓冲规则修复 44.1/48 kHz 低延迟 xrun/爆音/卡顿（QQM 各 60 秒 ERR=0）。0094 AICL 热插重启
-> （15 次连续热插通过、标准充电器 Charging +2.906 A）、0055 A 型修复与
-> r10 起移除 YRB3 recovery 继续保留。设备当前 r12：正式 boot 已刷 boot_a；
+> 正式版本 tag：`y700-7.3.11-r13`；历史 tag `y700-7.3.11-r12`/`r12.1`/`r11`/`r10`/`r9` 保留。
+> **r13 修复**：吸收 25 个上游/社区补丁（`0095`–`0119`），包括 RTC SDAM offset、
+> Type-C CC debounce/PD PHY/wakeup-source、DisplayPort 非 host 静默拒绝、RX 0 dB
+> 上限、q6dsp iommus 泄漏、hci_qca memdump work、bq27xxx 状态、CPU-DDR active-only、
+> UFS lane clocks、A650 BCM DDR votes、SCM high VMIDs、PDR INDACK、WCD938x 生命周期、
+> Iris LAST/drain、u_ether、FastRPC freezable、PCIe D3cold 与 KTZ8866 LCD bias。
+> 正式 cmdline 增加 `pcie_port_pm=force fw_devlink.sync_state=timeout`。r12 的
+> FUSE 内建、PipeWire/QQM 缓冲规则、0094 AICL 热插重启、0055 A 型修复与 r10 起
+> 移除 YRB3 recovery 继续保留。设备当前 r13：正式 boot 已刷 boot_a；
 > K380 `Bonded: yes`；OSK `screen-keyboard-enabled=false`；电脑模式方向记忆
 > active/enabled、saved=0；自动息屏 App 已关闭自动息屏（`IDLE_TIMEOUT=0`，保存超时 180）。
 
@@ -84,7 +89,8 @@
 
 > **优先 upstream 合规；非合规 hack 必须被删除或明确标为未批准实验。** 修复应遵循
 > 子系统标准 API/状态机，先定位根因；不得为了绕过根因引入临时 hack。r10 起已由
-> 0055 修复 A 型并移除 YRB3 recovery；0091/0092 仅保留为 r9 历史，不再属于正式镜像。
+> 0055 修复 A 型并移除 YRB3 recovery；0091 的 recovery 已归档到
+> `patches/historical/`，0092 的重复 `set_drvdata`/源文件 mode 清理仍保留在正式树。
 
 > **上游 patch 合规优先于速度（强制，见 §7；当前已停止提交，仅在用户明确恢复后
 > 适用）。** 发送前必须按当前上游树重做/拆分、写完整 commit message、通过
@@ -94,23 +100,27 @@
 > **验证前不得写“修复/完成”。** 目视验证不可省；`dmesg` 干净不等于显示正常。
 > 每次改动必须有可复现命令、前后对照、日志与 SHA。不要把随机通过当成稳定修复。
 
-## 1. 当前状态（r12 / Y700 Final r12）
+## 1. 当前状态（r13 / Y700 r13）
 
 - 设备：Lenovo Legion Y700 Gen1，**TB-9707F**，SM8250-AC，12 GB RAM，256 GB UFS；
   bootloader 已解锁，**不要重新上锁**。
-- 运行内核：Linux **7.3.11-y700-r12 #1**；当前 boot_a 为正式 r12 镜像
-  `artifacts/boot/boot-y700-7.3.11-r12.img`（32,776,192 B，SHA256
-  `5a1b7737b4ea65bd3c2ec1aa3ac1f3611fac9f0a0a2e7fb1cbe23e21458b6e51`）。
-- 正式配置只有一份：`kernel/config/y700-r12.config`；旧的 display/lean/old config
+- 运行内核：Linux **7.3.11-y700-r13 #1**；当前 boot_a 为正式 r13 镜像
+  `artifacts/boot/boot-y700-7.3.11-r13.img`（32,776,192 B，SHA256
+  `7b3bc7f756c463eae5ede4cd979846ddd953e1e273b2e85262efb08f67b91563`）。
+- 正式配置只有一份：`kernel/config/y700-r13.config`；旧 r12/display/lean/old config
   已删除（git 历史仍可查）。构建脚本必须复制这份配置，不能再创建并行“官方配置”。
-- 正式补丁：`0093`（0055 双 DSI 命令广播）+ `0094`（PM8150B AICL 热插重启）；
-  正式基线 commit `729af9bf0bc4`。
-  0090/h2 是 B 型修复；0064 是面板保留电源轨；0063 是 charger I2C guard；
-  这些不可回退。
-- **r12 变更**：`CONFIG_FUSE_FS=y`（FUSE 内建，不再依赖 `fuse.ko`）；
-  PipeWire `default.clock.min-quantum=2048`（sink 实际 1024 帧）和
-  `rootfs/99-y700-qqm-buffer.conf` 的 QQM 缓冲规则修复 44.1/48 kHz 低延迟 xrun。
-  44.1 kHz 保留，不降为仅 48k。
+- 正式补丁：**106 个有效补丁**（`patches/*.patch`）：0001–0048 基础 46、0049–0094
+  项目 35、0095–0119 本轮吸收 25；**9 个历史归档**在 `patches/historical/`。
+  正式内核源码 branch/tag `y700-7.3.11-r13`，commit `f530ee4ce829`。
+  0090/h2（B 型）、0064（rails_kept）、0063（charger guard）、0093（0055 双 DSI）、
+  0094（AICL 热插）、0092（清理）等不可回退。
+- **r13 变更**：吸收 25 个上游/社区补丁（RTC SDAM offset、Type-C CC debounce/PD PHY/
+  wakeup-source、DisplayPort 非 host 静默拒绝、RX 0 dB 上限、q6dsp iommus 泄漏、
+  hci_qca memdump、bq27xxx、CPU-DDR active-only、UFS lane clocks、A650 BCM DDR
+  votes、SCM high VMIDs、PDR INDACK、WCD938x 复位/MBHC/CLSH/slave IRQ、Iris
+  LAST/drain、u_ether、FastRPC freezable、PCIe D3cold、KTZ8866 LCD bias）。
+  正式 cmdline 增加 `pcie_port_pm=force fw_devlink.sync_state=timeout`。
+  r12 的 `CONFIG_FUSE_FS=y`、PipeWire/QQM 缓冲规则、44.1/48 kHz 音频支持继续保留。
 - **A 型 / B 型定义**：
   - **A 型**：s2idle resume 后全黑屏，伴随 NVT `NORMAL_RUN` timeout（A1/62）或
     WDT all-FD/FE；r9+0055 80 轮 manual80 中 0 次，r10 定案为 0055 双 DSI 命令
@@ -122,9 +132,11 @@
   WDT=0、`A-type display recovery start`=0、WARNING/Call trace/BUG/DRM_ERROR/PLL=0；
   r10 起已移除 `msm_kms_recover_display()` 及 touch recovery 调用。YRB3 recovery 不再
   属于正式版本；r9 历史镜像/说明仅作回退。
-- 回退：`y700-7.3.10-s2idle-baseline`（kernel #164，
-  `artifacts/boot/boot-y700-7.3.10-s2idleb1.img`）是当前安全回退；更早 r3/camera14、
-  camera13、va6 保留；r4 已撤回（禁 LAB/IBB 导致花屏，勿用）。
+- 回退：`y700-7.3.11-r12` 是当前上一正式版（boot
+  `artifacts/boot/boot-y700-7.3.11-r12.img`）；更早
+  `y700-7.3.10-s2idle-baseline`（kernel #164，
+  `artifacts/boot/boot-y700-7.3.10-s2idleb1.img`）保留；r4 已撤回（禁 LAB/IBB
+  导致花屏，勿用）。
 - 用户态状态：标准 GDM / GNOME 50.1 Wayland（Turnip EGL/GL；GTK4 apps 的
   `GSK_RENDERER=vulkan` 保留）；GDM 手动登录；自动亮度服务当前 disabled/inactive；
   相机/传感器/音频/视频/充电等状态见 [README.md](README.md) 与 [docs/status.md](docs/status.md)。
@@ -146,6 +158,17 @@
 - **0063**：suspend 时 charger policy work 跳过硬件 I/O；不可删掉。
 - **0094**：每次 `usbin-plugin` / PD allow / ICL 更新后按 vendor 语义发
   `AICL_CMD.RESTART_AICL`；不可只按 ICL 数值变化触发，不可改电压/电流/PDO 数值。
+- **r13 RTC**：SDAM RTC offset cell 必须在有效窗口 `0x60`（`rtc-offset@60`），
+  不可改回超出 nvmem 窗口的 `0xa0`；否则 `/dev/rtc0` 与 `rtcwake` 失效。
+- **r13 PCIe D3cold**：保持 `0118` 清除 HPC/HPS，以及正式 cmdline 的
+  `pcie_port_pm=force fw_devlink.sync_state=timeout`；删除会退回 PCIe/WiFi 常供电。
+  `gcc-sm8250`/`sm8250-gpucc` 的 `Forcing sync_state()` 是预期日志。
+- **r13 LCD bias**：保持 `0119` 的 KTZ8866 `lcd-bias` regulator 与面板 DTS 的
+  `lcd-bias-supply`；不要改用 `kinetic,enable-lcd-bias`（会写 0x9f 覆盖 bootloader
+  的 0x9e），也不要破坏 0064 的 LAB/IBB rails_kept 行为。
+- **r13 其他**：保持 CPU-DDR active-only、UFS lane clock 单独开关、A650 BCM、
+  SCM high VMIDs、PDR INDACK、WCD938x 两项、Iris LAST/drain、u_ether 与 FastRPC
+  freezable wait；这些是 r13 稳定性/功耗验证通过的关键项。
 - **FUSE 内建**：正式配置保持 `CONFIG_FUSE_FS=y`，不要改回 `=m` 或依赖设备
   `/lib/modules` 下的临时 `fuse.ko`；AppImage 直接运行验证。
 - **音频 min-quantum 与 QQM 缓冲规则**：PipeWire `default.clock.min-quantum=2048`
@@ -166,14 +189,14 @@
 
 - Windows 工作区：`D:\GitHub\Y700`（本仓库）。WSL1：`wsl.exe -d Ubuntu-26.04 -u root -- bash ...`。
 - WSL 源码：`/home/<user>/y700/linux`（**ext4 路径**，不要放 `/mnt/d` NTFS）；
-  内核源码基线 commit `729af9bf0bc4`（沿用 r11，r12 无新增内核代码补丁）；正式配置
-  `kernel/config/y700-r12.config`。
+  内核源码 branch/tag `y700-7.3.11-r13`，commit `f530ee4ce829`；正式配置
+  `kernel/config/y700-r13.config`。
 - 正式构建入口（tracked）：[scripts/build_boot.sh](scripts/build_boot.sh)。它复制正式
   配置、`olddefconfig`、构建 DTB/Image、wrap/gzip、initramfs、pack_boot；内置
-  `Y700_CMDLINE_EXTRA="qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1"`。
-  默认 `BUILD_DIR=$KERNEL_DIR/build-r12`，产物 `boot-y700-7.3.11-r12.img`。
+  `Y700_CMDLINE_EXTRA="qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1 pcie_port_pm=force fw_devlink.sync_state=timeout"`。
+  默认 `BUILD_DIR=$KERNEL_DIR/build-r13`，产物 `boot-y700-7.3.11-r13.img`。
 - 必须使用 `LOCALVERSION=`（空）构建，避免 uname 追加 `+`；配置中
-  `CONFIG_LOCALVERSION="-y700-r12"`。正式 uname 应为 `7.3.11-y700-r12 #1`。
+  `CONFIG_LOCALVERSION="-y700-r13"`。正式 uname 应为 `7.3.11-y700-r13 #1`。
 - 完整从零构建步骤、外部输入、固件提取、rootfs 安装、验收与故障恢复见
   [docs/build-from-zero.md](docs/build-from-zero.md)。不要依赖未跟踪的 `work/` 脚本作为
   唯一构建入口。
@@ -197,14 +220,14 @@
 
 1. 代码/配置/patch 改动后，先审计：`git status` 干净（除本机忽略目录），作者全为
    River Zhou（上游原样 patch 除外），无 TEST/A-DIAG/占位作者，无真实凭据。
-2. 正式配置只保留 `kernel/config/y700-r12.config`；旧配置不再并存。
+2. 正式配置只保留 `kernel/config/y700-r13.config`；旧配置不再并存。
 3. 重新构建并实机验证：uname、SHA、DPMS On、无 debugfs；至少做短休眠 sanity；
    0055/A 型改动需做 manual80 对照并记录 timeout/WDT 次数。
 4. 更新文档：README、AGENTS、docs/status.md、docs/lessons-learned.md、
    docs/porting-lessons.md、patches/README.md、docs/patch-config-audit.md（如审计范围变化）。
 5. 提交并打 annotated tag（tagger River Zhou），推送 `origin` 与 `github`；核对
-   `git ls-remote`。正式发布 tag 形如 `y700-7.3.11-rN`。当前正式：`y700-7.3.11-r12`；
-   收尾 tag：`y700-7.3.11-r12.1`（不改变 r12 内核/音频）。
+   `git ls-remote`。正式发布 tag 形如 `y700-7.3.11-rN`。当前正式：`y700-7.3.11-r13`；
+   历史 tag `y700-7.3.11-r12`/`r12.1` 保留。
 
 ## 6. 文档与沟通约定
 

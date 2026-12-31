@@ -3,39 +3,15 @@ From: River Zhou <riverzhou2000@163.com>
 Date: Wed, 23 Dec 2026 13:10:12 +0800
 Subject: [PATCH] media: i2c: add Y700 S5K4H7 and OV13B10 sensor driver
 
-Add the Y700 camera sensor driver used by the front S5K4H7 and rear
-OV13B10 sensors. The driver uses the board's vendor register tables and
-exposes the sensors through the V4L2 subdev API.
-
 Signed-off-by: River Zhou <riverzhou2000@163.com>
-
 ---
- MAINTAINERS                          |   7 +++++++
  drivers/media/i2c/Kconfig            |   9 +
  drivers/media/i2c/Makefile           |   1 +
  drivers/media/i2c/y700-camera-regs.h | 289 ++++++++++
  drivers/media/i2c/y700-camera.c      | 824 +++++++++++++++++++++++++++
- 5 files changed, 1130 insertions(+)
+ 4 files changed, 1123 insertions(+)
  create mode 100644 drivers/media/i2c/y700-camera-regs.h
  create mode 100644 drivers/media/i2c/y700-camera.c
-
-diff --git a/MAINTAINERS b/MAINTAINERS
---- a/MAINTAINERS
-+++ b/MAINTAINERS
-@@ -14828,6 +14828,13 @@
- F:	drivers/hid/hid-lenovo-go.c
- F:	drivers/hid/hid-lenovo.c
- 
-+LENOVO LEGION Y700 CAMERA DRIVER
-+M:	River Zhou <riverzhou2000@163.com>
-+L:	linux-media@vger.kernel.org
-+S:	Maintained
-+F:	drivers/media/i2c/y700-camera-regs.h
-+F:	drivers/media/i2c/y700-camera.c
-+
- LENOVO YOGA BOOK 9 KEYBOARD DOCK DRIVER
- M:	Dave Carey <carvsdriver@gmail.com>
- L:	platform-driver-x86@vger.kernel.org
 
 diff --git a/drivers/media/i2c/Kconfig b/drivers/media/i2c/Kconfig
 index 5c52007f9cbe..fdb6f8eecb49 100644
@@ -369,7 +345,7 @@ new file mode 100644
 index 000000000000..cb7df6f0234e
 --- /dev/null
 +++ b/drivers/media/i2c/y700-camera.c
-@@ -0,0 +1,825 @@
+@@ -0,0 +1,824 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Minimal mainline driver for the Lenovo Legion Y700 (TB-9707F) cameras.
@@ -488,7 +464,6 @@ index 000000000000..cb7df6f0234e
 +	struct v4l2_ctrl *exposure;
 +	struct v4l2_ctrl *analog_gain;
 +	s64 link_freq_menu[1];
-+	/* Protects the sensor state and V4L2 control handler. */
 +	struct mutex lock;
 +};
 +

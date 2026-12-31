@@ -1,0 +1,52 @@
+From 259a212857926106cc110ac7ece10fc55b8e5be2 Mon Sep 17 00:00:00 2001
+From: Nioctris <nioctris@gmail.com>
+Date: Fri, 1 Jan 2027 02:29:59 +0800
+Subject: [PATCH] PCI: qcom: clear hotplug capability for D3cold suspend
+
+The QCA6390 on the Y700 is soldered down, but the root port advertises Hot-Plug Capable. With CONFIG_HOTPLUG_PCI_PCIE=n, pci_bridge_d3_possible() treats the port as firmware-managed and refuses D3, keeping PCIe and the Wi-Fi chip powered during s2idle. Clear HPC/HPS in the 2.7.0 post-init hook. Together with pcie_port_pm=force this lets the link enter L2/D3cold.
+
+Adapted from Nioctris/legion-y700-g1-linux patch 0101 to the local pcie-qcom layout.
+
+Signed-off-by: Nioctris <nioctris@gmail.com>
+---
+ drivers/pci/controller/dwc/pcie-qcom.c | 17 +++++++++++++++++
+ 1 file changed, 17 insertions(+)
+
+diff --git a/drivers/pci/controller/dwc/pcie-qcom.c b/drivers/pci/controller/dwc/pcie-qcom.c
+index 13c172bf4933..35d22653e2e8 100644
+--- a/drivers/pci/controller/dwc/pcie-qcom.c
++++ b/drivers/pci/controller/dwc/pcie-qcom.c
+@@ -376,6 +376,22 @@ static void qcom_pcie_clear_aspm_l0s(struct dw_pcie *pci)
+ 	dw_pcie_dbi_ro_wr_dis(pci);
+ }
+ 
++/*
++ * Devices on these boards are soldered on: drop Hot-Plug Capable so the Root
++ * Port is allowed to enter D3 (and the host bridge D3cold) in system suspend.
++ */
++static void qcom_pcie_clear_hpc(struct dw_pcie *pci)
++{
++	u16 offset = dw_pcie_find_capability(pci, PCI_CAP_ID_EXP);
++	u32 val;
++
++	dw_pcie_dbi_ro_wr_en(pci);
++	val = readl(pci->dbi_base + offset + PCI_EXP_SLTCAP);
++	val &= ~(PCI_EXP_SLTCAP_HPC | PCI_EXP_SLTCAP_HPS);
++	writel(val, pci->dbi_base + offset + PCI_EXP_SLTCAP);
++	dw_pcie_dbi_ro_wr_dis(pci);
++}
++
+ static void qcom_pcie_set_slot_cap(struct dw_pcie *pci)
+ {
+ 	u16 offset = dw_pcie_find_capability(pci, PCI_CAP_ID_EXP);
+@@ -1103,6 +1119,7 @@ static int qcom_pcie_post_init_2_7_0(struct qcom_pcie *pcie)
+ 				pcie->parf + PARF_NO_SNOOP_OVERRIDE);
+ 
+ 	qcom_pcie_set_slot_cap(pcie->pci);
++	qcom_pcie_clear_hpc(pcie->pci);
+ 
+ 	return 0;
+ }
+-- 
+2.43.0
+

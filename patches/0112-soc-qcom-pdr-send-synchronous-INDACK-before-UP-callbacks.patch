@@ -1,0 +1,89 @@
+From 9a9dd9c78ca0bdadc81cc267efb242d319808141 Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Fri, 25 Dec 2026 00:19:30 +0800
+Subject: [PATCH] soc: qcom: pdr: send synchronous INDACK before UP callbacks
+
+Wait for SERVREG_SERVICE_STATE_UP INDACK completion via qmi_txn_wait() before invoking client UP callbacks so downstream APR/Q6 services do not race with servreg state transitions, while preserving callback-before-INDACK ordering on DOWN.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+---
+ drivers/soc/qcom/pdr_interface.c | 46 ++++++++++++++++++++++++--------
+ 1 file changed, 35 insertions(+), 11 deletions(-)
+
+diff --git a/drivers/soc/qcom/pdr_interface.c b/drivers/soc/qcom/pdr_interface.c
+index 6d879e1540b0..d21021b6f770 100644
+--- a/drivers/soc/qcom/pdr_interface.c
++++ b/drivers/soc/qcom/pdr_interface.c
+@@ -239,9 +239,9 @@ static const struct qmi_ops pdr_notifier_ops = {
+ };
+ 
+ static int pdr_send_indack_msg(struct pdr_handle *pdr, struct pdr_service *pds,
+-			       u16 tid)
++			       u16 tid, bool wait_resp)
+ {
+-	struct servreg_set_ack_resp resp;
++	struct servreg_set_ack_resp resp = {};
+ 	struct servreg_set_ack_req req;
+ 	struct qmi_txn txn;
+ 	int ret;
+@@ -259,10 +259,24 @@ static int pdr_send_indack_msg(struct pdr_handle *pdr, struct pdr_service *pds,
+ 			       SERVREG_SET_ACK_REQ_LEN,
+ 			       servreg_set_ack_req_ei,
+ 			       &req);
++	if (ret < 0 || !wait_resp) {
++		qmi_txn_cancel(&txn);
++		return ret;
++	}
+ 
+-	/* Skip waiting for response */
+-	qmi_txn_cancel(&txn);
+-	return ret;
++	ret = qmi_txn_wait(&txn, 5 * HZ);
++	if (ret < 0) {
++		pr_err("PDR: %s indack wait failed: %d\n", pds->service_path, ret);
++		return ret;
++	}
++
++	if (resp.resp.result != QMI_RESULT_SUCCESS_V01) {
++		pr_err("PDR: %s indack rejected: 0x%x\n", pds->service_path,
++		       resp.resp.error);
++		return -EREMOTEIO;
++	}
++
++	return 0;
+ }
+ 
+ static void pdr_indack_work(struct work_struct *work)
+@@ -275,13 +289,23 @@ static void pdr_indack_work(struct work_struct *work)
+ 	list_for_each_entry_safe(ind, tmp, &pdr->indack_list, node) {
+ 		pds = ind->pds;
+ 
+-		mutex_lock(&pdr->status_lock);
+-		pds->state = ind->curr_state;
+-		pdr->status(pds->state, pds->service_path, pdr->priv);
+-		mutex_unlock(&pdr->status_lock);
++		if (ind->curr_state == SERVREG_SERVICE_STATE_UP) {
++			/* Ack UP before probing clients so servreg does not wait on APR probes. */
++			pdr_send_indack_msg(pdr, pds, ind->transaction_id, true);
+ 
+-		/* Ack the indication after clients release the PD resources */
+-		pdr_send_indack_msg(pdr, pds, ind->transaction_id);
++			mutex_lock(&pdr->status_lock);
++			pds->state = ind->curr_state;
++			pdr->status(pds->state, pds->service_path, pdr->priv);
++			mutex_unlock(&pdr->status_lock);
++		} else {
++			mutex_lock(&pdr->status_lock);
++			pds->state = ind->curr_state;
++			pdr->status(pds->state, pds->service_path, pdr->priv);
++			mutex_unlock(&pdr->status_lock);
++
++			/* Ack DOWN only after clients release the PD resources */
++			pdr_send_indack_msg(pdr, pds, ind->transaction_id, false);
++		}
+ 
+ 		mutex_lock(&pdr->list_lock);
+ 		list_del(&ind->node);
+-- 
+2.43.0
+

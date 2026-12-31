@@ -6110,3 +6110,50 @@ SAMPLE_DONE 07:07:37
   重启后 RTC offset 仍有效。`typec_displayport` 启动错误已消失；DSI connected、
   brightness=1234、`systemctl --failed` 0 项。其余既有非致命警告
   （SoundWire mismatch、fastrpc DMA range 等）未改变。
+
+### 2027-01-01 r13：社区调研吸收、补丁重整与正式化
+
+- 社区调研范围：ShioUmiusi/TB-9707F_Mainline（最新 2026-12-28）、
+  Nioctris/legion-y700-g1-linux（最新 2026-12-27，含 `docs/performance.md`、
+  `docs/suspend.md`、`docs/daily-use.md`）、TB-9707F_Armada/Ubuntu、QingTin-YL
+  y700-arch-steamos 及 2026-12-30 的 mainline/linux-next 记录。详细来源、吸收/
+  跳过理由与测试数据见 [community-2027-01-01.md](community-2027-01-01.md)。
+- 关键结论：社区近期增量主要是 s2idle 功耗（PCIe D3cold、LCD bias、UFS lane
+  clock、CPU-DDR active-only）、A650 BCM DDR 投票、Type-C CC debounce/PD PHY/
+  wakeup-source、RTC SDAM offset、WCD938x/PDR/FastRPC 生命周期、Iris LAST/drain。
+  Nioctris 记录其 7.2 内核缺少 CPU7 3.1872 GHz OPP；本机 7.3.11 树已有该 OPP，
+  `scaling_max_freq=3187200`，无需重复添加。
+- 测试分支 `community-20270101`（基于 `upstream-20261230-test`，顶部
+  `f530ee4ce829`）共 25 个新提交：13 个上游回移 + 12 个社区补丁。测试内核
+  `7.3.11-y700-r12 #3 SMP PREEMPT Fri Jan 1 02:31:20 CST 2027`；测试镜像
+  `artifacts/boot/test-community-20270101.img`（SHA256
+  `00f12b902e2f423f70d14581465c309996a9762039076d525cf8a0843fb27b9e`）仅刷
+  `boot_a`。cmdline 增加 `pcie_port_pm=force fw_devlink.sync_state=timeout`。
+- 测试结果：5 轮 `rtcwake -m mem -s 5` 全部成功（`success=5 fail=0`）；每轮
+  `PCIe Gen.2 x1 link up`、ath11k 重新加载 `fw_version 0x10121492` 并自动重连
+  WiFi；显示 connected / DPMS On，LCD bias regulator enabled；48 kHz 采集/播放、
+  96 kHz S32_LE 采集正常；Iris VA-API H.264 48 帧 0 错误，GStreamer V4L2 解码
+  rc=0；Vulkan Turnip 正常；SLPI/CDSP/ADSP 与 `hexagonrpcd`/`iio-sensor-proxy`
+  在休眠后存活；无新增 WARNING/Call trace/BUG/Oops/DRM_ERROR/NVT timeout。
+- 预期日志：`gcc-sm8250 ... Timed out. Forcing sync_state()` 与
+  `sm8250-gpucc ... Timed out. Forcing sync_state()`，由
+  `fw_devlink.sync_state=timeout` 触发；其余既有非致命警告未改变。
+- **patch 重整**：`patches/` 从 90 个文件（含历史/未应用）整理为 **106 个有效
+  补丁 + 9 个历史归档**。有效补丁：0001–0048 基础 46、0049–0094 项目 35、
+  0095–0119 本轮吸收 25。`0019/0027/0070–0075/0091` 移入
+  `patches/historical/`；`0053/0057/0084/0089b` 按最终 7.3.11 提交重导出；
+  `0092` 的重复 `set_drvdata`/文件 mode 清理保留；106/106 有效补丁的 patch-id
+  与最终树提交匹配。旧 README 归档为 `patches/HISTORY.md`，新清单见
+  [patches/README.md](../patches/README.md)。
+- **r13 正式化**：内核源码 branch/tag `y700-7.3.11-r13`，commit
+  `f530ee4ce82954338abbfc0dd1f7c77eddf340fc`；唯一正式配置
+  `kernel/config/y700-r13.config`（旧 `y700-r12.config` 删除）；构建脚本
+  `scripts/build_boot.sh` 更新为 r13 配置/产物，并默认带
+  `pcie_port_pm=force fw_devlink.sync_state=timeout`。正式镜像
+  `artifacts/boot/boot-y700-7.3.11-r13.img`，32,776,192 B，SHA256
+  `7b3bc7f756c463eae5ede4cd979846ddd953e1e273b2e85262efb08f67b91563`；Image gz SHA256 `79d2565fc9caeba89c79a3411191311bbb5a8d873481014dead6d3322e4c5562`；DTB SHA256
+  `ec644a778e8af37fb393e93566889dc3311b6bb038af674dc79d5e0fe9686323`。正式镜像实机验证：正式内核 `7.3.11-y700-r13 #1` 已启动；`boot_a` SHA256 与正式镜像一致；`systemctl --failed` 0 项；RTC 注册与时间正确；DSI connected / DPMS On；LCD bias regulator enabled；48 kHz S16_LE 采集、96 kHz S32_LE 采集与 48 kHz 播放均 rc=0；Vulkan Turnip 与 Iris VA-API 正常；5 轮 `rtcwake -m mem -s 5` 全部成功（正式镜像累计 10 轮 `success=10 fail=0`）；每轮 PCIe 重新上电、ath11k 固件重载并自动重连 WiFi；蓝牙、SLPI/CDSP/ADSP、hexagonrpcd、iio-sensor-proxy 保持正常；无新增真实 WARNING/Call trace/BUG/Oops/DRM_ERROR/NVT timeout；测试后亮度已恢复 1234、DPMS On。
+- 文档同步：README、AGENTS、docs/README、docs/build-from-zero、
+  docs/patch-config-audit、patches/README 已更新到 r13；历史 r12/r11 记录保留。
+  仍未解决：SoC 级深睡（AOSD/CXSD/DDR）未达到、未在电池上测量本轮 s2idle
+  平均电流、部分社区大补丁未吸收、45W PPS/GPS 硬件限制不变。

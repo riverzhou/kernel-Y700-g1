@@ -1,0 +1,201 @@
+From d6182abd290af2f698cc71e04829d6cba9ebdae2 Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Sat, 26 Dec 2026 12:42:31 +0800
+Subject: [PATCH] ASoC: wcd938x: synchronize slave IRQ dispatch and teardown
+
+Publish the slave IRQ only while the codec is bound. Serialize dispatch
+with teardown and pair domain and mapping lifetimes with their owners.
+---
+ sound/soc/codecs/wcd938x-sdw.c | 33 +++++++++++++++--
+ sound/soc/codecs/wcd938x.c     | 67 +++++++++++++++++++++++++++++-----
+ sound/soc/codecs/wcd938x.h     |  2 +-
+ 3 files changed, 88 insertions(+), 14 deletions(-)
+
+diff --git a/sound/soc/codecs/wcd938x-sdw.c b/sound/soc/codecs/wcd938x-sdw.c
+index 4901244f7758..ee76f75e579f 100644
+--- a/sound/soc/codecs/wcd938x-sdw.c
++++ b/sound/soc/codecs/wcd938x-sdw.c
+@@ -9,7 +9,7 @@
+ #include <linux/component.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/irq.h>
+-#include <linux/irqdomain.h>
++#include <linux/interrupt.h>
+ #include <linux/of.h>
+ #include <linux/soundwire/sdw.h>
+ #include <linux/soundwire/sdw_type.h>
+@@ -147,9 +147,36 @@ static int wcd9380_interrupt_callback(struct sdw_slave *slave,
+ 				      struct sdw_slave_intr_status *status)
+ {
+ 	struct wcd938x_sdw_priv *wcd = dev_get_drvdata(&slave->dev);
++	unsigned int irq, sts[3];
++	int i, ret;
+ 
+-	return wcd_interrupt_callback(slave, wcd->slave_irq, WCD938X_DIGITAL_INTR_STATUS_0,
+-				WCD938X_DIGITAL_INTR_STATUS_1, WCD938X_DIGITAL_INTR_STATUS_2);
++	for (;;) {
++		/* Pair with wcd938x_set_slave_irq() before dispatching. */
++		irq = smp_load_acquire(&wcd->slave_irq);
++		if (!irq)
++			break;
++
++		handle_nested_irq(irq);
++
++		/* Only the TX slave has a register map. */
++		if (!wcd->regmap)
++			break;
++
++		for (i = 0; i < ARRAY_SIZE(sts); i++) {
++			ret = regmap_read(wcd->regmap, WCD938X_DIGITAL_INTR_STATUS_0 + i,
++					  &sts[i]);
++			if (ret) {
++				dev_err_ratelimited(&slave->dev,
++						    "IRQ status %d read failed: %d\n", i, ret);
++				return ret;
++			}
++		}
++
++		if (!(sts[0] | sts[1] | sts[2]))
++			break;
++	}
++
++	return IRQ_HANDLED;
+ }
+ 
+ static const struct reg_default wcd938x_defaults[] = {
+diff --git a/sound/soc/codecs/wcd938x.c b/sound/soc/codecs/wcd938x.c
+index 1948f615ee08..f22852c64598 100644
+--- a/sound/soc/codecs/wcd938x.c
++++ b/sound/soc/codecs/wcd938x.c
+@@ -8,6 +8,7 @@
+ #include <linux/device.h>
+ #include <linux/delay.h>
+ #include <linux/gpio/consumer.h>
++#include <linux/irqdomain.h>
+ #include <linux/kernel.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/component.h>
+@@ -158,7 +159,7 @@ struct wcd938x_priv {
+ 	struct wcd_mbhc_intr intr_ids;
+ 	struct wcd_clsh_ctrl *clsh_info;
+ 	struct wcd_common common;
+-	struct irq_domain *virq;
++	unsigned int parent_irq;
+ 	struct regmap_irq_chip_data *irq_chip;
+ 	struct snd_soc_jack *jack;
+ 	unsigned long status_mask;
+@@ -2994,21 +2995,66 @@ static const struct irq_domain_ops wcd_domain_ops = {
+ 	.map = wcd_irq_chip_map,
+ };
+ 
++static void wcd938x_dispose_mapping(void *data)
++{
++	struct wcd938x_priv *wcd = data;
++
++	irq_dispose_mapping(wcd->parent_irq);
++	wcd->parent_irq = 0;
++}
++
+ static int wcd938x_irq_init(struct wcd938x_priv *wcd, struct device *dev)
+ {
++	const struct irq_domain_info info = {
++		.size = 1,
++		.hwirq_max = 1,
++		.ops = &wcd_domain_ops,
++	};
++	struct irq_domain *domain;
++	int ret;
+ 
+-	wcd->virq = irq_domain_create_linear(NULL, 1, &wcd_domain_ops, NULL);
+-	if (!(wcd->virq)) {
+-		dev_err(dev, "%s: Failed to add IRQ domain\n", __func__);
+-		return -EINVAL;
+-	}
++	domain = devm_irq_domain_instantiate(dev, &info);
++	if (IS_ERR(domain))
++		return PTR_ERR(domain);
++
++	wcd->parent_irq = irq_create_mapping(domain, 0);
++	if (!wcd->parent_irq)
++		return -ENOMEM;
++
++	/* Release the IRQ chip before the mapping, then remove the domain. */
++	ret = devm_add_action_or_reset(dev, wcd938x_dispose_mapping, wcd);
++	if (ret)
++		return ret;
+ 
+-	return devm_regmap_add_irq_chip(dev, wcd->regmap,
+-					irq_create_mapping(wcd->virq, 0),
++	return devm_regmap_add_irq_chip(dev, wcd->regmap, wcd->parent_irq,
+ 					IRQF_ONESHOT, 0, &wcd938x_regmap_irq_chip,
+ 					&wcd->irq_chip);
+ }
+ 
++static void wcd938x_set_slave_irq(struct wcd938x_priv *wcd, unsigned int irq)
++{
++	int i;
++
++	for (i = 0; i < NUM_CODEC_DAIS; i++) {
++		/* Publish the initialized IRQ chip to the callback acquire load. */
++		smp_store_release(&wcd->sdw_priv[i]->slave_irq, irq);
++	}
++
++	if (irq)
++		return;
++
++	/*
++	 * Stop both drain loops before waiting for either callback.
++	 * SoundWire holds each slave lock across its callback.
++	 */
++	for (i = 0; i < NUM_CODEC_DAIS; i++) {
++		struct sdw_slave *slave = wcd->sdw_priv[i]->sdev;
++
++		mutex_lock(&slave->sdw_dev_lock);
++		mutex_unlock(&slave->sdw_dev_lock);
++	}
++}
++
+ static int wcd938x_soc_codec_probe(struct snd_soc_component *component)
+ {
+ 	struct wcd938x_priv *wcd938x = snd_soc_component_get_drvdata(component);
+@@ -3392,14 +3438,14 @@ static int wcd938x_bind(struct device *dev)
+ 		goto err_remove_rx_link;
+ 	}
+ 
+-	wcd938x->sdw_priv[AIF1_PB]->slave_irq = wcd938x->virq;
+-	wcd938x->sdw_priv[AIF1_CAP]->slave_irq = wcd938x->virq;
++	wcd938x_set_slave_irq(wcd938x, wcd938x->parent_irq);
+ 
+ 	wcd938x_set_micbias_data(dev, wcd938x);
+ 
+ 	ret = snd_soc_register_component(dev, &soc_codec_dev_wcd938x,
+ 					 wcd938x_dais, ARRAY_SIZE(wcd938x_dais));
+ 	if (ret) {
++		wcd938x_set_slave_irq(wcd938x, 0);
+ 		dev_err(dev, "%s: Codec registration failed\n",
+ 				__func__);
+ 		goto err_remove_rx_link;
+@@ -3427,6 +3473,7 @@ static void wcd938x_unbind(struct device *dev)
+ {
+ 	struct wcd938x_priv *wcd938x = dev_get_drvdata(dev);
+ 
++	wcd938x_set_slave_irq(wcd938x, 0);
+ 	snd_soc_unregister_component(dev);
+ 	device_link_remove(dev, wcd938x->txdev);
+ 	device_link_remove(dev, wcd938x->rxdev);
+diff --git a/sound/soc/codecs/wcd938x.h b/sound/soc/codecs/wcd938x.h
+index c18610466d7d..5a95b8d1b98c 100644
+--- a/sound/soc/codecs/wcd938x.h
++++ b/sound/soc/codecs/wcd938x.h
+@@ -643,7 +643,7 @@ struct wcd938x_sdw_priv {
+ 	int active_ports;
+ 	bool is_tx;
+ 	struct wcd938x_priv *wcd938x;
+-	struct irq_domain *slave_irq;
++	unsigned int slave_irq;
+ 	struct regmap *regmap;
+ };
+ 
+-- 
+2.43.0
+

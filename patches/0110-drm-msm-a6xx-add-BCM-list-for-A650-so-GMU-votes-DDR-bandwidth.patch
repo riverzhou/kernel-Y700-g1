@@ -1,0 +1,38 @@
+From 9d4ba76e54d1d0dc5c5c8d8f6880f0e74f7b5389 Mon Sep 17 00:00:00 2001
+From: Nioctris <nioctris@gmail.com>
+Date: Fri, 1 Jan 2027 02:29:20 +0800
+Subject: [PATCH] drm/msm/a6xx: add BCM list for A650 so the GMU votes DDR
+ bandwidth
+
+Use the A650 BCM list from Nioctris, patch 0107.
+Link: https://github.com/Nioctris/legion-y700-g1-linux/blob/main/kernel/patches/0107-drm-msm-a6xx-a650-DDR-bandwidth-votes.patch
+
+Signed-off-by: Nioctris <nioctris@gmail.com>
+---
+ drivers/gpu/drm/msm/adreno/a6xx_catalog.c | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/drivers/gpu/drm/msm/adreno/a6xx_catalog.c b/drivers/gpu/drm/msm/adreno/a6xx_catalog.c
+index 90a0c7ffb3c8..c4761e95c5f3 100644
+--- a/drivers/gpu/drm/msm/adreno/a6xx_catalog.c
++++ b/drivers/gpu/drm/msm/adreno/a6xx_catalog.c
+@@ -1010,6 +1010,16 @@ static const struct adreno_info a6xx_gpus[] = {
+ 			.gbif_cx = a640_gbif,
+ 			.gmu_cgc_mode = 0x00020202,
+ 			.prim_fifo_threshold = 0x00300200,
++			.bcms = (const struct a6xx_bcm[]) {
++				{ .name = "SH0", .buswidth = 16 },
++				{ .name = "MC0", .buswidth = 4 },
++				{
++					.name = "ACV",
++					.fixed = true,
++					.perfmode = BIT(3),
++				},
++				{ /* sentinel */ },
++			},
+ 		},
+ 		.speedbins = ADRENO_SPEEDBINS(
+ 			{ 0, 0 },
+-- 
+2.43.0
+

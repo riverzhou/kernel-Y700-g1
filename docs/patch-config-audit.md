@@ -1,4 +1,25 @@
-# 全量内核补丁与配置审计（Y700 Final r12，含 r11/r10/r9/r8 审计历史）
+# 全量内核补丁与配置审计（Y700 r13，含 r12/r11/r10/r9/r8 审计历史）
+
+> **2027-01-01 r13 定版**：内核源码分支/tag `y700-7.3.11-r13`，commit
+> `f530ee4ce82954338abbfc0dd1f7c77eddf340fc`（父 `729af9bf0bc4` = r12 内核基线）；
+> 唯一正式配置 `kernel/config/y700-r13.config`（`CONFIG_LOCALVERSION="-y700-r13"`、
+> `CONFIG_FUSE_FS=y`，无 DEBUG_INFO/DEBUG_FS）；正式 boot
+> `artifacts/boot/boot-y700-7.3.11-r13.img`，32,776,192 B，SHA256
+> `7b3bc7f756c463eae5ede4cd979846ddd953e1e273b2e85262efb08f67b91563`；Image gz SHA256 `79d2565fc9caeba89c79a3411191311bbb5a8d873481014dead6d3322e4c5562`；DTB SHA256
+> `ec644a778e8af37fb393e93566889dc3311b6bb038af674dc79d5e0fe9686323`。
+> r13 在 r12 基础上吸收 25 个上游/社区补丁（`0095`–`0119`）：RTC SDAM offset、
+> typec CC debounce/PD PHY/wakeup-source、DisplayPort 非 host 静默拒绝、RX 0 dB
+> 上限、q6dsp iommus 节点泄漏、hci_qca memdump work、bq27xxx 状态复查/缺失属性、
+> CPU-DDR active-only、UFS lane clocks、A650 BCM DDR votes、SCM high VMIDs、
+> PDR INDACK、WCD938x 复位/MBHC/CLSH/slave IRQ、Iris LAST/drain、u_ether wake TX、
+> FastRPC freezable wait、PCIe D3cold 与 KTZ8866 LCD bias regulator。
+> `patches/` 已重整为 **106 个有效补丁 + 9 个历史归档**；4 个旧导出（0053/0057/
+> 0084/0089b）已按最终树重导出；`0019/0027/0070–0075/0091` 移入
+> `patches/historical/`。所有 106 个有效补丁的 patch-id 均与最终树中的提交匹配。
+> 正式 cmdline 增加 `pcie_port_pm=force fw_devlink.sync_state=timeout`；测试镜像
+> 5 轮 s2idle 全部成功，PCIe/WiFi 每轮重新上电并自动重连，RTC/显示/音频/蓝牙/
+> 传感器/视频正常。详细测试见 [community-2027-01-01.md](community-2027-01-01.md)。
+> 以下保留 r12/r11/r10/r9/r8 审计历史。
 
 > **2026-12-30 r12 定版**：内核源码沿用 r11 `729af9bf0bc4`，无新增代码补丁；唯一正式配置
 > `kernel/config/y700-r12.config`（`CONFIG_LOCALVERSION="-y700-r12"`、`CONFIG_FUSE_FS=y`，

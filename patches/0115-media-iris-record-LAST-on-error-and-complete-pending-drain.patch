@@ -1,0 +1,54 @@
+From 4d1384acfeca1a48ecf4fba5beba70dc32e55959 Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Mon, 28 Dec 2026 01:06:43 +0800
+Subject: [PATCH] media: iris: record LAST on error and complete pending drain
+
+Adapt Neil Armstrong's 20261125-topic-iris-decoder-drc-fixes-v1-11-58b9f6b3fe86@linaro.org to the existing completion path. Keep normal buffer event behavior and preserve VB2_BUF_STATE_ERROR.
+---
+ .../media/platform/qcom/iris/iris_buffer.c    | 23 +++++++++++--------
+ 1 file changed, 13 insertions(+), 10 deletions(-)
+
+diff --git a/drivers/media/platform/qcom/iris/iris_buffer.c b/drivers/media/platform/qcom/iris/iris_buffer.c
+index eb8de60c1177..a349b56ed50e 100644
+--- a/drivers/media/platform/qcom/iris/iris_buffer.c
++++ b/drivers/media/platform/qcom/iris/iris_buffer.c
+@@ -896,6 +896,19 @@ int iris_vb2_buffer_done(struct iris_inst *inst, struct iris_buffer *buf)
+ 
+ 	vbuf->flags |= buf->flags;
+ 
++	if (vbuf->flags & V4L2_BUF_FLAG_LAST) {
++		/* A corrupt final buffer still completes a pending drain. */
++		if ((!(buf->flags & V4L2_BUF_FLAG_ERROR) ||
++		     (inst->sub_state & IRIS_INST_SUB_DRAIN_LAST)) &&
++		    !v4l2_m2m_has_stopped(m2m_ctx)) {
++			const struct v4l2_event ev = { .type = V4L2_EVENT_EOS };
++
++			v4l2_event_queue_fh(&inst->fh, &ev);
++			v4l2_m2m_mark_stopped(m2m_ctx);
++		}
++		inst->last_buffer_dequeued = true;
++	}
++
+ 	if (buf->flags & V4L2_BUF_FLAG_ERROR) {
+ 		state = VB2_BUF_STATE_ERROR;
+ 		vb2_set_plane_payload(vb2, 0, 0);
+@@ -912,16 +925,6 @@ int iris_vb2_buffer_done(struct iris_inst *inst, struct iris_buffer *buf)
+ 		vbuf->sequence = inst->sequence_out++;
+ 	}
+ 
+-	if (vbuf->flags & V4L2_BUF_FLAG_LAST) {
+-		if (!v4l2_m2m_has_stopped(m2m_ctx)) {
+-			const struct v4l2_event ev = { .type = V4L2_EVENT_EOS };
+-
+-			v4l2_event_queue_fh(&inst->fh, &ev);
+-			v4l2_m2m_mark_stopped(m2m_ctx);
+-		}
+-		inst->last_buffer_dequeued = true;
+-	}
+-
+ 	state = VB2_BUF_STATE_DONE;
+ 	vb2->timestamp = buf->timestamp;
+ 	v4l2_m2m_buf_done(vbuf, state);
+-- 
+2.43.0
+

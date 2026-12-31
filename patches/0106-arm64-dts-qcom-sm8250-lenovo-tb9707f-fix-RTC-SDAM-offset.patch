@@ -1,0 +1,35 @@
+From 1c36412ccd495e245d36dce90e4cd77bbebf30da Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Wed, 30 Dec 2026 23:19:22 +0800
+Subject: [PATCH] arm64: dts: qcom: sm8250-lenovo-tb9707f: fix RTC SDAM offset
+
+The PM8150 SDAM is 128 bytes and its nvmem window only covers offsets 0x40..0x7f. rtc-offset@a0 was outside that window, so nvmem_cell_read() returned -ERANGE and rtc-pm8xxx probe failed with -34, leaving no /dev/rtc0. Move the cell to the aligned 0x60 slot inside the valid writable window.
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+---
+ arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi | 10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+index a8fd63f15182..a874e0ca3438 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+@@ -1340,8 +1340,14 @@ sdam@b100 {
+ 		#size-cells = <1>;
+ 		ranges = <0 0xb100 0x100>;
+ 
+-		rtc_offset: rtc-offset@a0 {
+-			reg = <0xa0 0x4>;
++		/*
++		 * SDAM is 128 bytes and its nvmem window covers 0x40..0x7f.
++		 * The old offset 0xa0 was outside the window (nvmem_cell_read
++		 * returned -ERANGE and rtc-pm8xxx failed with -34).  Use the
++		 * aligned 0x60 slot inside the valid writable window.
++		 */
++		rtc_offset: rtc-offset@60 {
++			reg = <0x60 0x4>;
+ 		};
+ 	};
+ 
+-- 
+2.43.0
+

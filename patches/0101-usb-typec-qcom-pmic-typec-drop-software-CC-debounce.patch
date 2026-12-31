@@ -1,0 +1,149 @@
+From 1f103952a4b1b6b78d632598dc1b947be91944a9 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Wed, 30 Dec 2026 22:15:45 +0800
+Subject: [PATCH] usb: typec: qcom-pmic-typec: drop the software CC debounce
+
+Backport of Vladislav Poplavskiy v6 2/6, adapted to the Y700 tree with local CCOUT/TYPEC_MODE_CFG handling preserved. get_cc() now waits for the PMIC CC debounce; remove the 2 ms software debounce, delayed work and IRQ filter.
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+---
+ .../typec/tcpm/qcom/qcom_pmic_typec_port.c    | 46 ++-----------------
+ 1 file changed, 3 insertions(+), 43 deletions(-)
+
+diff --git a/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_port.c b/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_port.c
+index 855546687f4b..a60820445329 100644
+--- a/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_port.c
++++ b/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_port.c
+@@ -16,7 +16,6 @@
+ #include <linux/string_choices.h>
+ #include <linux/usb/tcpm.h>
+ #include <linux/usb/typec_mux.h>
+-#include <linux/workqueue.h>
+ 
+ #include "qcom_pmic_typec.h"
+ #include "qcom_pmic_typec_port.h"
+@@ -177,8 +176,6 @@ struct pmic_typec_port {
+ 	struct mutex			vbus_lock;		/* VBUS state serialization */
+ 
+ 	int				cc;
+-	bool				debouncing_cc;
+-	struct delayed_work		cc_debounce_dwork;
+ 
+ 	spinlock_t			lock;	/* Register atomicity */
+ };
+@@ -219,19 +216,6 @@ static const char *rp_sel_to_name(int rp_sel)
+ #define misc_to_cc(msic) !!(misc & CC_ORIENTATION) ? "cc1" : "cc2"
+ #define misc_to_vconn(msic) !!(misc & CC_ORIENTATION) ? "cc2" : "cc1"
+ 
+-static void qcom_pmic_typec_port_cc_debounce(struct work_struct *work)
+-{
+-	struct pmic_typec_port *pmic_typec_port =
+-		container_of(work, struct pmic_typec_port, cc_debounce_dwork.work);
+-	unsigned long flags;
+-
+-	spin_lock_irqsave(&pmic_typec_port->lock, flags);
+-	pmic_typec_port->debouncing_cc = false;
+-	spin_unlock_irqrestore(&pmic_typec_port->lock, flags);
+-
+-	dev_dbg(pmic_typec_port->dev, "Debounce cc complete\n");
+-}
+-
+ static irqreturn_t pmic_typec_port_isr(int irq, void *dev_id)
+ {
+ 	struct pmic_typec_port_irq_data *irq_data = dev_id;
+@@ -256,8 +240,7 @@ static irqreturn_t pmic_typec_port_isr(int irq, void *dev_id)
+ 		break;
+ 	case PMIC_TYPEC_CC_STATE_IRQ:
+ 	case PMIC_TYPEC_ATTACH_DETACH_IRQ:
+-		if (!pmic_typec_port->debouncing_cc)
+-			cc_change = true;
++		cc_change = true;
+ 		break;
+ 	}
+ 
+@@ -376,11 +359,6 @@ static int qcom_pmic_typec_port_get_cc(struct tcpc_dev *tcpc,
+ 
+ 	attached = !!(misc & CC_ATTACHED);
+ 
+-	if (pmic_typec_port->debouncing_cc) {
+-		ret = -EBUSY;
+-		goto done;
+-	}
+-
+ 	*cc1 = TYPEC_CC_OPEN;
+ 	*cc2 = TYPEC_CC_OPEN;
+ 
+@@ -461,13 +439,6 @@ static int qcom_pmic_typec_port_get_cc(struct tcpc_dev *tcpc,
+ 	return ret;
+ }
+ 
+-static void qcom_pmic_set_cc_debounce(struct pmic_typec_port *pmic_typec_port)
+-{
+-	pmic_typec_port->debouncing_cc = true;
+-	schedule_delayed_work(&pmic_typec_port->cc_debounce_dwork,
+-			      msecs_to_jiffies(2));
+-}
+-
+ static int qcom_pmic_typec_port_set_cc(struct tcpc_dev *tcpc,
+ 				       enum typec_cc_status cc)
+ {
+@@ -567,18 +538,16 @@ static int qcom_pmic_typec_port_set_cc(struct tcpc_dev *tcpc,
+ 	}
+ 
+ 	pmic_typec_port->cc = cc;
+-	qcom_pmic_set_cc_debounce(pmic_typec_port);
+ 	ret = 0;
+ 
+ done:
+ 	spin_unlock_irqrestore(&pmic_typec_port->lock, flags);
+ 
+-	dev_dbg(dev, "set_cc: currsrc=%x %s mode %s debounce %d attached %d cc=%s\n",
++	dev_dbg(dev, "set_cc: currsrc=%x %s mode %s attached %d cc=%s\n",
+ 		currsrc, rp_sel_to_name(currsrc),
+ 		mode == EN_SRC_ONLY ? "EN_SRC_ONLY" :
+ 		mode == EN_SNK_ONLY ? "EN_SNK_ONLY" : "TYPEC_DISABLE_CMD",
+-		pmic_typec_port->debouncing_cc, !!(misc & CC_ATTACHED),
+-		misc_to_cc(misc));
++		!!(misc & CC_ATTACHED), misc_to_cc(misc));
+ 
+ 	return ret;
+ }
+@@ -663,8 +632,6 @@ static int qcom_pmic_typec_port_start_toggling(struct tcpc_dev *tcpc,
+ 	dev_dbg(dev, "start_toggling: misc 0x%08x attached %d port_type %d current cc %d new %d\n",
+ 		misc, !!(misc & CC_ATTACHED), port_type, pmic_typec_port->cc, cc);
+ 
+-	qcom_pmic_set_cc_debounce(pmic_typec_port);
+-
+ 	/* Return CCOUT routing to hardware automatic mode before toggling */
+ 	ret = regmap_update_bits(pmic_typec_port->regmap,
+ 				 pmic_typec_port->base + TYPEC_CCOUT_CONTROL_REG,
+@@ -761,9 +728,6 @@ static int qcom_pmic_typec_port_start(struct pmic_typec *tcpm,
+ 		enable_irq(pmic_typec_port->irq_data[i].irq);
+ 
+ done:
+-	if (ret)
+-		disable_delayed_work_sync(&pmic_typec_port->cc_debounce_dwork);
+-
+ 	return ret;
+ }
+ 
+@@ -774,8 +738,6 @@ static void qcom_pmic_typec_port_stop(struct pmic_typec *tcpm)
+ 
+ 	for (i = 0; i < pmic_typec_port->nr_irqs; i++)
+ 		disable_irq(pmic_typec_port->irq_data[i].irq);
+-
+-	disable_delayed_work_sync(&pmic_typec_port->cc_debounce_dwork);
+ }
+ 
+ int qcom_pmic_typec_port_probe(struct platform_device *pdev,
+@@ -822,8 +784,6 @@ int qcom_pmic_typec_port_probe(struct platform_device *pdev,
+ 	pmic_typec_port->nr_irqs = res->nr_irqs;
+ 	pmic_typec_port->irq_data = irq_data;
+ 	spin_lock_init(&pmic_typec_port->lock);
+-	INIT_DELAYED_WORK(&pmic_typec_port->cc_debounce_dwork,
+-			  qcom_pmic_typec_port_cc_debounce);
+ 
+ 	irq = platform_get_irq(pdev, 0);
+ 	if (irq < 0)
+-- 
+2.43.0
+

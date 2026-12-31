@@ -1,0 +1,60 @@
+From 3ce9db6fdf686d4857badd9ef007edfd552befab Mon Sep 17 00:00:00 2001
+From: Hex Lindqvist <hex@freenixos.com>
+Date: Sat, 7 Nov 2026 19:09:45 -0800
+Subject: [PATCH] power: supply: bq27xxx: Don't report missing battery
+ properties as invalid
+
+When the device tree leaves out energy-full-design-microwatt-hours or
+charge-full-design-microamp-hours, power_supply_get_battery_info() sets
+the field to -EINVAL. bq27xxx_battery_settings() then compares it with
+an unsigned limit, so -EINVAL becomes a large positive number and the
+missing property is also reported as invalid:
+
+  bq27xxx-battery 10-0055: missing battery:energy-full-design-microwatt-hours
+  bq27xxx-battery 10-0055: invalid battery:energy-full-design-microwatt-hours -22
+
+Skip the range check when the value is -EINVAL, as the check for
+voltage-min-design-microvolt below already does. The field is -EINVAL
+either way, so only the message goes away.
+
+Tested on a OnePlus 6T (bq27411), whose device tree has the charge but
+not the energy property: only the "missing" warning remains.
+
+An AI assistant helped find and test this change and drafted this
+message.
+
+Fixes: ccce440956c7 ("power: supply: bq27xxx: Add power_supply_battery_info support")
+Signed-off-by: Hex Lindqvist <hex@freenixos.com>
+Link: https://patch.msgid.link/20261108030945.92766-1-hex@freenixos.com
+Signed-off-by: Sebastian Reichel <sebastian.reichel@collabora.com>
+---
+ drivers/power/supply/bq27xxx_battery.c | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/power/supply/bq27xxx_battery.c b/drivers/power/supply/bq27xxx_battery.c
+index b54650701276..78c0b83f0675 100644
+--- a/drivers/power/supply/bq27xxx_battery.c
++++ b/drivers/power/supply/bq27xxx_battery.c
+@@ -1544,7 +1544,8 @@ static void bq27xxx_battery_settings(struct bq27xxx_device_info *di)
+ 
+ 	/* assume min == 0 */
+ 	max = di->dm_regs[BQ27XXX_DM_DESIGN_ENERGY].max;
+-	if (info->energy_full_design_uwh > max * 1000) {
++	if (info->energy_full_design_uwh != -EINVAL &&
++	    info->energy_full_design_uwh > max * 1000) {
+ 		dev_err(di->dev, "invalid battery:energy-full-design-microwatt-hours %d\n",
+ 			info->energy_full_design_uwh);
+ 		info->energy_full_design_uwh = -EINVAL;
+@@ -1552,7 +1553,8 @@ static void bq27xxx_battery_settings(struct bq27xxx_device_info *di)
+ 
+ 	/* assume min == 0 */
+ 	max = di->dm_regs[BQ27XXX_DM_DESIGN_CAPACITY].max;
+-	if (info->charge_full_design_uah > max * 1000) {
++	if (info->charge_full_design_uah != -EINVAL &&
++	    info->charge_full_design_uah > max * 1000) {
+ 		dev_err(di->dev, "invalid battery:charge-full-design-microamp-hours %d\n",
+ 			info->charge_full_design_uah);
+ 		info->charge_full_design_uah = -EINVAL;
+-- 
+2.43.0
+

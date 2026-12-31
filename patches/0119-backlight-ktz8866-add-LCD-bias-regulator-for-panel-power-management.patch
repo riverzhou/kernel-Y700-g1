@@ -1,0 +1,171 @@
+From f530ee4ce82954338abbfc0dd1f7c77eddf340fc Mon Sep 17 00:00:00 2001
+From: Nioctris <nioctris@gmail.com>
+Date: Fri, 1 Jan 2027 02:30:00 +0800
+Subject: [PATCH] backlight: ktz8866: add LCD bias regulator for panel power
+ management
+
+Model the KTZ8866 LCD bias as an optional regulator using I2C control (EXT_EN=0, preserving the discharge bits), and have the NT36523 panel enable it after the supply rails and before reset, then disable it on unprepare. On the Y700 the panel keeps vddio/vdd/lab/ibb across unprepare because of the PM8150L IBB resume timeout, but the KTZ8866 bias is safe to power down and back up through I2C, reducing suspend current.
+
+Adapted from Nioctris/legion-y700-g1-linux patch 0102 to the local panel rails_kept behaviour and board DTS.
+
+Signed-off-by: Nioctris <nioctris@gmail.com>
+---
+ .../boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi  |  5 +++
+ drivers/gpu/drm/panel/panel-novatek-nt36523.c | 22 ++++++++++
+ drivers/video/backlight/ktz8866.c             | 44 +++++++++++++++++++
+ 3 files changed, 71 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+index a874e0ca3438..40cb69a10210 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+@@ -880,6 +880,10 @@ backlight: backlight@11 {
+ 		compatible = "kinetic,ktz8866";
+ 		reg = <0x11>;
+ 		enable-gpios = <&tlmm 62 GPIO_ACTIVE_HIGH>;
++
++		lcd_bias: lcd-bias {
++			regulator-name = "lcd-bias";
++		};
+ 	};
+ };
+ 
+@@ -935,6 +939,7 @@ display_panel: panel@0 {
+ 		vdd-supply = <&vreg_l11c_3p0>;
+ 		lab-supply = <&lab>;
+ 		ibb-supply = <&ibb>;
++		lcd-bias-supply = <&lcd_bias>;
+ 		reset-gpios = <&tlmm 75 GPIO_ACTIVE_LOW>;
+ 		backlight = <&backlight>;
+ 		rotation = <90>;
+diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36523.c b/drivers/gpu/drm/panel/panel-novatek-nt36523.c
+index 4037b8f115c5..165dbe980103 100644
+--- a/drivers/gpu/drm/panel/panel-novatek-nt36523.c
++++ b/drivers/gpu/drm/panel/panel-novatek-nt36523.c
+@@ -36,6 +36,7 @@ struct panel_info {
+ 	struct regulator *vdd;
+ 	struct regulator *lab;
+ 	struct regulator *ibb;
++	struct regulator *lcd_bias;	/* optional KTZ8866 LCD bias */
+ 	/* Set after the first successful panel init. */
+ 	bool rails_kept;
+ };
+@@ -1071,11 +1072,23 @@ static int nt36523_prepare(struct drm_panel *panel)
+ 		}
+ 	}
+ 
++	if (pinfo->lcd_bias) {
++		ret = regulator_enable(pinfo->lcd_bias);
++		if (ret) {
++			dev_err(panel->dev, "failed to enable lcd bias: %d\n", ret);
++			if (keep_rails)
++				return ret;
++			goto err_ibb;
++		}
++	}
++
+ 	nt36523_reset(pinfo);
+ 
+ 	ret = pinfo->desc->init_sequence(pinfo);
+ 	if (ret < 0) {
+ 		dev_err(panel->dev, "failed to initialize panel: %d\n", ret);
++		if (pinfo->lcd_bias)
++			regulator_disable(pinfo->lcd_bias);
+ 		if (keep_rails)
+ 			return ret;
+ 		goto err_ibb;
+@@ -1127,6 +1140,8 @@ static int nt36523_unprepare(struct drm_panel *panel)
+ 	struct panel_info *pinfo = to_panel_info(panel);
+ 
+ 	gpiod_set_value_cansleep(pinfo->reset_gpio, 1);
++	if (pinfo->lcd_bias)
++		regulator_disable(pinfo->lcd_bias);
+ 
+ 	/* Tear down in reverse order only before the first successful init. */
+ 	if (pinfo->rails_kept)
+@@ -1291,6 +1306,13 @@ static int nt36523_probe(struct mipi_dsi_device *dsi)
+ 			return dev_err_probe(dev, PTR_ERR(pinfo->ibb), "failed to get ibb regulator\n");
+ 		pinfo->ibb = NULL;
+ 	}
++	pinfo->lcd_bias = devm_regulator_get_optional(dev, "lcd-bias");
++	if (IS_ERR(pinfo->lcd_bias)) {
++		if (PTR_ERR(pinfo->lcd_bias) != -ENODEV)
++			return dev_err_probe(dev, PTR_ERR(pinfo->lcd_bias),
++					     "failed to get lcd-bias regulator\n");
++		pinfo->lcd_bias = NULL;
++	}
+ 
+ 	pinfo->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
+ 	if (IS_ERR(pinfo->reset_gpio))
+diff --git a/drivers/video/backlight/ktz8866.c b/drivers/video/backlight/ktz8866.c
+index 5034652a9c1a..4b4e43151a6b 100644
+--- a/drivers/video/backlight/ktz8866.c
++++ b/drivers/video/backlight/ktz8866.c
+@@ -12,6 +12,8 @@
+ #include <linux/module.h>
+ #include <linux/of.h>
+ #include <linux/regmap.h>
++#include <linux/regulator/driver.h>
++#include <linux/regulator/of_regulator.h>
+ 
+ #define DEFAULT_BRIGHTNESS 1500
+ #define MAX_BRIGHTNESS 2047
+@@ -124,6 +126,44 @@ static void ktz8866_init(struct ktz8866 *ktz)
+ 		ktz8866_write(ktz, LCD_BIAS_CFG1, LCD_BIAS_EN);
+ }
+ 
++#define LCD_BIAS_ON_MASK	(BIT(7) | BIT(2) | BIT(1))	/* LCD_EN, OUTP_EN, OUTN_EN */
++
++static const struct regulator_ops ktz8866_lcd_bias_ops = {
++	.enable = regulator_enable_regmap,
++	.disable = regulator_disable_regmap,
++	.is_enabled = regulator_is_enabled_regmap,
++};
++
++static const struct regulator_desc ktz8866_lcd_bias_desc = {
++	.name = "lcd-bias",
++	.of_match = "lcd-bias",
++	.ops = &ktz8866_lcd_bias_ops,
++	.type = REGULATOR_VOLTAGE,
++	.owner = THIS_MODULE,
++	/* I2C control (EXT_EN = 0); discharge bits stay as configured */
++	.enable_reg = LCD_BIAS_CFG1,
++	.enable_mask = LCD_BIAS_ON_MASK | BIT(0),
++	.enable_val = LCD_BIAS_ON_MASK,
++	.disable_val = 0,
++	.enable_time = 2000,	/* default OUTP/OUTN ramp is under 1 ms */
++};
++
++static int ktz8866_register_lcd_bias(struct ktz8866 *ktz)
++{
++	struct device *dev = &ktz->client->dev;
++	struct regulator_config cfg = { .dev = dev, .regmap = ktz->regmap };
++	struct device_node *np;
++	struct regulator_dev *rdev;
++
++	np = of_get_child_by_name(dev->of_node, "lcd-bias");
++	if (!np)
++		return 0;
++	of_node_put(np);
++
++	rdev = devm_regulator_register(dev, &ktz8866_lcd_bias_desc, &cfg);
++	return PTR_ERR_OR_ZERO(rdev);
++}
++
+ static int ktz8866_probe(struct i2c_client *client)
+ {
+ 	struct backlight_device *backlight_dev;
+@@ -170,6 +210,10 @@ static int ktz8866_probe(struct i2c_client *client)
+ 
+ 	ktz8866_init(ktz);
+ 
++	ret = ktz8866_register_lcd_bias(ktz);
++	if (ret)
++		return dev_err_probe(&client->dev, ret, "failed to register lcd-bias regulator\n");
++
+ 	i2c_set_clientdata(client, backlight_dev);
+ 	backlight_update_status(backlight_dev);
+ 
+-- 
+2.43.0
+

@@ -1,0 +1,31 @@
+From 83e74c8877c8e572fbf6625b54273f78efb71018 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Wed, 30 Dec 2026 22:16:43 +0800
+Subject: [PATCH] dt-bindings: usb: qcom,pmic-typec: document wakeup-source
+ property
+
+Backport of Rakesh Kota v2 1/2. Document wakeup-source for the Qualcomm PMIC Type-C port.
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+---
+ Documentation/devicetree/bindings/usb/qcom,pmic-typec.yaml | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/usb/qcom,pmic-typec.yaml b/Documentation/devicetree/bindings/usb/qcom,pmic-typec.yaml
+index ba790c4488b7..1b40e5002365 100644
+--- a/Documentation/devicetree/bindings/usb/qcom,pmic-typec.yaml
++++ b/Documentation/devicetree/bindings/usb/qcom,pmic-typec.yaml
+@@ -85,6 +85,11 @@ properties:
+   vdd-pdphy-supply:
+     description: VDD regulator supply to the PDPHY.
+ 
++  wakeup-source:
++    description:
++      Type-C port can wake-up the system from suspend on VBUS or cable
++      attach/detach events.
++
+ required:
+   - compatible
+   - reg
+-- 
+2.43.0
+

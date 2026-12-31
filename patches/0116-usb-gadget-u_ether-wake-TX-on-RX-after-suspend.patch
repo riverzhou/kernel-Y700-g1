@@ -1,0 +1,47 @@
+From fdc7a9b060be3b9b465e5ae7f8b073afc8ab2ce4 Mon Sep 17 00:00:00 2001
+From: Nioctris <nioctris@gmail.com>
+Date: Fri, 1 Jan 2027 02:29:42 +0800
+Subject: [PATCH] usb: gadget: u_ether: wake TX on RX after suspend
+
+Some UDCs (dwc3 across system suspend) report a bus suspend but never the matching resume, leaving TX stopped for good. A completed OUT transfer proves the bus is active again; clear is_suspend and wake the queue.
+
+Ported from Nioctris/legion-y700-g1-linux patch 0100.
+
+Signed-off-by: Nioctris <nioctris@gmail.com>
+---
+ drivers/usb/gadget/function/u_ether.c | 19 +++++++++++++++++++
+ 1 file changed, 19 insertions(+)
+
+diff --git a/drivers/usb/gadget/function/u_ether.c b/drivers/usb/gadget/function/u_ether.c
+index 2a9ae598e612..5d281274569b 100644
+--- a/drivers/usb/gadget/function/u_ether.c
++++ b/drivers/usb/gadget/function/u_ether.c
+@@ -229,6 +229,25 @@ static void rx_complete(struct usb_ep *ep, struct usb_request *req)
+ 	struct sk_buff	*skb = req->context, *skb2;
+ 	struct eth_dev	*dev = ep->driver_data;
+ 	int		status = req->status;
++	unsigned long	flags;
++
++	/*
++	 * A completed OUT transfer means the bus is active again. Some UDCs
++	 * (dwc3 across system suspend) report a bus suspend but never the
++	 * matching resume, which left TX stopped for good.
++	 */
++	if (!status) {
++		bool woke = false;
++
++		spin_lock_irqsave(&dev->lock, flags);
++		if (dev->port_usb && dev->port_usb->is_suspend) {
++			dev->port_usb->is_suspend = false;
++			woke = true;
++		}
++		spin_unlock_irqrestore(&dev->lock, flags);
++		if (woke)
++			netif_wake_queue(dev->net);
++	}
+ 
+ 	switch (status) {
+ 
+-- 
+2.43.0
+

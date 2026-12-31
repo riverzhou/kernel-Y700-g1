@@ -1,0 +1,92 @@
+From 87e4417c637ded38ffb8d2ba5d23f9d5ada3f5bf Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Fri, 25 Dec 2026 00:56:01 +0800
+Subject: [PATCH] ASoC: codecs: wcd938x: symmetric reset pulse, MBHC deinit
+ lock, and CLSH guard
+
+Pulse wcd938x_reset() symmetrically on probe and unbind and assert reset on remove to prevent SoundWire port collisions across ADSP SSR, hold the MBHC lock during wcd_mbhc_deinit(), and make wcd_clsh_ctrl_set_state() idempotent on repeated PRE_DAC/POST_PA transitions.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+---
+ sound/soc/codecs/wcd-clsh-v2.c | 11 +++++++----
+ sound/soc/codecs/wcd-mbhc-v2.c |  9 +++++++--
+ sound/soc/codecs/wcd938x.c     |  4 ++++
+ 3 files changed, 18 insertions(+), 6 deletions(-)
+
+diff --git a/sound/soc/codecs/wcd-clsh-v2.c b/sound/soc/codecs/wcd-clsh-v2.c
+index 0c36f3213784..e23ba619f8c0 100644
+--- a/sound/soc/codecs/wcd-clsh-v2.c
++++ b/sound/soc/codecs/wcd-clsh-v2.c
+@@ -858,19 +858,22 @@ int wcd_clsh_ctrl_set_state(struct wcd_clsh_ctrl *ctrl,
+ 	switch (clsh_event) {
+ 	case WCD_CLSH_EVENT_PRE_DAC:
+ 		new_state = old_state | nstate;
++		if (new_state == old_state)
++			return 0;
+ 		ctrl->state = new_state;
+-		if (ctrl->codec_version < WCD937X ||
+-		    (old_state == WCD_CLSH_STATE_IDLE && new_state != old_state))
++		if (ctrl->codec_version < WCD937X || old_state == WCD_CLSH_STATE_IDLE)
+ 			_wcd_clsh_ctrl_set_state(ctrl, nstate, CLSH_REQ_ENABLE, mode);
+ 		break;
+ 	case WCD_CLSH_EVENT_POST_PA:
+ 		new_state = old_state & ~nstate;
++		if (new_state == old_state)
++			return 0;
+ 		ctrl->state = new_state;
+-		if (ctrl->codec_version < WCD937X ||
+-		    (new_state == WCD_CLSH_STATE_IDLE && new_state != old_state))
++		if (ctrl->codec_version < WCD937X || new_state == WCD_CLSH_STATE_IDLE)
+ 			_wcd_clsh_ctrl_set_state(ctrl, nstate, CLSH_REQ_DISABLE, mode);
+ 		break;
+ 	}
++
+ 	ctrl->mode = mode;
+ 
+ 	return 0;
+diff --git a/sound/soc/codecs/wcd-mbhc-v2.c b/sound/soc/codecs/wcd-mbhc-v2.c
+index 850be84d65ce..a6a66b67dbf0 100644
+--- a/sound/soc/codecs/wcd-mbhc-v2.c
++++ b/sound/soc/codecs/wcd-mbhc-v2.c
+@@ -1622,9 +1622,14 @@ void wcd_mbhc_deinit(struct wcd_mbhc *mbhc)
+ 	free_irq(mbhc->intr_ids->mbhc_btn_press_intr, mbhc);
+ 	free_irq(mbhc->intr_ids->mbhc_sw_intr, mbhc);
+ 
+-	mutex_lock(&mbhc->lock);
+-	wcd_cancel_hs_detect_plug(mbhc,	&mbhc->correct_plug_swch);
++	/*
++	 * Cancel plug_detect_work outside mbhc->lock first: mbhc_plug_detect_fn()
++	 * acquires mbhc->lock and may schedule correct_plug_swch.
++	 */
+ 	cancel_work_sync(&mbhc->mbhc_plug_detect_work);
++
++	mutex_lock(&mbhc->lock);
++	wcd_mbhc_cancel_pending_work(mbhc);
+ 	mutex_unlock(&mbhc->lock);
+ 
+ 	kfree(mbhc);
+diff --git a/sound/soc/codecs/wcd938x.c b/sound/soc/codecs/wcd938x.c
+index 6b553eee2111..1948f615ee08 100644
+--- a/sound/soc/codecs/wcd938x.c
++++ b/sound/soc/codecs/wcd938x.c
+@@ -3434,6 +3434,8 @@ static void wcd938x_unbind(struct device *dev)
+ 	put_device(wcd938x->txdev);
+ 	put_device(wcd938x->rxdev);
+ 	component_unbind_all(dev, wcd938x);
++	/* Pulse reset so the codec is clean and released before RX master re-probes. */
++	wcd938x_reset(wcd938x);
+ }
+ 
+ static const struct component_master_ops wcd938x_comp_ops = {
+@@ -3523,6 +3525,8 @@ static void wcd938x_remove(struct platform_device *pdev)
+ 
+ 	if (wcd938x->us_euro_mux && wcd938x->mux_setup_done)
+ 		mux_control_deselect(wcd938x->us_euro_mux);
++
++	gpiod_set_value(wcd938x->reset_gpio, 1);
+ }
+ 
+ #if defined(CONFIG_OF)
+-- 
+2.43.0
+

@@ -1,0 +1,28 @@
+From 3f7cf29618e2095e8ffc66e914961dff302a769d Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Wed, 30 Dec 2026 23:30:22 +0800
+Subject: [PATCH] usb: typec: altmodes: displayport: reject non-DFP_U match
+ quietly
+
+When the port data role is not host, the DisplayPort altmode cannot be used as DFP_U. Returning -EPROTO made the driver core print an error for every non-DP partner; reject the match with -ENODEV instead (same functional outcome, no error log).
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+---
+ drivers/usb/typec/altmodes/displayport.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/usb/typec/altmodes/displayport.c b/drivers/usb/typec/altmodes/displayport.c
+index 51c92dd887ab..f2cdf1f3098e 100644
+--- a/drivers/usb/typec/altmodes/displayport.c
++++ b/drivers/usb/typec/altmodes/displayport.c
+@@ -768,7 +768,7 @@ int dp_altmode_probe(struct typec_altmode *alt)
+ 
+ 	/* Port can only be DFP_U. */
+ 	if (typec_altmode_get_data_role(alt) != TYPEC_HOST)
+-		return -EPROTO;
++		return -ENODEV;
+ 
+ 	/* Make sure we have compatible pin configurations */
+ 	if (!(DP_CAP_PIN_ASSIGN_DFP_D(port->vdo) &
+-- 
+2.43.0
+
