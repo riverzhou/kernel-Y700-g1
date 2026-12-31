@@ -65,7 +65,10 @@ ding `show-volumes=false`、`show-network-volumes=false`。Ubuntu dock 仍保留
   没有任何输入后，写 `/sys/class/backlight/ktz8866-backlight/bl_power=1` 熄背光，
   并调用各用户会话的 `org.gnome.ScreenSaver.SetActive(true)`；GDM greeter 只有在
   `greeter.dconf-defaults` 明确设置 `lock-enabled=false` 时才纳入（2027-01-01 起已
-  这样配置，因此 greeter 空闲也会 DPMS Off；若无法确认锁定已关闭则只用背光兜底）；
+  这样配置，因此 greeter 空闲也会 DPMS Off；若无法确认锁定已关闭则只用背光兜底）。
+  greeter 的 DPMS 唤醒后，若只有 gdm 会话，守护进程会在背光/DPMS 仍为 Off 时重启
+  gdm 重建登录界面，再恢复背光，避免顶部 bar 可见但主界面黑屏，也避免亮→黑→亮闪两次
+  （2027-01-01 r15.2）；
 - 任何触摸/键盘/鼠标/电源键输入后写 `bl_power=0` 亮屏，并
   `org.gnome.ScreenSaver.SetActive(false)`；
 - 清醒状态下短按电源键只做 `bl_power` 0↔1 切换（不调用 suspend、不关机）；

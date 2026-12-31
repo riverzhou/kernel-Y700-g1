@@ -6284,3 +6284,29 @@ SAMPLE_DONE 07:07:37
   `gnome screen saver inactive` / `screen on`，greeter `ScreenSaver.GetActive=false`。
   随后恢复 `IDLE_TIMEOUT=180` 并重启服务；最终 `dpms=On`、brightness=1234、
   `enabled=true, timeout=180, saved_timeout=180`。
+
+### 2027-01-01 r15.2：GDM greeter DPMS 唤醒后主界面黑屏修复
+
+- 用户反馈：GDM 界面自动息屏后能唤醒，顶部一行 bar 能显示时间和电池信息，但主界面黑屏。
+  检查当前会话只有 gdm-greeter；daemon 日志在 `gnome screen saver active (DPMS off)`
+  后收到输入，执行 `gnome screen saver inactive`，但 GDM greeter 的登录对话框区域没有
+  重绘（顶部 bar 正常）。
+- 根因/边界：即使 greeter `lock-enabled=false`，对其调用
+  `org.gnome.ScreenSaver.SetActive(true/false)` 进入/退出 DPMS 后仍可能留下黑主界面；
+  这是 GDM greeter 的 ScreenSaver/登录 UI 行为，不是 s2idle/内核显示错误。此前
+  2026-12-25 的 `lock-enabled=true` 会导致登录界面完全卡住，现在关闭锁后表现为
+  黑主界面。
+- 修复：`y700-screen-toggle.py` 在只有 gdm 会话且 greeter 曾 DPMS Off 时，唤醒路径
+  保持背光/DPMS Off 直接 `systemctl restart gdm`，等新 greeter 建立并 DPMS On 后
+  再恢复背光；旧 greeter 不再先 `SetActive(false)`。普通桌面用户会话不受影响，不
+  重启 gdm。daemon 启动时若发现当前 `dpms=Off` 且只有 gdm 会话，也会初始化
+  `greeter_dpms=True`，避免服务在息屏期间重启后唤醒漏掉 GDM 重建。
+- 验证：临时 `IDLE_TIMEOUT=10`，空闲后 `dpms=Off`、`bl_power=4`；注入 KEY_POWER
+  唤醒后日志 `restarting gdm to restore greeter UI after DPMS off` / `screen on`，
+  出现新的 greeter session 和新的 gnome-shell --mode=gdm，`dpms=On`、`bl_power=0`、
+  brightness=1234；还验证了“屏幕已 Off 时重启 daemon 再唤醒”的初始化路径。
+- 用户后续反馈“唤醒时闪了 2 次：先亮、再黑屏、再亮”。根因是唤醒路径先在旧 greeter
+  上 `SetActive(false)` 点亮一次，再重启 gdm 导致一次黑屏，最后新 greeter 再亮。已改为
+  **保持 `bl_power=4`/DPMS Off 时重启 gdm**，新 greeter 建立后再清背光。用 100 ms
+  采样验证状态序列只有 `Off/bl=4 -> On/bl=4 -> On/bl=0`（仅最后一次亮屏），没有
+  `bl=0 -> 4 -> 0` 的闪回。最终恢复 `IDLE_TIMEOUT=180`，服务 active，屏幕 On/1234。

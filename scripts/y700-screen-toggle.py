@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 
 BL = Path("/sys/class/backlight/ktz8866-backlight")
+DPMS = Path("/sys/class/drm/card0/card0-DSI-1/dpms")
 SUSPEND_STATS = Path("/sys/power/suspend_stats/success")
 EVENT_FMT = "llHHi"  # struct input_event on 64-bit Linux
 EVENT_SIZE = struct.calcsize(EVENT_FMT)
@@ -59,6 +60,13 @@ def read_bl_power():
 
 def read_brightness():
     return read_int(BL / "brightness", 0)
+
+
+def read_dpms():
+    try:
+        return DPMS.read_text().strip()
+    except OSError:
+        return ""
 
 
 def write_sysfs(path, value):
@@ -168,6 +176,23 @@ def gdm_greeter_lock_enabled(pw, runtime, bus):
     return result.returncode != 0 or "true" in result.stdout
 
 
+def gdm_only_sessions():
+    """Return True when the only non-root GNOME sessions are GDM greeters."""
+    has_gdm = False
+    for bus in sorted(glob.glob("/run/user/*/bus")):
+        uid_text = bus.split("/")[-2]
+        if not uid_text.isdigit() or int(uid_text) == 0:
+            continue
+        try:
+            pw = pwd.getpwuid(int(uid_text))
+        except KeyError:
+            continue
+        if not pw.pw_name.startswith("gdm"):
+            return False
+        has_gdm = True
+    return has_gdm
+
+
 def gnome_screensaver_set(active):
     """Set org.gnome.ScreenSaver active (True = blank) for every user session.
 
@@ -250,20 +275,41 @@ def main():
     fds = {}  # fd -> path
     idle_inhibited = False
     last_inhibit_poll = 0.0
+    greeter_dpms = (screen_off and read_dpms() == "Off"
+                    and gdm_only_sessions())
     log(f"started idle_timeout={idle_timeout}s bl_power={read_bl_power()} "
         f"brightness={read_brightness()} suspend_count={last_suspend}")
 
     def set_screen_off(off):
-        nonlocal screen_off, saved_brightness
+        nonlocal screen_off, saved_brightness, greeter_dpms
         if off:
             if read_bl_power() == 0:
                 write_sysfs(BL / "bl_power", 1)
             if gnome_screensaver_set(True):
                 log("gnome screen saver active (DPMS off)")
+                if gdm_only_sessions():
+                    greeter_dpms = True
             screen_off = True
             log("screen off")
         else:
-            if gnome_screensaver_set(False):
+            if greeter_dpms and gdm_only_sessions():
+                # GDM's greeter can leave the login dialog area black after
+                # its ScreenSaver has blanked DPMS, even with lock-enabled
+                # disabled.  Restart the display manager while the panel is
+                # still blank, then bring the new greeter up and only then
+                # restore the backlight.  Calling SetActive(false) on the old
+                # greeter first makes the panel flash bright -> black -> bright.
+                log("restarting gdm to restore greeter UI after DPMS off")
+                try:
+                    subprocess.run(["systemctl", "restart", "gdm"],
+                                   timeout=20, check=False)
+                    time.sleep(1.5)
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    log(f"gdm restart failed: {exc}")
+                if gnome_screensaver_set(False):
+                    log("gnome screen saver inactive")
+                greeter_dpms = False
+            elif gnome_screensaver_set(False):
                 log("gnome screen saver inactive")
             brightness = read_brightness()
             if brightness > 0:
