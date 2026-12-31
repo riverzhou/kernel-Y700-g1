@@ -122,8 +122,9 @@ Charging +2.906 A、AICL/ICL 3 A。详见
 
 **屏幕键盘与方向**：GNOME 50.1 本身有“触屏显示、实体键盘/鼠标连接时隐藏”的内建逻辑；
 之前是 `screen-keyboard-enabled=true` 强制始终显示，已改为 false，无需额外服务。
-电脑模式手工方向由 `y700-desktop-orientation.service` 持久化到用户配置，平板模式仍走
-GNOME 原生重力自动旋转；实测重启服务可恢复保存的方向。
+屏幕方向完全使用 GNOME/Mutter 原生重力自动旋转与面板方向；外部
+`y700-desktop-orientation.service` 监控/回写服务已于 2027-01-01 移除，避免它在
+`PanelOrientationManaged` 短暂翻转时二次改 transform 造成方向连续调整。
 
 ## 安全边界（最高原则）
 

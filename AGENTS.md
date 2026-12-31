@@ -70,8 +70,8 @@
 > 正式 cmdline 增加 `pcie_port_pm=force fw_devlink.sync_state=timeout`。r12 的
 > FUSE 内建、PipeWire/QQM 缓冲规则、0094 AICL 热插重启、0055 A 型修复与 r10 起
 > 移除 YRB3 recovery 继续保留。设备当前 r15：正式 boot 已刷 boot_a；
-> K380 `Bonded: yes`；OSK `screen-keyboard-enabled=false`；电脑模式方向记忆
-> active/enabled、saved=0；自动息屏已开启（`IDLE_TIMEOUT=180`，保存超时 180；桌面会话可 DPMS Off，GDM greeter 仅关闭背光，DPMS 保持 On）。
+> K380 `Bonded: yes`；OSK `screen-keyboard-enabled=false`；外部方向监控服务已移除，方向完全使用
+> GNOME 原生 panel orientation + iio-sensor-proxy；自动息屏已开启（`IDLE_TIMEOUT=180`，保存超时 180；桌面会话可 DPMS Off，GDM greeter 仅关闭背光，DPMS 保持 On）。
 
 ## 0. 最高原则
 
@@ -118,6 +118,13 @@
 
 > **验证前不得写“修复/完成”。** 目视验证不可省；`dmesg` 干净不等于显示正常。
 > 每次改动必须有可复现命令、前后对照、日志与 SHA。不要把随机通过当成稳定修复。
+
+> **避免不必要的 hack（2027-01-01 用户要求，强制）**：优先通过根因修复、标准内核/
+> 子系统/桌面机制和原生配置解决问题；不得用外挂轮询监控、强制重启服务、吞掉日志、
+> 硬编码时序或反复试错式兜底来掩盖问题。若暂时只能采用妥协方案，必须明确记录根因、
+> 为何无法原生解决、影响范围、验证证据和退出条件，并在文档中标注为临时/非上游方案；
+> 一旦有标准接口或根因修复路径，应删除 hack。不要为了“看起来已修复”增加守护进程、
+> systemd 重启循环或额外内核参数。
 
 ## 1. 当前状态（r15 / Y700 r15）
 
@@ -237,8 +244,10 @@
   或诊断日志到正式镜像；诊断只能单独分支/镜像。
 - 相机：前摄 GRBG / 后摄 BGGR；全幅拍照与录像路径；不要改回 GRBG 或启用未匹配的
   vendor CCM；相机用户态与内核状态见 [docs/camera-bringup.md](docs/camera-bringup.md)。
-- 传感器/旋转：原生方案（DTS rotation + iio-sensor-proxy 属性广播），不要恢复旧
-  autorotate helper；自动亮度服务默认 disabled，需用户同意才启用。
+- 传感器/旋转：原生方案（DTS rotation + iio-sensor-proxy 属性广播）；不要恢复旧
+  autorotate helper，也不要恢复已删除的外部 `y700-desktop-orientation` 监控/回写
+  服务（其轮询会在 `PanelOrientationManaged` 短暂翻转时造成二次方向调整）。自动亮度
+  服务默认 disabled，需用户同意才启用。
 - 充电：`qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1` 才启用
   stock 写路径；不要开 `set_float_voltage=1`，不要写 9.2 A。
 

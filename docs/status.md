@@ -6328,3 +6328,28 @@ SAMPLE_DONE 07:07:37
   `screen off`（无 `gnome screen saver active`）；注入 KEY_POWER 后立即 `bl_power=0`、
   `screen on`，无 gdm 重启、无新 greeter session、`dpms=On`。最终恢复
   `IDLE_TIMEOUT=180`，服务 active，屏幕 On、亮度 1234。
+
+### 2027-01-01 r15.4：移除外部方向监控，方向完全交给 GNOME 原生机制
+
+- 用户反馈屏幕方向会自动调整两次，要求从根本上稳定，不再使用外挂监控。
+- 现场日志证据：`y700-desktop-orientation` 每 0.5 s 轮询 Mutter
+  `PanelOrientationManaged`，启动/登录/输入设备变化时该属性短暂在 True/False 间翻转：
+  ```
+  desktop_mode=True  (managed=False input=True lock=False)
+  restored desktop transform=1 (was 0)
+  desktop_mode=False (managed=True  input=True lock=False)
+  ```
+  服务在 `managed=False` 的瞬间调用 `ApplyMonitorsConfig` 回写保存的 transform，随后
+  GNOME 原生自动旋转又按传感器/面板方向重算，导致一次启动/登录出现两次方向调整；
+  K380 等输入设备出现/消失时还会反复触发。
+- 修复：删除设备与仓库中的 `y700-desktop-orientation.py`、
+  `y700-desktop-orientation.service`、`install-orientation-memory.sh` 及用户
+  `~/.config/y700/desktop-orientation` 状态；不启用任何用户级/gdm 级方向轮询或回写。
+  方向完全由 GNOME/Mutter 原生 panel orientation（DTS `rotation=90`）+
+  iio-sensor-proxy SSC 的 orientation 属性广播 + GDM/用户原生 `monitors.xml` 管理。
+- 同时将“避免不必要的 hack、优先根因/原生机制，临时妥协必须记录并退出”写入
+  `AGENTS.md` §0 强制原则。GDM greeter 的 DPMS 不再使用 ScreenSaver/重启 GDM 等
+  兜底；r15.3 的最终稳定行为是 greeter 只关背光、普通桌面会话完整 DPMS。
+- 设备当前：方向外部服务文件已删除；`y700-screen-toggle.service` active，
+  `IDLE_TIMEOUT=180`，屏幕 On、亮度 1234；GDM greeter 设置恢复为
+  `lock-enabled=false`、`idle-activation-enabled=false`、`idle-delay=0`。
