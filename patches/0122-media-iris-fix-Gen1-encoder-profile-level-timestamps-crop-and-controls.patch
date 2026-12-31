@@ -1,0 +1,424 @@
+From 035e1e62cba6a8f58289c2b639bbec32f445a634 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Fri, 1 Jan 2027 03:36:29 +0800
+Subject: [PATCH] media: iris: fix Gen1 encoder profile/level, timestamps, crop
+ and controls
+
+Adapted from ShioUmiusi/TB-9707F_Mainline patches 0067/0068 (and the Nioctris SM8250 Gen1 VA-API work). The local Gen1 encoder path had a 4-byte heap overflow in iris_set_profile_level_gen1() because the payload was 4 bytes while the handler wrote struct hfi_profile_level, passed raw V4L2 profile/level enums to firmware instead of Gen1 profile values and one-hot levels, sent nanosecond timestamps to firmware and treated microsecond responses as nanoseconds, lacked visible crop handling, and missed header/prepend, force-keyframe rollback and per-frame QP controls. Keep the local decoder implementation (DRC/P010/VA-API/LAST drain) intact. H.264 input keeps the aligned dimensions required by the local firmware; HEVC uses the visible crop. This fixes H.264 720p/1080p and HEVC 720p/1080p VA-API encode on the device.
+
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+---
+ drivers/media/platform/qcom/iris/iris_ctrls.c |  50 +++++++--
+ drivers/media/platform/qcom/iris/iris_ctrls.h |   1 +
+ .../media/platform/qcom/iris/iris_hfi_gen1.c  |  67 ++++++++++++
+ .../qcom/iris/iris_hfi_gen1_command.c         | 101 ++++++++++++++++--
+ .../qcom/iris/iris_hfi_gen1_defines.h         |  11 ++
+ .../qcom/iris/iris_hfi_gen1_response.c        |   3 +-
+ 6 files changed, 220 insertions(+), 13 deletions(-)
+
+diff --git a/drivers/media/platform/qcom/iris/iris_ctrls.c b/drivers/media/platform/qcom/iris/iris_ctrls.c
+index a08e93f7140e..c7c68bef1b14 100644
+--- a/drivers/media/platform/qcom/iris/iris_ctrls.c
++++ b/drivers/media/platform/qcom/iris/iris_ctrls.c
+@@ -320,6 +320,16 @@ static int iris_op_s_ctrl(struct v4l2_ctrl *ctrl)
+ 	enum platform_inst_fw_cap_type cap_id;
+ 	struct platform_inst_fw_cap *cap;
+ 	struct vb2_queue *q;
++	u32 previous_value, previous_flags;
++	int ret;
++
++	if (ctrl->id == V4L2_CID_MPEG_VIDEO_FORCE_KEY_FRAME) {
++		if (!vb2_is_streaming(v4l2_m2m_get_src_vq(inst->m2m_ctx)) ||
++		    !vb2_is_streaming(v4l2_m2m_get_dst_vq(inst->m2m_ctx)))
++			return -EINVAL;
++		return inst->hfi_session_ops->session_set_property(inst,
++			HFI_PROPERTY_CONFIG_VENC_REQUEST_SYNC_FRAME, 0, 0, 0, NULL, 0);
++	}
+ 
+ 	cap = &inst->fw_caps[0];
+ 	cap_id = iris_get_cap_id(ctrl->id);
+@@ -331,13 +341,19 @@ static int iris_op_s_ctrl(struct v4l2_ctrl *ctrl)
+ 	    (!(inst->fw_caps[cap_id].flags & CAP_FLAG_DYNAMIC_ALLOWED)))
+ 		return -EINVAL;
+ 
++	previous_value = cap[cap_id].value;
++	previous_flags = cap[cap_id].flags;
+ 	cap[cap_id].flags |= CAP_FLAG_CLIENT_SET;
+ 
+ 	inst->fw_caps[cap_id].value = ctrl->val;
+ 
+-	if (vb2_is_streaming(q)) {
+-		if (cap[cap_id].set)
+-			cap[cap_id].set(inst, cap_id);
++	if (vb2_is_streaming(q) && cap[cap_id].set) {
++		ret = cap[cap_id].set(inst, cap_id);
++		if (ret) {
++			cap[cap_id].value = previous_value;
++			cap[cap_id].flags = previous_flags;
++		}
++		return ret;
+ 	}
+ 
+ 	return 0;
+@@ -613,17 +629,18 @@ int iris_set_profile_level_gen1(struct iris_inst *inst, enum platform_inst_fw_ca
+ 					     HFI_HOST_FLAGS_NONE,
+ 					     iris_get_port_info(inst, cap_id),
+ 					     HFI_PAYLOAD_U32_ENUM,
+-					     &pl, sizeof(u32));
++					     &pl, sizeof(pl));
+ }
+ 
+ int iris_set_header_mode_gen1(struct iris_inst *inst, enum platform_inst_fw_cap_type cap_id)
+ {
+ 	const struct iris_hfi_session_ops *hfi_ops = inst->hfi_session_ops;
+-	u32 header_mode = inst->fw_caps[cap_id].value;
++	u32 header_mode = inst->fw_caps[HEADER_MODE].value;
++	u32 prepend = inst->fw_caps[PREPEND_SPSPPS_TO_IDR].value;
+ 	u32 hfi_id = inst->fw_caps[cap_id].hfi_id;
+ 	u32 hfi_val;
+ 
+-	if (header_mode == V4L2_MPEG_VIDEO_HEADER_MODE_SEPARATE)
++	if (header_mode == V4L2_MPEG_VIDEO_HEADER_MODE_SEPARATE && !prepend)
+ 		hfi_val = 0;
+ 	else
+ 		hfi_val = 1;
+@@ -994,6 +1011,27 @@ int iris_set_max_qp(struct iris_inst *inst, enum platform_inst_fw_cap_type cap_i
+ 				     &hfi_val, sizeof(u32));
+ }
+ 
++int iris_set_frame_qp_gen1(struct iris_inst *inst, enum platform_inst_fw_cap_type cap_id)
++{
++	const struct iris_hfi_session_ops *ops = inst->hfi_session_ops;
++	struct hfi_quantization_v2 qp = {};
++	bool h264 = inst->codec == V4L2_PIX_FMT_H264;
++
++	if (inst->fw_caps[FRAME_RC_ENABLE].value)
++		return 0;
++
++	qp.qp_packed = inst->fw_caps[h264 ? I_FRAME_QP_H264 : I_FRAME_QP_HEVC].value |
++		(inst->fw_caps[h264 ? P_FRAME_QP_H264 : P_FRAME_QP_HEVC].value << 8) |
++		(inst->fw_caps[h264 ? B_FRAME_QP_H264 : B_FRAME_QP_HEVC].value << 16);
++	qp.layer_id = 0xff;
++	qp.enable = 7;
++
++	return ops->session_set_property(inst, HFI_PROPERTY_CONFIG_VENC_FRAME_QP,
++					 HFI_HOST_FLAGS_NONE,
++					 iris_get_port_info(inst, cap_id),
++					 HFI_PAYLOAD_STRUCTURE, &qp, sizeof(qp));
++}
++
+ int iris_set_frame_qp(struct iris_inst *inst, enum platform_inst_fw_cap_type cap_id)
+ {
+ 	const struct iris_hfi_session_ops *hfi_ops = inst->hfi_session_ops;
+diff --git a/drivers/media/platform/qcom/iris/iris_ctrls.h b/drivers/media/platform/qcom/iris/iris_ctrls.h
+index 5180d53d3c90..cc876593265b 100644
+--- a/drivers/media/platform/qcom/iris/iris_ctrls.h
++++ b/drivers/media/platform/qcom/iris/iris_ctrls.h
+@@ -32,6 +32,7 @@ int iris_set_entropy_mode_gen2(struct iris_inst *inst, enum platform_inst_fw_cap
+ int iris_set_min_qp(struct iris_inst *inst, enum platform_inst_fw_cap_type cap_id);
+ int iris_set_max_qp(struct iris_inst *inst, enum platform_inst_fw_cap_type cap_id);
+ int iris_set_frame_qp(struct iris_inst *inst, enum platform_inst_fw_cap_type cap_id);
++int iris_set_frame_qp_gen1(struct iris_inst *inst, enum platform_inst_fw_cap_type cap_id);
+ int iris_set_qp_range(struct iris_inst *inst, enum platform_inst_fw_cap_type cap_id);
+ int iris_set_rotation(struct iris_inst *inst, enum platform_inst_fw_cap_type cap_id);
+ int iris_set_flip(struct iris_inst *inst, enum platform_inst_fw_cap_type cap_id);
+diff --git a/drivers/media/platform/qcom/iris/iris_hfi_gen1.c b/drivers/media/platform/qcom/iris/iris_hfi_gen1.c
+index b3d320b69fd0..d704e97c15c5 100644
+--- a/drivers/media/platform/qcom/iris/iris_hfi_gen1.c
++++ b/drivers/media/platform/qcom/iris/iris_hfi_gen1.c
+@@ -126,6 +126,13 @@ static const struct platform_inst_fw_cap inst_fw_cap_sm8250_enc[] = {
+ 		.flags = CAP_FLAG_OUTPUT_PORT | CAP_FLAG_MENU,
+ 		.set = iris_set_profile_level_gen1,
+ 	},
++	{
++		.cap_id = PREPEND_SPSPPS_TO_IDR,
++		.min = 0, .max = 1, .step_or_mask = 1, .value = 0,
++		.hfi_id = HFI_PROPERTY_CONFIG_VENC_SYNC_FRAME_SEQUENCE_HEADER,
++		.flags = CAP_FLAG_OUTPUT_PORT,
++		.set = iris_set_header_mode_gen1,
++	},
+ 	{
+ 		.cap_id = HEADER_MODE,
+ 		.min = V4L2_MPEG_VIDEO_HEADER_MODE_SEPARATE,
+@@ -196,6 +203,66 @@ static const struct platform_inst_fw_cap inst_fw_cap_sm8250_enc[] = {
+ 		.flags = CAP_FLAG_OUTPUT_PORT | CAP_FLAG_MENU,
+ 		.set = iris_set_entropy_mode_gen1,
+ 	},
++	{
++		.cap_id = I_FRAME_QP_H264,
++		.min = MIN_QP_8BIT,
++		.max = MAX_QP,
++		.step_or_mask = 1,
++		.value = 26,
++		.hfi_id = HFI_PROPERTY_CONFIG_VENC_FRAME_QP,
++		.flags = CAP_FLAG_OUTPUT_PORT | CAP_FLAG_DYNAMIC_ALLOWED,
++		.set = iris_set_frame_qp_gen1,
++	},
++	{
++		.cap_id = I_FRAME_QP_HEVC,
++		.min = MIN_QP_8BIT,
++		.max = MAX_QP,
++		.step_or_mask = 1,
++		.value = 26,
++		.hfi_id = HFI_PROPERTY_CONFIG_VENC_FRAME_QP,
++		.flags = CAP_FLAG_OUTPUT_PORT | CAP_FLAG_DYNAMIC_ALLOWED,
++		.set = iris_set_frame_qp_gen1,
++	},
++	{
++		.cap_id = P_FRAME_QP_H264,
++		.min = MIN_QP_8BIT,
++		.max = MAX_QP,
++		.step_or_mask = 1,
++		.value = 26,
++		.hfi_id = HFI_PROPERTY_CONFIG_VENC_FRAME_QP,
++		.flags = CAP_FLAG_OUTPUT_PORT | CAP_FLAG_DYNAMIC_ALLOWED,
++		.set = iris_set_frame_qp_gen1,
++	},
++	{
++		.cap_id = P_FRAME_QP_HEVC,
++		.min = MIN_QP_8BIT,
++		.max = MAX_QP,
++		.step_or_mask = 1,
++		.value = 26,
++		.hfi_id = HFI_PROPERTY_CONFIG_VENC_FRAME_QP,
++		.flags = CAP_FLAG_OUTPUT_PORT | CAP_FLAG_DYNAMIC_ALLOWED,
++		.set = iris_set_frame_qp_gen1,
++	},
++	{
++		.cap_id = B_FRAME_QP_H264,
++		.min = MIN_QP_8BIT,
++		.max = MAX_QP,
++		.step_or_mask = 1,
++		.value = 26,
++		.hfi_id = HFI_PROPERTY_CONFIG_VENC_FRAME_QP,
++		.flags = CAP_FLAG_OUTPUT_PORT | CAP_FLAG_DYNAMIC_ALLOWED,
++		.set = iris_set_frame_qp_gen1,
++	},
++	{
++		.cap_id = B_FRAME_QP_HEVC,
++		.min = MIN_QP_8BIT,
++		.max = MAX_QP,
++		.step_or_mask = 1,
++		.value = 26,
++		.hfi_id = HFI_PROPERTY_CONFIG_VENC_FRAME_QP,
++		.flags = CAP_FLAG_OUTPUT_PORT | CAP_FLAG_DYNAMIC_ALLOWED,
++		.set = iris_set_frame_qp_gen1,
++	},
+ 	{
+ 		.cap_id = MIN_FRAME_QP_H264,
+ 		.min = MIN_QP_8BIT,
+diff --git a/drivers/media/platform/qcom/iris/iris_hfi_gen1_command.c b/drivers/media/platform/qcom/iris/iris_hfi_gen1_command.c
+index 2a56a59fc321..1274a915e0b5 100644
+--- a/drivers/media/platform/qcom/iris/iris_hfi_gen1_command.c
++++ b/drivers/media/platform/qcom/iris/iris_hfi_gen1_command.c
+@@ -5,6 +5,8 @@
+ 
+ #include <linux/moduleparam.h>
+ #include <linux/of.h>
++#include <linux/math64.h>
++#include <linux/time.h>
+ 
+ #include "iris_hfi_gen1.h"
+ #include "iris_hfi_gen1_defines.h"
+@@ -278,13 +280,17 @@ static int iris_hfi_gen1_queue_input_buffer(struct iris_inst *inst, struct iris_
+ {
+ 	struct hfi_session_empty_buffer_compressed_pkt com_ip_pkt;
+ 	struct hfi_session_empty_buffer_uncompressed_pkt uncom_ip_pkt;
++	u64 timestamp = buf->timestamp;
++
++	if (inst->domain == ENCODER)
++		do_div(timestamp, NSEC_PER_USEC);
+ 
+ 	if (inst->domain == DECODER) {
+ 		com_ip_pkt.shdr.hdr.size = sizeof(struct hfi_session_empty_buffer_compressed_pkt);
+ 		com_ip_pkt.shdr.hdr.pkt_type = HFI_CMD_SESSION_EMPTY_BUFFER;
+ 		com_ip_pkt.shdr.session_id = inst->session_id;
+-		com_ip_pkt.time_stamp_hi = upper_32_bits(buf->timestamp);
+-		com_ip_pkt.time_stamp_lo = lower_32_bits(buf->timestamp);
++		com_ip_pkt.time_stamp_hi = upper_32_bits(timestamp);
++		com_ip_pkt.time_stamp_lo = lower_32_bits(timestamp);
+ 		com_ip_pkt.flags = 0;
+ 		com_ip_pkt.mark_target = 0;
+ 		com_ip_pkt.mark_data = 0;
+@@ -300,8 +306,8 @@ static int iris_hfi_gen1_queue_input_buffer(struct iris_inst *inst, struct iris_
+ 			sizeof(struct hfi_session_empty_buffer_uncompressed_pkt);
+ 		uncom_ip_pkt.shdr.hdr.pkt_type = HFI_CMD_SESSION_EMPTY_BUFFER;
+ 		uncom_ip_pkt.shdr.session_id = inst->session_id;
+-		uncom_ip_pkt.time_stamp_hi = upper_32_bits(buf->timestamp);
+-		uncom_ip_pkt.time_stamp_lo = lower_32_bits(buf->timestamp);
++		uncom_ip_pkt.time_stamp_hi = upper_32_bits(timestamp);
++		uncom_ip_pkt.time_stamp_lo = lower_32_bits(timestamp);
+ 		uncom_ip_pkt.view_id = 0;
+ 		uncom_ip_pkt.flags = buf->flags;
+ 		uncom_ip_pkt.mark_target = 0;
+@@ -494,6 +500,71 @@ static int iris_hfi_gen1_session_drain(struct iris_inst *inst, u32 plane)
+ 	return -EINVAL;
+ }
+ 
++static int
++iris_hfi_gen1_convert_profile_level(struct iris_inst *inst,
++				    struct hfi_profile_level *in,
++				    struct hfi_profile_level *pl)
++{
++	if (inst->domain != ENCODER) {
++		pl->profile = in->profile;
++		pl->level = in->level;
++		return 0;
++	}
++
++	if (inst->codec == V4L2_PIX_FMT_H264) {
++		if (in->level > V4L2_MPEG_VIDEO_H264_LEVEL_5_1)
++			return -EINVAL;
++
++		switch (in->profile) {
++		case V4L2_MPEG_VIDEO_H264_PROFILE_BASELINE:
++			pl->profile = HFI_H264_PROFILE_BASELINE;
++			break;
++		case V4L2_MPEG_VIDEO_H264_PROFILE_CONSTRAINED_BASELINE:
++			pl->profile = HFI_H264_PROFILE_CONSTRAINED_BASE;
++			break;
++		case V4L2_MPEG_VIDEO_H264_PROFILE_MAIN:
++			pl->profile = HFI_H264_PROFILE_MAIN;
++			break;
++		case V4L2_MPEG_VIDEO_H264_PROFILE_HIGH:
++			pl->profile = HFI_H264_PROFILE_HIGH;
++			break;
++		case V4L2_MPEG_VIDEO_H264_PROFILE_STEREO_HIGH:
++			pl->profile = HFI_H264_PROFILE_STEREO_HIGH;
++			break;
++		case V4L2_MPEG_VIDEO_H264_PROFILE_MULTIVIEW_HIGH:
++			pl->profile = HFI_H264_PROFILE_MULTIVIEW_HIGH;
++			break;
++		default:
++			return -EINVAL;
++		}
++		pl->level = BIT(in->level);
++		return 0;
++	}
++
++	if (inst->codec == V4L2_PIX_FMT_HEVC) {
++		if (in->level > V4L2_MPEG_VIDEO_HEVC_LEVEL_6_2)
++			return -EINVAL;
++
++		switch (in->profile) {
++		case V4L2_MPEG_VIDEO_HEVC_PROFILE_MAIN:
++			pl->profile = HFI_HEVC_PROFILE_MAIN;
++			break;
++		case V4L2_MPEG_VIDEO_HEVC_PROFILE_MAIN_10:
++			pl->profile = HFI_HEVC_PROFILE_MAIN10;
++			break;
++		case V4L2_MPEG_VIDEO_HEVC_PROFILE_MAIN_STILL_PICTURE:
++			pl->profile = HFI_HEVC_PROFILE_MAIN_STILL_PIC;
++			break;
++		default:
++			return -EINVAL;
++		}
++		pl->level = BIT(in->level);
++		return 0;
++	}
++
++	return -EINVAL;
++}
++
+ static int
+ iris_hfi_gen1_packet_session_set_property(struct hfi_session_set_property_pkt *packet,
+ 					  struct iris_inst *inst, u32 ptype, void *pdata)
+@@ -600,9 +671,11 @@ iris_hfi_gen1_packet_session_set_property(struct hfi_session_set_property_pkt *p
+ 	}
+ 	case HFI_PROPERTY_PARAM_PROFILE_LEVEL_CURRENT: {
+ 		struct hfi_profile_level *in = pdata, *pl = prop_data;
++		int ret;
+ 
+-		pl->level = in->level;
+-		pl->profile = in->profile;
++		ret = iris_hfi_gen1_convert_profile_level(inst, in, pl);
++		if (ret)
++			return ret;
+ 		if (pl->profile <= 0)
+ 			/* Profile not supported, falling back to high */
+ 			pl->profile = V4L2_MPEG_VIDEO_H264_PROFILE_HIGH;
+@@ -659,6 +732,10 @@ iris_hfi_gen1_packet_session_set_property(struct hfi_session_set_property_pkt *p
+ 		packet->shdr.hdr.size += sizeof(*entropy);
+ 		break;
+ 	}
++	case HFI_PROPERTY_CONFIG_VENC_FRAME_QP:
++		memcpy(prop_data, pdata, sizeof(struct hfi_quantization_v2));
++		packet->shdr.hdr.size += sizeof(struct hfi_quantization_v2);
++		break;
+ 	case HFI_PROPERTY_PARAM_VENC_SESSION_QP_RANGE_V2: {
+ 		struct hfi_quantization_range_v2 *range = prop_data;
+ 		struct hfi_quantization_range_v2 *in = pdata;
+@@ -815,6 +892,14 @@ static int iris_hfi_gen1_set_resolution(struct iris_inst *inst, u32 plane)
+ 		fs.buffer_type = HFI_BUFFER_INPUT;
+ 		fs.width = inst->fmt_src->fmt.pix_mp.width;
+ 		fs.height = inst->fmt_src->fmt.pix_mp.height;
++		/* H.264 firmware requires the aligned input dimensions; HEVC uses the
++		 * visible crop to avoid scaling padding.  The H.264 output stream still
++		 * carries the visible crop from the encoder configuration.
++		 */
++		if (inst->domain == ENCODER && inst->codec == V4L2_PIX_FMT_HEVC) {
++			fs.width = inst->crop.width;
++			fs.height = inst->crop.height;
++		}
+ 
+ 		ret = hfi_gen1_set_property(inst, ptype, &fs, sizeof(fs));
+ 		if (ret)
+@@ -827,6 +912,10 @@ static int iris_hfi_gen1_set_resolution(struct iris_inst *inst, u32 plane)
+ 
+ 	fs.width = inst->fmt_dst->fmt.pix_mp.width;
+ 	fs.height = inst->fmt_dst->fmt.pix_mp.height;
++	if (inst->domain == ENCODER && inst->codec == V4L2_PIX_FMT_HEVC) {
++		fs.width = inst->crop.width;
++		fs.height = inst->crop.height;
++	}
+ 
+ 	return hfi_gen1_set_property(inst, ptype, &fs, sizeof(fs));
+ }
+diff --git a/drivers/media/platform/qcom/iris/iris_hfi_gen1_defines.h b/drivers/media/platform/qcom/iris/iris_hfi_gen1_defines.h
+index 3662d265d956..7d8de0853222 100644
+--- a/drivers/media/platform/qcom/iris/iris_hfi_gen1_defines.h
++++ b/drivers/media/platform/qcom/iris/iris_hfi_gen1_defines.h
+@@ -143,8 +143,19 @@
+ #define HFI_PROPERTY_PARAM_VENC_H264_ENTROPY_CONTROL		0x2005002
+ #define HFI_PROPERTY_PARAM_VENC_H264_DEBLOCK_CONTROL		0x2005003
+ #define HFI_PROPERTY_PARAM_VENC_RATE_CONTROL			0x2005004
++#define HFI_PROPERTY_CONFIG_VENC_FRAME_QP			0x2006012
+ #define HFI_PROPERTY_PARAM_VENC_SESSION_QP_RANGE_V2		0x2005009
+ 
++#define HFI_H264_PROFILE_BASELINE			0x1
++#define HFI_H264_PROFILE_MAIN				0x2
++#define HFI_H264_PROFILE_HIGH				0x4
++#define HFI_H264_PROFILE_STEREO_HIGH			0x8
++#define HFI_H264_PROFILE_MULTIVIEW_HIGH			0x10
++#define HFI_H264_PROFILE_CONSTRAINED_BASE		0x20
++#define HFI_HEVC_PROFILE_MAIN				0x1
++#define HFI_HEVC_PROFILE_MAIN10			0x2
++#define HFI_HEVC_PROFILE_MAIN_STILL_PIC		0x4
++
+ #define HFI_INTRA_REFRESH_NONE			0x1
+ #define HFI_INTRA_REFRESH_CYCLIC		0x2
+ #define HFI_INTRA_REFRESH_ADAPTIVE		0x3
+diff --git a/drivers/media/platform/qcom/iris/iris_hfi_gen1_response.c b/drivers/media/platform/qcom/iris/iris_hfi_gen1_response.c
+index be6741241445..343aa5fe749a 100644
+--- a/drivers/media/platform/qcom/iris/iris_hfi_gen1_response.c
++++ b/drivers/media/platform/qcom/iris/iris_hfi_gen1_response.c
+@@ -7,6 +7,7 @@
+ #include <media/v4l2-mem2mem.h>
+ 
+ #include <linux/of.h>
++#include <linux/time.h>
+ 
+ #include "iris_hfi_gen1.h"
+ #include "iris_hfi_gen1_defines.h"
+@@ -521,7 +522,7 @@ static void iris_hfi_gen1_session_ftb_done(struct iris_inst *inst, void *packet)
+ 			}
+ 		}
+ 	}
+-	buf->timestamp = timestamp_us;
++	buf->timestamp = inst->domain == ENCODER ? timestamp_us * NSEC_PER_USEC : timestamp_us;
+ 
+ 	switch (pic_type) {
+ 	case HFI_GEN1_PICTURE_IDR:
+-- 
+2.43.0
+

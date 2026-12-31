@@ -1,0 +1,49 @@
+From c4af956473a4c4dd1cb57a63500c0ebd1508b652 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Fri, 1 Jan 2027 03:36:29 +0800
+Subject: [PATCH] arm64: dts: qcom: sm8250-lenovo-tb9707f: wire GPU DDR
+ bandwidth votes
+
+The A650 BCM table only takes effect when the GPU OPPs carry opp-peak-kBps and the GPU node has the gfx-mem interconnect path. Without both, a6xx_gmu_build_bw_table() leaves nr_gpu_bws == 1 and a6xx_gmu_scales_bw() stays false, so no BCM votes are sent. Add the seven OPP bandwidth values and the gem_noc/mc_virt interconnect pair, matching ShioUmiusi's TB-9707F DTS.
+
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+---
+ .../arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+index 40cb69a10210..b3632cf97535 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8250-lenovo-tb9707f.dtsi
+@@ -5,6 +5,7 @@
+ 
+ #include <dt-bindings/arm/qcom,ids.h>
+ #include <dt-bindings/clock/qcom,camcc-sm8250.h>
++#include <dt-bindings/interconnect/qcom,icc.h>
+ #include <dt-bindings/media/video-interfaces.h>
+ #include <dt-bindings/phy/phy.h>
+ #include <dt-bindings/regulator/qcom,rpmh-regulator.h>
+@@ -843,7 +844,20 @@ &gpi_dma2 {
+ 	status = "okay";
+ };
+ 
++&gpu_opp_table {
++	opp-670000000 { opp-peak-kBps = <10687500>; };
++	opp-587000000 { opp-peak-kBps = <10687500>; };
++	opp-525000000 { opp-peak-kBps = <6074218>; };
++	opp-490000000 { opp-peak-kBps = <6074218>; };
++	opp-441600000 { opp-peak-kBps = <6074218>; };
++	opp-400000000 { opp-peak-kBps = <6074218>; };
++	opp-305000000 { opp-peak-kBps = <1761718>; };
++};
++
+ &gpu {
++	interconnects = <&gem_noc MASTER_GRAPHICS_3D QCOM_ICC_TAG_ALWAYS
++			 &mc_virt SLAVE_EBI_CH0 QCOM_ICC_TAG_ALWAYS>;
++	interconnect-names = "gfx-mem";
+ 	status = "okay";
+ };
+ 
+-- 
+2.43.0
+

@@ -1,0 +1,52 @@
+From 018ccfc6624e0096f14cd66da2901310225e7e54 Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Fri, 1 Jan 2027 03:36:31 +0800
+Subject: [PATCH] ASoC: qcom: q6asm-dai: roll back prepare on format/read
+ failure
+
+Adapted from ShioUmiusi/TB-9707F_Mainline patch 0050. A failed format block or capture read left routing/stream state allocated, so a later prepare failed with Buffer already allocated. Close routing/stream and unmap memory on the error path, and check q6asm_read() errors.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+---
+ sound/soc/qcom/qdsp6/q6asm-dai.c | 19 ++++++++++++-------
+ 1 file changed, 12 insertions(+), 7 deletions(-)
+
+diff --git a/sound/soc/qcom/qdsp6/q6asm-dai.c b/sound/soc/qcom/qdsp6/q6asm-dai.c
+index e4ab1352660c..9fd10758f33f 100644
+--- a/sound/soc/qcom/qdsp6/q6asm-dai.c
++++ b/sound/soc/qcom/qdsp6/q6asm-dai.c
+@@ -308,17 +308,22 @@ static int q6asm_dai_prepare(struct snd_soc_component *component,
+ 							   prtd->bits_per_sample);
+ 
+ 		/* Queue the buffers */
+-		for (i = 0; i < runtime->periods; i++)
+-			q6asm_read(prtd->audio_client, prtd->stream_id);
+-
++		for (i = 0; i < runtime->periods; i++) {
++			ret = q6asm_read(prtd->audio_client, prtd->stream_id);
++			if (ret < 0)
++				goto format_err;
++		}
+ 	}
+-	if (ret < 0)
++	if (ret < 0) {
+ 		dev_info(dev, "%s: CMD Format block failed\n", __func__);
+-	else
+-		prtd->state = Q6ASM_STREAM_RUNNING;
++		goto format_err;
++	}
++	prtd->state = Q6ASM_STREAM_RUNNING;
+ 
+-	return ret;
++	return 0;
+ 
++format_err:
++	q6routing_stream_close(soc_prtd->dai_link->id, substream->stream);
+ routing_err:
+ 	q6asm_cmd(prtd->audio_client, prtd->stream_id,  CMD_CLOSE);
+ open_err:
+-- 
+2.43.0
+

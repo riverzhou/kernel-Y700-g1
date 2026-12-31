@@ -1,0 +1,77 @@
+From a153185326a310c11112a926b0b758afc10a506b Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Fri, 1 Jan 2027 03:36:30 +0800
+Subject: [PATCH] soundwire: qcom: preserve DT IRQ trigger and check hclk
+
+Adapted from the low-risk hunks of ShioUmiusi/TB-9707F_Mainline patch 0052. Keep the DT IRQ trigger type instead of forcing edge-rising, check clk_prepare_enable() in probe and the IRQ handler, and unwind hclk when the wake IRQ cannot be requested. Local runtime-PM IRQ disable/enable pairing is preserved; the larger SSR notifier rewrite is intentionally not included.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+---
+ drivers/soundwire/qcom.c | 21 +++++++++++++++------
+ 1 file changed, 15 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
+index 267fcb1ccb05..66ca0c2c822e 100644
+--- a/drivers/soundwire/qcom.c
++++ b/drivers/soundwire/qcom.c
+@@ -9,6 +9,7 @@
+ #include <linux/module.h>
+ #include <linux/debugfs.h>
+ #include <linux/of.h>
++#include <linux/irq.h>
+ #include <linux/of_irq.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/regmap.h>
+@@ -718,8 +719,14 @@ static irqreturn_t qcom_swrm_irq_handler(int irq, void *dev_id)
+ 	u32 value, intr_sts, intr_sts_masked, slave_status;
+ 	u32 i;
+ 	int devnum;
+-	int ret = IRQ_HANDLED;
+-	clk_prepare_enable(ctrl->hclk);
++	int ret, rc;
++
++	rc = clk_prepare_enable(ctrl->hclk);
++	if (rc) {
++		dev_err_ratelimited(ctrl->dev, "failed to enable hclk: %d\n", rc);
++		return IRQ_NONE;
++	}
++	ret = IRQ_HANDLED;
+ 
+ 	ctrl->reg_read(ctrl, ctrl->reg_layout[SWRM_REG_INTERRUPT_STATUS],
+ 		       &intr_sts);
+@@ -1627,7 +1634,9 @@ static int qcom_swrm_probe(struct platform_device *pdev)
+ 		goto err_init;
+ 	}
+ 
+-	clk_prepare_enable(ctrl->hclk);
++	ret = clk_prepare_enable(ctrl->hclk);
++	if (ret)
++		goto err_init;
+ 
+ 	ctrl->dev = dev;
+ 	dev_set_drvdata(&pdev->dev, ctrl);
+@@ -1666,8 +1675,8 @@ static int qcom_swrm_probe(struct platform_device *pdev)
+ 
+ 	ret = devm_request_threaded_irq(dev, ctrl->irq, NULL,
+ 					qcom_swrm_irq_handler,
+-					IRQF_TRIGGER_RISING |
+-					IRQF_ONESHOT,
++					(irq_get_trigger_type(ctrl->irq) ?:
++					 IRQF_TRIGGER_RISING) | IRQF_ONESHOT,
+ 					"soundwire", ctrl);
+ 	if (ret) {
+ 		dev_err(dev, "Failed to request soundwire irq\n");
+@@ -1682,7 +1691,7 @@ static int qcom_swrm_probe(struct platform_device *pdev)
+ 						"swr_wake_irq", ctrl);
+ 		if (ret) {
+ 			dev_err(dev, "Failed to request soundwire wake irq\n");
+-			goto err_init;
++			goto err_clk;
+ 		}
+ 	}
+ 
+-- 
+2.43.0
+

@@ -1,0 +1,30 @@
+From 4ed698dfa2e02d007d54f790a68bb9208ca550a3 Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Fri, 1 Jan 2027 03:36:30 +0800
+Subject: [PATCH] ASoC: cs35l45: clear preload state before component removal
+
+Adapted from ShioUmiusi/TB-9707F_Mainline patch 0060. DAPM shutdown can power down the DSP before component removal; clear the stale preloaded flag before wm_adsp2_component_remove().
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+---
+ sound/soc/codecs/cs35l45.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/sound/soc/codecs/cs35l45.c b/sound/soc/codecs/cs35l45.c
+index f0e560f412ce..792481d3aa5c 100644
+--- a/sound/soc/codecs/cs35l45.c
++++ b/sound/soc/codecs/cs35l45.c
+@@ -908,6 +908,8 @@ static void cs35l45_component_remove(struct snd_soc_component *component)
+ {
+ 	struct cs35l45_private *cs35l45 = snd_soc_component_get_drvdata(component);
+ 
++	/* DAPM shutdown may have powered down the DSP before remove. */
++	cs35l45->dsp.preloaded = false;
+ 	wm_adsp2_component_remove(&cs35l45->dsp, component);
+ }
+ 
+-- 
+2.43.0
+

@@ -1,0 +1,33 @@
+From 442109fafbd0061c7cbadddb10d9afdd072ef506 Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Fri, 1 Jan 2027 03:36:32 +0800
+Subject: [PATCH] remoteproc: qcom_q6v5_pas: keep mappings on shutdown failure
+
+Adapted from the remoteproc lifetime hunk of ShioUmiusi/TB-9707F_Mainline patch 0071. If qcom_pas_shutdown() fails, rproc_stop() keeps the device prepared; do not tell AOSS the image is offline or unmap its carveouts. Return the error immediately.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+---
+ drivers/remoteproc/qcom_q6v5_pas.c | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/remoteproc/qcom_q6v5_pas.c b/drivers/remoteproc/qcom_q6v5_pas.c
+index a005546c265d..fc40bdbf8400 100644
+--- a/drivers/remoteproc/qcom_q6v5_pas.c
++++ b/drivers/remoteproc/qcom_q6v5_pas.c
+@@ -416,8 +416,10 @@ static int qcom_pas_stop(struct rproc *rproc)
+ 	if (ret && pas->decrypt_shutdown)
+ 		ret = qcom_pas_shutdown_poll_decrypt(pas);
+ 
+-	if (ret)
++	if (ret) {
+ 		dev_err(pas->dev, "failed to shutdown: %d\n", ret);
++		return ret;
++	}
+ 
+ 	if (pas->dtb_pas_id) {
+ 		dtb_ret = qcom_pas_shutdown(pas->dtb_pas_id);
+-- 
+2.43.0
+

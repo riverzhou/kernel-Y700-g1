@@ -1,4 +1,24 @@
-# 全量内核补丁与配置审计（Y700 r13，含 r12/r11/r10/r9/r8 审计历史）
+# 全量内核补丁与配置审计（Y700 r14，含 r13/r12/r11/r10/r9/r8 审计历史）
+
+> **2027-01-01 r14 定版**：内核源码分支/tag `y700-7.3.11-r14`，commit
+> `442109fafbd0061c7cbadddb10d9afdd072ef506`（父 `f530ee4ce829` = r13 内核基线）；
+> 唯一正式配置 `kernel/config/y700-r14.config`（`CONFIG_LOCALVERSION="-y700-r14"`、
+> `CONFIG_FUSE_FS=y`，无 DEBUG_INFO/DEBUG_FS）；正式 boot
+> `artifacts/boot/boot-y700-7.3.11-r14.img`，32,784,384 B，SHA256
+> `62b1c877819c707f4fcf5d01b729450f7e2cd28519abb55cd07f70bfff711ab4`；Image gz SHA256 `71bce67c44073e1921562899d90c1e5d68f2aa4cfecdac89a3a025f76b2b0849`；DTB SHA256
+> `75e63c95acc54e89dab599bf24ae582aa8fb9d1a21cfa586a1e72cb9a08244aa`。
+> r14 完成 ShioUmiusi/TB-9707F_Mainline 全部 70 个补丁的源码级深审，新增 11 个
+> 维护补丁（`0120`–`0130`）：camcc runtime PM、GPU BCM 的 OPP/interconnect DTS
+> 前提、Iris Gen1 编码器 profile/level/timestamp/crop/QP 修复、CS35L45 preload
+> clear、SoundWire IRQ trigger/hclk、q6core 假 ready、q6afe vote handle、
+> q6asm prepare 回滚、q6afe-dai shutdown 顺序、双 CS35L45 codec 配置、FastRPC
+> buffer/device 生命周期和 qcom_pas_stop 失败保护。`patches/` 现为
+> **117 个有效补丁 + 9 个历史归档**；117/117 有效补丁的 patch-id 与最终树提交匹配。
+> 构建保持 `CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y`（O2）+ ThinLTO，并增加
+> `-march=armv8.2-a+fp16+dotprod+lse+rcpc -mno-outline-atomics`；`-mtune=cortex-a77`
+> 实测回退 CPU7 syscall 路径，已拒绝。详细评估与测试见
+> [shio-review-2027-01-01.md](shio-review-2027-01-01.md)。
+> 以下保留 r13/r12/r11/r10/r9/r8 审计历史。
 
 > **2027-01-01 r13 定版**：内核源码分支/tag `y700-7.3.11-r13`，commit
 > `f530ee4ce82954338abbfc0dd1f7c77eddf340fc`（父 `729af9bf0bc4` = r12 内核基线）；

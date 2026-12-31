@@ -6157,3 +6157,59 @@ SAMPLE_DONE 07:07:37
   docs/patch-config-audit、patches/README 已更新到 r13；历史 r12/r11 记录保留。
   仍未解决：SoC 级深睡（AOSD/CXSD/DDR）未达到、未在电池上测量本轮 s2idle
   平均电流、部分社区大补丁未吸收、45W PPS/GPS 硬件限制不变。
+
+### 2027-01-01 r14：Shio 全补丁深审、GPU/Iris 修复与 ARMv8.2 ISA 优化
+
+- **Shio 全量深审**：对 ShioUmiusi/TB-9707F_Mainline（HEAD `d3ce776`，2026-12-28）
+  的全部 70 个补丁（`0001`–`0003`、`0005`–`0071`）逐个做 patch-id 映射和源码级
+  复核。已在树/等价的补丁不再重复；新增 11 个本地补丁（`0120`–`0130`）：
+  - `0120` camcc runtime PM + 去掉相机 GDSC 永久 critical 时钟（Shio 0057）；
+  - `0121` GPU DDR BCM 前提：`gpu_opp_table` 7 个 OPP 的 `opp-peak-kBps` 与
+    `&gpu` 的 `gfx-mem` interconnects。此前 r13 虽已吸收 0110 A650 BCM 列表，
+    但缺少这两项 DTS 前提，`nr_gpu_bws==1`、BCM 从未真正生效；
+  - `0122` Iris Gen1 编码器修复：profile/level 参数越界与 HFI 值转换、时间戳、
+    HEVC visible crop、header/prepend/force-keyframe/QP 控制；H.264 输入必须用
+    对齐尺寸（1080→1088 由固件/驱动处理，显式 crop 仅用于 HEVC）；
+  - `0123`–`0128`：CS35L45 preload clear、SoundWire DT IRQ trigger/hclk、
+    q6core 假 ready、q6afe vote handle 生命周期、q6asm prepare 回滚、
+    q6afe-dai shutdown 顺序、双 CS35L45 codec 配置；
+  - `0129`–`0130`：FastRPC DMA buffer/device 引用生命周期、qcom_pas_stop 失败时
+    不提前 unmapping/通知 AOSS。
+- **明确不吸收**：0049 Halo DSP（缺 `cirrus/tb9707f-speakers.bin` 与 6 个
+  fast_switch 固件、UCM/DT 配置，替换 wm_adsp2 风险大）；0050 完整 2811 行
+  APR/Q6/LPASS 重构（需 ADSP SSR 压测）；0052 SSR notifier/adsp_down（与本地
+  runtime-PM IRQ 配对冲突）；0058/0062 OV13B10 2-lane 相机栈（本地 4-lane 更强）；
+  0059/0071 完整 fixed-heap WIP（依赖 next-20261215）；0067 decoder/P010/drain
+  （本地更强）；0042 rate-open 与本地 48k 上限冲突。完整理由见
+  [shio-review-2027-01-01.md](shio-review-2027-01-01.md)。
+- **CPU ISA 实验**：保持 `CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y`（O2）+ ThinLTO，
+  设备两簇均支持 `fp asimd evtstrm aes pmull sha1 sha2 crc32 atomics fphp
+  asimdhp cpuid asimdrdm lrcpc dcpop asimddp`。3 次中位数、performance governor：
+  - r13 基线：CPU7 getpid 130.9ns、open+close 708.3ns、sched_yield 236.0ns、
+    mmap 1711ns；CPU0 pipe 616MB/s。
+  - ISA1（`-march=armv8.2-a+fp16+dotprod+lse+rcpc -mtune=cortex-a77
+    -mno-outline-atomics`）：CPU7 getpid 173.6ns、open 803.7ns、sched_yield
+    276.3ns，明显回退，拒绝。
+  - ISA2（同上但去掉 `-mtune=cortex-a77`）：CPU7 getpid 131.5ns、open 709.0ns、
+    sched_yield 235.8ns、mmap 1701ns；CPU0 pipe 737.7MB/s，持平略优，采用。
+  - 未用 `-mcpu=cortex-a77`、未用 O3。正式 `scripts/build_boot.sh` 默认带
+    `Y700_KCFLAGS="-march=armv8.2-a+fp16+dotprod+lse+rcpc -mno-outline-atomics"`。
+- **r14 测试镜像验证**（`7.3.11-y700-r14 #3`，boot SHA256
+  `b510bd7f7974abd6a22e5843fcd322a3643b06f86d52a036ec5a67b6e517ce6b`）：r13 基线
+  H.264 720p/1080p、HEVC 1080p 编码均失败；r14 修复后 H.264 720p/1080p 与 HEVC
+  720p/1080p 编码全部 rc=0，VA-API H.264 640×368 48 帧解码 0 错误；前后摄
+  `y700-cam snapshot` 成功（后摄 4208×3120、前摄 3264×2448）；48k/96k 采集、
+  44.1k/48k 播放及连续 5 次播放、休眠后采集/播放均 rc=0；5 轮 `rtcwake -m mem -s 5`
+  全部成功（`success=5 fail=0`），每轮 PCIe 重新上电、ath11k 重载并自动重连，
+  显示/蓝牙/传感器/音频恢复；`systemctl --failed` 0；GPU GMU 固件加载、DTB
+  `opp-peak-kBps` 与 `gfx-mem` 已确认存在；无新增真实 WARNING/Call trace/BUG/Oops/
+  DRM_ERROR/NVT timeout。已知限制：VA-API H.264 显式 `-level 4.0` 被用户态
+  `iris-vaapi` 拒绝（默认 level 可编码）；两条 `qcom-camss ... -32` 为手动
+  错误配置管线所致，正常 `y700-cam` 路径成功。
+- **r14 正式化**：内核源码 branch/tag `y700-7.3.11-r14`，commit
+  `442109fafbd0061c7cbadddb10d9afdd072ef506`；唯一正式配置
+  `kernel/config/y700-r14.config`（旧 `y700-r13.config` 删除）；`scripts/build_boot.sh`
+  更新为 r14 配置/产物并默认启用 ISA flags；`patches/` 为 **117 个有效补丁 + 9 个
+  历史归档**。正式镜像 `artifacts/boot/boot-y700-7.3.11-r14.img`，32,784,384 B，
+  SHA256 `62b1c877819c707f4fcf5d01b729450f7e2cd28519abb55cd07f70bfff711ab4`；Image gz SHA256 `71bce67c44073e1921562899d90c1e5d68f2aa4cfecdac89a3a025f76b2b0849`；DTB SHA256
+  `75e63c95acc54e89dab599bf24ae582aa8fb9d1a21cfa586a1e72cb9a08244aa`。正式镜像实机验证：`正式内核 `7.3.11-y700-r14 #1` 启动，`boot_a` 回读 SHA256 与正式镜像一致；`systemctl --failed` 0；DSI connected / DPMS On、brightness=1234、LCD bias enabled；48 kHz S16_LE 采集、96 kHz S32_LE 采集、44.1/48 kHz 播放均 rc=0；VA-API H.264 640×368 48 帧解码 0 错误；H.264 720p/1080p、HEVC 720p/1080p 编码均 rc=0（HEVC 1080p 另手动验证 rc=0）；`y700-cam snapshot` 前后摄均 rc=0；5 轮 `rtcwake -m mem -s 5` 全部成功（`success=5 fail=0`），每轮 PCIe 重新上电、ath11k 重载并自动重连 WiFi，显示/蓝牙/传感器/音频恢复；无新增真实 WARNING/Call trace/BUG/Oops/DRM_ERROR/NVT timeout；测试后亮度 1234、DPMS On。`。

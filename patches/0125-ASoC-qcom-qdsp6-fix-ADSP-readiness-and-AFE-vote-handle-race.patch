@@ -1,0 +1,197 @@
+From 0aa8fe7ac4555e261aac2c85334013fd1966a3b9 Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Fri, 1 Jan 2027 03:36:30 +0800
+Subject: [PATCH] ASoC: qcom: qdsp6: fix ADSP readiness and AFE vote handle
+ race
+
+Adapted from ShioUmiusi/TB-9707F_Mainline patches 0050/0044. The readiness check initialized get_state_supported to false and then treated a timeout as unsupported, so a non-responsive ADSP still looked ready. Only an explicit ADSP_EUNSUPPORTED reply enables the legacy fallback now. In q6afe, wait for the dedicated VOTE response carrying the handle, handle DEVOTE basic responses and capture the vote handle while the AFE lock is held; check payload sizes and probe readiness before reading service API info.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+---
+ sound/soc/qcom/qdsp6/q6afe.c  | 34 +++++++++++++++++++++++-----------
+ sound/soc/qcom/qdsp6/q6core.c | 14 +++++++++++---
+ 2 files changed, 34 insertions(+), 14 deletions(-)
+
+diff --git a/sound/soc/qcom/qdsp6/q6afe.c b/sound/soc/qcom/qdsp6/q6afe.c
+index aaf60beab2bd..5dba5ff1b33c 100644
+--- a/sound/soc/qcom/qdsp6/q6afe.c
++++ b/sound/soc/qcom/qdsp6/q6afe.c
+@@ -1019,6 +1019,8 @@ static int q6afe_callback(struct apr_device *adev, const struct apr_resp_pkt *da
+ 	switch (hdr->opcode) {
+ 	case APR_BASIC_RSP_RESULT: {
+ 		res = data->payload;
++		if (data->payload_size < sizeof(*res))
++			return -EINVAL;
+ 		if (res->status) {
+ 			dev_err(afe->dev, "cmd = 0x%x returned error = 0x%x\n",
+ 				res->opcode, res->status);
+@@ -1039,11 +1041,17 @@ static int q6afe_callback(struct apr_device *adev, const struct apr_resp_pkt *da
+ 			}
+ 			break;
+ 		case AFE_CMD_REMOTE_LPASS_CORE_HW_VOTE_REQUEST:
++			/* Wait for the dedicated response that carries the handle. */
++			if (!res->status)
++				break;
+ 			afe->result.opcode = AFE_CMD_RSP_REMOTE_LPASS_CORE_HW_VOTE_REQUEST;
+ 			afe->result.status = res->status;
+ 			wake_up(&afe->wait);
+ 			break;
+ 		case AFE_CMD_REMOTE_LPASS_CORE_HW_DEVOTE_REQUEST:
++			afe->result.opcode = res->opcode;
++			afe->result.status = res->status;
++			wake_up(&afe->wait);
+ 			break;
+ 		default:
+ 			dev_err(afe->dev, "Unknown cmd 0x%x\n",	res->opcode);
+@@ -1052,6 +1060,8 @@ static int q6afe_callback(struct apr_device *adev, const struct apr_resp_pkt *da
+ 	}
+ 		break;
+ 	case AFE_CMD_RSP_REMOTE_LPASS_CORE_HW_VOTE_REQUEST:
++		if (data->payload_size < sizeof(*vote_res))
++			return -EINVAL;
+ 		vote_res = data->payload;
+ 		afe->result.opcode = hdr->opcode;
+ 		afe->result.status = 0;
+@@ -1082,7 +1092,8 @@ int q6afe_get_port_id(int index)
+ EXPORT_SYMBOL_GPL(q6afe_get_port_id);
+ 
+ static int afe_apr_send_pkt(struct q6afe *afe, struct apr_pkt *pkt,
+-			    struct q6afe_port *port, uint32_t rsp_opcode)
++			    struct q6afe_port *port, uint32_t rsp_opcode,
++			    u32 *vote_handle)
+ {
+ 	wait_queue_head_t *wait;
+ 	struct aprv2_ibasic_rsp_result_t *result;
+@@ -1117,6 +1128,8 @@ static int afe_apr_send_pkt(struct q6afe *afe, struct apr_pkt *pkt,
+ 		ret = -EINVAL;
+ 	} else {
+ 		ret = 0;
++		if (vote_handle)
++			*vote_handle = afe->vote_result;
+ 	}
+ 
+ err:
+@@ -1162,7 +1175,7 @@ static int q6afe_set_param(struct q6afe *afe, struct q6afe_port *port,
+ 	pdata->param_id = param_id;
+ 	pdata->param_size = psize;
+ 
+-	ret = afe_apr_send_pkt(afe, pkt, port, AFE_SVC_CMD_SET_PARAM);
++	ret = afe_apr_send_pkt(afe, pkt, port, AFE_SVC_CMD_SET_PARAM, NULL);
+ 	if (ret)
+ 		dev_err(afe->dev, "AFE set params failed %d\n", ret);
+ 
+@@ -1215,7 +1228,7 @@ static int q6afe_port_set_param_v2(struct q6afe_port *port, void *data,
+ 	pdata->param_id = param_id;
+ 	pdata->param_size = psize;
+ 
+-	ret = afe_apr_send_pkt(afe, pkt, port, AFE_PORT_CMD_SET_PARAM_V2);
++	ret = afe_apr_send_pkt(afe, pkt, port, AFE_PORT_CMD_SET_PARAM_V2, NULL);
+ 	if (ret)
+ 		dev_err(afe->dev, "AFE enable for port 0x%x failed %d\n",
+ 		       port_id, ret);
+@@ -1362,7 +1375,7 @@ int q6afe_port_stop(struct q6afe_port *port)
+ 	stop->port_id = port_id;
+ 	stop->reserved = 0;
+ 
+-	ret = afe_apr_send_pkt(afe, pkt, port, AFE_PORT_CMD_DEVICE_STOP);
++	ret = afe_apr_send_pkt(afe, pkt, port, AFE_PORT_CMD_DEVICE_STOP, NULL);
+ 	if (ret)
+ 		dev_err(afe->dev, "AFE close failed %d\n", ret);
+ 
+@@ -1765,7 +1778,7 @@ int q6afe_port_start(struct q6afe_port *port)
+ 
+ 	start->port_id = port_id;
+ 
+-	ret = afe_apr_send_pkt(afe, pkt, port, AFE_PORT_CMD_DEVICE_START);
++	ret = afe_apr_send_pkt(afe, pkt, port, AFE_PORT_CMD_DEVICE_START, NULL);
+ 	if (ret)
+ 		dev_err(afe->dev, "AFE enable for port 0x%x failed %d\n",
+ 			port_id, ret);
+@@ -1969,11 +1982,10 @@ int q6afe_vote_lpass_core_hw(struct device *dev, uint32_t hw_block_id,
+ 			sizeof(vote_cfg->client_name));
+ 
+ 	ret = afe_apr_send_pkt(afe, pkt, NULL,
+-			       AFE_CMD_RSP_REMOTE_LPASS_CORE_HW_VOTE_REQUEST);
++			       AFE_CMD_RSP_REMOTE_LPASS_CORE_HW_VOTE_REQUEST,
++			       client_handle);
+ 	if (ret)
+ 		dev_err(afe->dev, "AFE failed to vote (%d)\n", hw_block_id);
+-	else
+-		*client_handle = afe->vote_result;
+ 
+ 	return ret;
+ }
+@@ -1988,6 +2000,9 @@ static int q6afe_probe(struct apr_device *adev)
+ 	if (!afe)
+ 		return -ENOMEM;
+ 
++	if (!q6core_is_adsp_ready())
++		return -EPROBE_DEFER;
++
+ 	q6core_get_svc_api_info(adev->svc_id, &afe->ainfo);
+ 	afe->apr = adev;
+ 	mutex_init(&afe->lock);
+@@ -1998,9 +2013,6 @@ static int q6afe_probe(struct apr_device *adev)
+ 
+ 	dev_set_drvdata(dev, afe);
+ 
+-	if (!q6core_is_adsp_ready())
+-		return -EPROBE_DEFER;
+-
+ 	return devm_of_platform_populate(dev);
+ }
+ 
+diff --git a/sound/soc/qcom/qdsp6/q6core.c b/sound/soc/qcom/qdsp6/q6core.c
+index 48825756a7ab..aeb65d50e7e5 100644
+--- a/sound/soc/qcom/qdsp6/q6core.c
++++ b/sound/soc/qcom/qdsp6/q6core.c
+@@ -10,6 +10,7 @@
+ #include <linux/of.h>
+ #include <linux/of_platform.h>
+ #include <linux/jiffies.h>
++#include <linux/delay.h>
+ #include <linux/soc/qcom/apr.h>
+ #include "q6core.h"
+ #include "q6dsp-errno.h"
+@@ -209,7 +210,10 @@ static bool __q6core_is_adsp_ready(struct q6core *core)
+ 	struct apr_pkt pkt;
+ 	int rc;
+ 
+-	core->get_state_supported = false;
++	/* Only an explicit ADSP_EUNSUPPORTED reply enables legacy fallback. */
++	core->get_state_supported = true;
++	core->avcs_state = 0;
++	core->resp_received = false;
+ 
+ 	pkt.hdr.hdr_field = APR_HDR_FIELD(APR_MSG_TYPE_SEQ_CMD,
+ 				      APR_HDR_LEN(APR_HDR_SIZE), APR_PKT_VER);
+@@ -217,8 +221,10 @@ static bool __q6core_is_adsp_ready(struct q6core *core)
+ 	pkt.hdr.opcode = AVCS_CMD_ADSP_EVENT_GET_STATE;
+ 
+ 	rc = apr_send_pkt(adev, &pkt);
+-	if (rc < 0)
++	if (rc < 0) {
++		usleep_range(5000, 10000);
+ 		return false;
++	}
+ 
+ 	rc = wait_event_timeout(core->wait, (core->resp_received),
+ 				msecs_to_jiffies(Q6_READY_TIMEOUT_MS));
+@@ -227,9 +233,11 @@ static bool __q6core_is_adsp_ready(struct q6core *core)
+ 
+ 		if (core->avcs_state)
+ 			return true;
++	} else {
++		core->resp_received = false;
+ 	}
+ 
+-	/* assume that the adsp is up if we not support this command */
++	/* assume that the adsp is up only if it says the command is unsupported */
+ 	if (!core->get_state_supported)
+ 		return true;
+ 
+-- 
+2.43.0
+

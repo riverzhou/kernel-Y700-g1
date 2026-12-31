@@ -1,11 +1,13 @@
-# Y700 维护补丁清单（Y700 r13，Linux 7.3.11）
+# Y700 维护补丁清单（Y700 r14，Linux 7.3.11）
 
-当前正式版本：**Y700 r13**（tag `y700-7.3.11-r13`）。
-内核：`7.3.11-y700-r13 #1`；WSL 源码分支/tag `y700-7.3.11-r13`，
-commit `f530ee4ce82954338abbfc0dd1f7c77eddf340fc`（父提交 `729af9bf0bc4` = r12 内核基线）。
-正式配置：`kernel/config/y700-r13.config`（唯一正式配置，`CONFIG_LOCALVERSION="-y700-r13"`）。
-正式 boot：`artifacts/boot/boot-y700-7.3.11-r13.img`（32,776,192 B），SHA256
-`7b3bc7f756c463eae5ede4cd979846ddd953e1e273b2e85262efb08f67b91563`；Image gz SHA256 `79d2565fc9caeba89c79a3411191311bbb5a8d873481014dead6d3322e4c5562`；DTB SHA256 `ec644a778e8af37fb393e93566889dc3311b6bb038af674dc79d5e0fe9686323`。
+当前正式版本：**Y700 r14**（tag `y700-7.3.11-r14`）。
+内核：`7.3.11-y700-r14 #1`；WSL 源码分支/tag `y700-7.3.11-r14`，
+commit `442109fafbd0061c7cbadddb10d9afdd072ef506`（父 `f530ee4ce829` = r13 内核基线）。
+正式配置：`kernel/config/y700-r14.config`（唯一正式配置，`CONFIG_LOCALVERSION="-y700-r14"`）。
+构建参数：`CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y`（O2）+ ThinLTO，并启用
+`-march=armv8.2-a+fp16+dotprod+lse+rcpc -mno-outline-atomics`。
+正式 boot：`artifacts/boot/boot-y700-7.3.11-r14.img`（32,784,384 B），SHA256
+`62b1c877819c707f4fcf5d01b729450f7e2cd28519abb55cd07f70bfff711ab4`；Image gz SHA256 `71bce67c44073e1921562899d90c1e5d68f2aa4cfecdac89a3a025f76b2b0849`；DTB SHA256 `75e63c95acc54e89dab599bf24ae582aa8fb9d1a21cfa586a1e72cb9a08244aa`。
 正式 cmdline 额外参数：
 `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1 pcie_port_pm=force fw_devlink.sync_state=timeout`。
 
@@ -17,13 +19,14 @@ commit `f530ee4ce82954338abbfc0dd1f7c77eddf340fc`（父提交 `729af9bf0bc4` = r
 
 ## 目录与统计
 
-- 当前有效补丁：**106 个 `.patch`**（`patches/*.patch`）。
+- 当前有效补丁：**117 个 `.patch`**（`patches/*.patch`）。
   - `0001`–`0048`：ShioUmiusi 基础移植系列，46 个有效（`0019`/`0027` 已归档）。
   - `0049`–`0094`：Y700 本项目系列，35 个有效（`0070`–`0075`、`0091` 已归档；
     `0089a`/`0089b` 两个文件分别对应固件重载与 0xFE 复位）。
   - `0095`–`0119`：2026-12-30/2027-01-01 吸收的上游与社区补丁，25 个。
+  - `0120`–`0130`：2027-01-01 深审 Shio 后吸收/适配的补丁，11 个。
 - 历史归档：`patches/historical/`，9 个 `.patch`。
-- 作者统计：River Zhou 41、ShioUmiusi 30、Jiekai He 21、Nioctris 4、其余上游作者 10。
+- 作者统计：River Zhou 43、ShioUmiusi 39、Jiekai He 21、Nioctris 4、其余上游作者 10。
 - 用户态补丁仍在 `patches/userspace/`，不计入内核补丁数量。
 
 ## r13 重整记录
@@ -44,6 +47,30 @@ commit `f530ee4ce82954338abbfc0dd1f7c77eddf340fc`（父提交 `729af9bf0bc4` = r
   来源说明和本地适配说明；未改变原提交的 `From:`/`Signed-off-by:` 归属。
   其中 `0114`/`0115` 保留 ShioUmiusi 原始 header（原 patch 未带 `Signed-off-by`，
   未擅自补签）；其余 River 作者补丁均带 River Zhou 的 `Signed-off-by`。
+
+## r14 吸收 Shio 改进（0120–0130）
+
+r14 对 ShioUmiusi/TB-9707F_Mainline 的 0001–0071 全部补丁做了 patch-id 与源码级复核，
+吸收以下低风险/高价值修复；完整评估、未吸收项理由和 CPU ISA 实验见
+[docs/shio-review-2027-01-01.md](../docs/shio-review-2027-01-01.md)。
+
+| Patch | Subject | Author |
+|---|---|---|
+| [0120](0120-clk-qcom-camcc-sm8250-add-runtime-PM-and-keep-camera-GDSC-clock-on.patch) | clk: qcom: camcc-sm8250: add runtime PM and keep camera GDSC clock on | ShioUmiusi <i@seaslug.moe> |
+| [0121](0121-arm64-dts-qcom-sm8250-lenovo-tb9707f-wire-GPU-DDR-bandwidth-votes.patch) | arm64: dts: qcom: sm8250-lenovo-tb9707f: wire GPU DDR bandwidth votes | River Zhou <riverzhou2000@163.com> |
+| [0122](0122-media-iris-fix-Gen1-encoder-profile-level-timestamps-crop-and-controls.patch) | media: iris: fix Gen1 encoder profile/level, timestamps, crop and controls | River Zhou <riverzhou2000@163.com> |
+| [0123](0123-ASoC-cs35l45-clear-preload-state-before-component-removal.patch) | ASoC: cs35l45: clear preload state before component removal | ShioUmiusi <i@seaslug.moe> |
+| [0124](0124-soundwire-qcom-preserve-DT-IRQ-trigger-and-check-hclk.patch) | soundwire: qcom: preserve DT IRQ trigger and check hclk | ShioUmiusi <i@seaslug.moe> |
+| [0125](0125-ASoC-qcom-qdsp6-fix-ADSP-readiness-and-AFE-vote-handle-race.patch) | ASoC: qcom: qdsp6: fix ADSP readiness and AFE vote handle race | ShioUmiusi <i@seaslug.moe> |
+| [0126](0126-ASoC-qcom-q6asm-dai-roll-back-prepare-on-format-read-failure.patch) | ASoC: qcom: q6asm-dai: roll back prepare on format/read failure | ShioUmiusi <i@seaslug.moe> |
+| [0127](0127-ASoC-qcom-q6afe-dai-stop-AFE-port-before-releasing-IBIT.patch) | ASoC: qcom: q6afe-dai: stop AFE port before releasing IBIT | ShioUmiusi <i@seaslug.moe> |
+| [0128](0128-ASoC-qcom-sm8250-configure-all-codec-DAIs-and-clean-up-jack.patch) | ASoC: qcom: sm8250: configure all codec DAIs and clean up jack | ShioUmiusi <i@seaslug.moe> |
+| [0129](0129-misc-fastrpc-keep-DMA-handle-and-device-reference-across-teardown.patch) | misc: fastrpc: keep DMA handle and device reference across teardown | ShioUmiusi <i@seaslug.moe> |
+| [0130](0130-remoteproc-qcom_q6v5_pas-keep-mappings-on-shutdown-failure.patch) | remoteproc: qcom_q6v5_pas: keep mappings on shutdown failure | ShioUmiusi <i@seaslug.moe> |
+
+其中 `0121` 补齐了已吸收 A650 BCM 补丁缺失的 GPU OPP/interconnect DTS 前提；
+`0122` 修复 Gen1 Iris 编码器的 profile/level 越界、时间戳、crop、header/QP 控制；
+其余为 Shio 0042/0044/0045/0050/0052/0059/0060/0071 的低风险子集。
 
 ## 本轮新增/吸收补丁（0095–0119）
 

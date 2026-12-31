@@ -1,0 +1,83 @@
+From 8b14ce0f5340e817f77025594ae7040ff09db346 Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Fri, 1 Jan 2027 03:36:32 +0800
+Subject: [PATCH] misc: fastrpc: keep DMA handle and device reference across
+ teardown
+
+Adapted from the buffer lifetime hunk of ShioUmiusi/TB-9707F_Mainline patches 0059/0071. Store the original DMA handle in fastrpc_buf and hold a device reference until fastrpc_buf_free(), instead of reaching through buf->fl->cctx after the channel/user may have been torn down. This avoids a use-after-free when a kworker frees a buffer after rpmsg remove and of_platform_depopulate().
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+---
+ drivers/misc/fastrpc.c | 17 ++++++++++-------
+ 1 file changed, 10 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/misc/fastrpc.c b/drivers/misc/fastrpc.c
+index 2d68829e82c2..087eddefbdb2 100644
+--- a/drivers/misc/fastrpc.c
++++ b/drivers/misc/fastrpc.c
+@@ -227,6 +227,7 @@ struct fastrpc_buf {
+ 	struct device *dev;
+ 	void *virt;
+ 	dma_addr_t dma_addr;
++	dma_addr_t dma_handle;
+ 	u64 size;
+ 	/* Lock for dma buf attachments */
+ 	struct mutex lock;
+@@ -478,8 +479,8 @@ static void fastrpc_buf_free(struct fastrpc_buf *buf)
+ 	if (!buf)
+ 		return;
+ 
+-	dma_free_coherent(buf->dev, buf->size, buf->virt,
+-			  fastrpc_ipa_to_dma_addr(buf->fl->cctx, buf->dma_addr));
++	dma_free_coherent(buf->dev, buf->size, buf->virt, buf->dma_handle);
++	put_device(buf->dev);
+ 	kfree(buf);
+ }
+ 
+@@ -499,17 +500,20 @@ static int __fastrpc_buf_alloc(struct fastrpc_user *fl, struct device *dev,
+ 	buf->fl = fl;
+ 	buf->virt = NULL;
+ 	buf->dma_addr = 0;
++	buf->dma_handle = 0;
+ 	buf->size = size;
+-	buf->dev = dev;
++	buf->dev = get_device(dev);
+ 	buf->raddr = 0;
+ 
+-	buf->virt = dma_alloc_coherent(dev, buf->size, &buf->dma_addr,
++	buf->virt = dma_alloc_coherent(dev, buf->size, &buf->dma_handle,
+ 				       GFP_KERNEL);
+ 	if (!buf->virt) {
++		put_device(buf->dev);
+ 		mutex_destroy(&buf->lock);
+ 		kfree(buf);
+ 		return -ENOMEM;
+ 	}
++	buf->dma_addr = buf->dma_handle;
+ 
+ 	*obuf = buf;
+ 
+@@ -882,8 +886,7 @@ static int fastrpc_dma_buf_attach(struct dma_buf *dmabuf,
+ 		return -ENOMEM;
+ 
+ 	ret = dma_get_sgtable(buffer->dev, &a->sgt, buffer->virt,
+-			      fastrpc_ipa_to_dma_addr(buffer->fl->cctx, buffer->dma_addr),
+-			      buffer->size);
++			      buffer->dma_handle, buffer->size);
+ 	if (ret < 0) {
+ 		dev_err(buffer->dev, "failed to get scatterlist from DMA API\n");
+ 		kfree(a);
+@@ -932,7 +935,7 @@ static int fastrpc_mmap(struct dma_buf *dmabuf,
+ 	dma_resv_assert_held(dmabuf->resv);
+ 
+ 	return dma_mmap_coherent(buf->dev, vma, buf->virt,
+-				 fastrpc_ipa_to_dma_addr(buf->fl->cctx, buf->dma_addr), size);
++				 buf->dma_handle, size);
+ }
+ 
+ static const struct dma_buf_ops fastrpc_dma_buf_ops = {
+-- 
+2.43.0
+

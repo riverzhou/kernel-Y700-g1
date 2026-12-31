@@ -1,0 +1,50 @@
+From f13729af6d56d2cfbe54cc2d1042aa375d97aa03 Mon Sep 17 00:00:00 2001
+From: ShioUmiusi <i@seaslug.moe>
+Date: Fri, 1 Jan 2027 03:36:31 +0800
+Subject: [PATCH] ASoC: qcom: q6afe-dai: stop AFE port before releasing IBIT
+
+Adapted from ShioUmiusi/TB-9707F_Mainline patch 0045. Stop the AFE port first, keep state and vote if port_stop fails, then release the IBIT clock and unvote. This avoids dropping the clock while the port is still running.
+
+Signed-off-by: ShioUmiusi <i@seaslug.moe>
+
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+---
+ sound/soc/qcom/qdsp6/q6afe-dai.c | 19 +++++++------------
+ 1 file changed, 7 insertions(+), 12 deletions(-)
+
+diff --git a/sound/soc/qcom/qdsp6/q6afe-dai.c b/sound/soc/qcom/qdsp6/q6afe-dai.c
+index c6348ac5a05b..20987ace1a74 100644
+--- a/sound/soc/qcom/qdsp6/q6afe-dai.c
++++ b/sound/soc/qcom/qdsp6/q6afe-dai.c
+@@ -509,21 +509,16 @@ static void q6afe_dai_shutdown(struct snd_pcm_substream *substream,
+ 	int rc;
+ 
+ 	if (dai_data->is_port_started[dai->id]) {
+-		/* Release the AFE clock vote; without this the next stream cannot ask
+-		 * for a different rate (the DSP keeps the first one enabled).
+-		 */
+-		if (clk_id)
+-			q6afe_port_set_sysclk(dai_data->port[dai->id], clk_id,
+-					      Q6AFE_LPASS_CLK_ATTRIBUTE_COUPLE_NO,
+-					      Q6AFE_LPASS_CLK_ROOT_DEFAULT, 0,
+-					      substream->stream);
+-
+ 		rc = q6afe_port_stop(dai_data->port[dai->id]);
+-		if (rc < 0)
++		if (rc < 0) {
+ 			dev_err(dai->dev, "fail to close AFE port (%d)\n", rc);
+-
++			return;
++		}
+ 		dai_data->is_port_started[dai->id] = false;
+-	} else if (clk_id && dai_data->lpass_hw_voted[dai->id]) {
++	}
++
++	/* Release the AFE clock vote only after the port has stopped. */
++	if (clk_id && dai_data->lpass_hw_voted[dai->id]) {
+ 		q6afe_port_set_sysclk(dai_data->port[dai->id], clk_id,
+ 				      Q6AFE_LPASS_CLK_ATTRIBUTE_COUPLE_NO,
+ 				      Q6AFE_LPASS_CLK_ROOT_DEFAULT, 0,
+-- 
+2.43.0
+
