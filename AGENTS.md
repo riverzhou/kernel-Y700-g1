@@ -71,7 +71,7 @@
 > FUSE 内建、PipeWire/QQM 缓冲规则、0094 AICL 热插重启、0055 A 型修复与 r10 起
 > 移除 YRB3 recovery 继续保留。设备当前 r15：正式 boot 已刷 boot_a；
 > K380 `Bonded: yes`；OSK `screen-keyboard-enabled=false`；电脑模式方向记忆
-> active/enabled、saved=0；自动息屏已开启（`IDLE_TIMEOUT=180`，保存超时 180；GDM greeter 与桌面会话均可 DPMS Off）。
+> active/enabled、saved=0；自动息屏已开启（`IDLE_TIMEOUT=180`，保存超时 180；桌面会话可 DPMS Off，GDM greeter 仅关闭背光，DPMS 保持 On）。
 
 ## 0. 最高原则
 
@@ -209,15 +209,14 @@
   （首次播放时 DAPM 仍加载保护固件）；保持移除 `/etc/modules-load.d/y700-fuse.conf`、
   AppArmor/Yama 空 sysctl 覆盖、cron `EXTRA_OPTS=`、SCSI udev `TS` 规则和
   `/etc/bluetooth` 0555。不要为了“预加载”把它们改回 true，否则启动增加约 2.5 s。
-- **GDM greeter DPMS**：保持 `/etc/gdm3/greeter.dconf-defaults` 的
+- **GDM greeter 息屏（最终 r15.3）**：保持 `/etc/gdm3/greeter.dconf-defaults` 的
   `[org/gnome/desktop/screensaver] lock-enabled=false` 与
   `idle-activation-enabled=false`、`[org/gnome/desktop/session] idle-delay=0`
-  （仓库副本 `rootfs/gdm/greeter.dconf-defaults`），并保留
-  `scripts/y700-screen-toggle.py` 对 greeter `lock-enabled` 的检查；否则对 greeter
-  调 ScreenSaver 会锁死登录界面。该设置使 GDM greeter 空闲 180 s 也能 DPMS Off；
-  greeter DPMS 唤醒后守护进程会在背光/DPMS 仍为 Off 时 `systemctl restart gdm`
-  重建登录界面（只在仅有 gdm 会话时），等新 greeter 建立后再恢复背光，避免顶部 bar
-  正常但主界面黑屏，也避免“亮→黑→亮”闪两次；不要在普通用户会话上重启 gdm。
+  （仓库副本 `rootfs/gdm/greeter.dconf-defaults`）。`scripts/y700-screen-toggle.py`
+  必须无条件跳过 `pw.pw_name.startswith("gdm")` 的会话：**不要**对 greeter 调
+  ScreenSaver、**不要**重启 gdm。GDM greeter 只关闭背光（`bl_power=1`，DPMS 保持
+  On），这样无黑主界面、无“亮→黑→亮”闪两次且唤醒瞬时；普通已登录桌面用户会话仍
+  保留完整 ScreenSaver DPMS Off/On。
 - **r14 GPU BCM DTS**：保持 `gpu_opp_table` 7 个 OPP 的 `opp-peak-kBps` 与 `&gpu`
   的 `gfx-mem` interconnects 成对存在；缺少任一项会让 0110 A650 BCM 列表不生效。
   暂不加 ACD 的 `qcom,qmp`/`qcom,opp-acd-level` 实验。

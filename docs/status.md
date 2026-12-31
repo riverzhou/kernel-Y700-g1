@@ -6310,3 +6310,21 @@ SAMPLE_DONE 07:07:37
   **保持 `bl_power=4`/DPMS Off 时重启 gdm**，新 greeter 建立后再清背光。用 100 ms
   采样验证状态序列只有 `Off/bl=4 -> On/bl=4 -> On/bl=0`（仅最后一次亮屏），没有
   `bl=0 -> 4 -> 0` 的闪回。最终恢复 `IDLE_TIMEOUT=180`，服务 active，屏幕 On/1234。
+
+### 2027-01-01 r15.3：GDM greeter 最终回退为仅背光息屏（解决闪两次/慢唤醒）
+
+- 用户反馈：r15.2 的 GDM 重启方案仍然“唤醒时闪两次（先亮、再黑、再亮）”且唤醒很慢。
+  根因是 `systemctl restart gdm` 本身会重新初始化 GDM/gnome-shell 和显示，约 2–4 s；
+  即使尽量保持背光关闭，GDM 启动/切换过程仍可能短暂点亮面板，造成先亮→黑→亮。
+- 最终决定：**GDM greeter 不再调用 `org.gnome.ScreenSaver.SetActive`，也不重启 GDM**。
+  greeter 空闲只通过 `bl_power=1` 关闭背光（视觉上息屏、DPMS 保持 On），任何输入/电源键
+  立即写 `bl_power=0` 亮屏；登录界面始终保持已渲染状态，无黑主界面、无重启、无闪烁。
+  普通已登录桌面用户会话仍由 ScreenSaver 实现完整 DPMS Off/On，不受影响。
+- `rootfs/gdm/greeter.dconf-defaults` 保留 `lock-enabled=false`、
+  `idle-activation-enabled=false`、`idle-delay=0`，防止 GDM 原生 screen saver 与守护进程
+  竞争；`scripts/y700-screen-toggle.py` 的 `gnome_screensaver_set()` 重新无条件跳过
+  `pw.pw_name.startswith("gdm")` 的会话，并移除 GDM 重启/DPMS 判断代码。
+- 验证：临时 `IDLE_TIMEOUT=10`，空闲后 `dpms=On`、`bl_power=1`、brightness=628，日志只有
+  `screen off`（无 `gnome screen saver active`）；注入 KEY_POWER 后立即 `bl_power=0`、
+  `screen on`，无 gdm 重启、无新 greeter session、`dpms=On`。最终恢复
+  `IDLE_TIMEOUT=180`，服务 active，屏幕 On、亮度 1234。

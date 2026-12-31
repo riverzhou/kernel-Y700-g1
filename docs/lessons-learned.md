@@ -636,10 +636,10 @@
   不受影响。验证：idle 熄屏日志只有 `screen off`（没有 `gnome screen saver active`），
   `bl_power=1`、`dpms=On`；uinput 唤醒后 `screen on`。`systemctl restart gdm3` 可以
   把卡住的 greeter 换新（用户随即成功登录 07:25:47）。
-  **2027-01-01 r15.2 更新**：在 greeter `lock-enabled=false` 下重新允许守护进程驱动
-  greeter ScreenSaver 实现完整 DPMS Off；但唤醒后仍可能留下“顶部 bar 正常、主界面
-  黑屏”，因此仅在只有 gdm 会话时由守护进程 `systemctl restart gdm` 重建登录界面；
-  普通桌面会话不受影响。
+  **2027-01-01 r15.2 更新**：尝试在 greeter `lock-enabled=false` 下重新驱动 greeter
+  ScreenSaver，并在唤醒时 `systemctl restart gdm` 重建界面；但仍有黑主界面/“亮→黑→亮”
+  闪两次和 2–4 s 慢唤醒。**r15.3 最终回退**：greeter 永远跳过 ScreenSaver、不重启 gdm，
+  只用 `bl_power=1` 关背光（DPMS On），唤醒瞬时且无闪烁；普通桌面用户会话仍完整 DPMS。
 - **默认 96 kHz/24-bit**：PipeWire `default.clock.rate=96000`（allowed-rates 仍
   [44100 48000 88200 96000]，所以 44.1/48/88.2/96 的流会按源 rate 走，不改源而
   不重采样；空闲 clock 回 96000）、WirePlumber input `audio.rate=96000`。
