@@ -6213,3 +6213,48 @@ SAMPLE_DONE 07:07:37
   历史归档**。正式镜像 `artifacts/boot/boot-y700-7.3.11-r14.img`，32,784,384 B，
   SHA256 `62b1c877819c707f4fcf5d01b729450f7e2cd28519abb55cd07f70bfff711ab4`；Image gz SHA256 `71bce67c44073e1921562899d90c1e5d68f2aa4cfecdac89a3a025f76b2b0849`；DTB SHA256
   `75e63c95acc54e89dab599bf24ae582aa8fb9d1a21cfa586a1e72cb9a08244aa`。正式镜像实机验证：`正式内核 `7.3.11-y700-r14 #1` 启动，`boot_a` 回读 SHA256 与正式镜像一致；`systemctl --failed` 0；DSI connected / DPMS On、brightness=1234、LCD bias enabled；48 kHz S16_LE 采集、96 kHz S32_LE 采集、44.1/48 kHz 播放均 rc=0；VA-API H.264 640×368 48 帧解码 0 错误；H.264 720p/1080p、HEVC 720p/1080p 编码均 rc=0（HEVC 1080p 另手动验证 rc=0）；`y700-cam snapshot` 前后摄均 rc=0；5 轮 `rtcwake -m mem -s 5` 全部成功（`success=5 fail=0`），每轮 PCIe 重新上电、ath11k 重载并自动重连 WiFi，显示/蓝牙/传感器/音频恢复；无新增真实 WARNING/Call trace/BUG/Oops/DRM_ERROR/NVT timeout；测试后亮度 1234、DPMS On。`。
+
+### 2027-01-01 r15：dmesg 彻底审计与启动/性能优化
+
+- **r14 dmesg 审计**：r14 正式镜像 `dmesg --level=err,warn` 共 21 行；分类为 3 个可修复
+  告警源（DSI deferred probe 误报 ERROR、FastRPC DMA mask 顺序、rx_macro 未排序
+  reg_defaults）、若干已知非致命项（SoundWire 4 条 port mismatch、SWR read enable
+  mismatch、MultiMedia1 no backend、QRTR 握手竞争、HCI IBS/Frame reassembly、
+  sync_state 超时、dwc3 HS-PHY not in L2、K380 HID 描述符）和 s2idle 正常日志。完整
+  逐项表见 [dmesg-boot-audit-2027-01-01.md](dmesg-boot-audit-2027-01-01.md)。
+- **内核修复（0131–0133）**：DSI `dsi_get_phy()` 的 `-EPROBE_DEFER` 日志由
+  `DRM_DEV_ERROR` 降为 `DRM_DEV_DEBUG`；FastRPC 在 `of_reserved_mem_device_init_by_idx()`
+  之前设置 32-bit DMA mask；lpass-rx-macro 在拼接默认值后 `sort()` 再注册 regmap。
+  三项均实机验证告警消失。
+- **配置优化**：`CONFIG_NR_CPUS` 512→8；关闭 `CONFIG_KALLSYMS_ALL`（保留
+  `CONFIG_KALLSYMS`）；启用 `CONFIG_SECURITY_LANDLOCK`（依赖 `SECURITY_NETWORK/PATH`），
+  修复 localsearch “Landlock could not be enabled”；`CONFIG_CPUMASK_OFFSTACK` 随
+  NR_CPUS=8 消失。boot 镜像 32,784,384 B → 31,510,528 B；Image gz 17,950,539 B →
+  16,677,932 B；启动后 Slab 约 141 MB → 约 104 MB。
+- **rootfs/journal 清理**：删除 `/etc/modules-load.d/y700-fuse.conf`（FUSE 已内建）；
+  用空 `/etc/sysctl.d/10-apparmor.conf`、`55-ptrace.conf` 覆盖未启用的 AppArmor/Yama
+  sysctl；设置 cron `EXTRA_OPTS=`；增加 `00-scsi-sg3_config.rules` 设置
+  `.SCSI_ID_SERIAL_SRC="TS"`；`/etc/bluetooth` 改为 0555。以上告警在后续启动中消失。
+- **启动优化**：r14 的 `alsa-restore.service` 耗时 2.492 s，原因是保存状态中
+  CS35L45 两颗 `DSP1 Preload Switch` 为 true，启动时加载 DSP 保护固件且随后重复加载。
+  将两开关保存为 false 后，`alsa-restore` 降至约 0.23 s，启动时不再预加载 DSP；首次
+  `aplay`/`arecord` 时两颗 amp 固件正常加载（各一次）。r14 仅关闭预加载后
+  `1.773s + 3.266s = 5.039s`（r14 preload 开启为 6.297 s）。
+- **r15 实测**：测试镜像 `7.3.11-y700-r15 #2` 启动
+  `1.616s (kernel) + 2.855s (userspace) = 4.471s`，`graphical.target` 2.791 s
+  （userspace）；另三次测试重启 kernel 1.721/1.727/1.730 s、init 1.677/1.695/1.714 s，
+  userspace 因 GDM/GNOME 并行服务波动 3.10–4.37 s。功能回归：48k/96k 采集、
+  44.1k/48k 播放及连续 5 次播放、VA-API H.264 解码、H.264/HEVC 编码、前后摄快照、
+  5 轮 s2idle（success=5 fail=0，PCIe/WiFi 每轮恢复）、`systemctl --failed` 0、
+  传感器朝向 right-up、DPMS On/亮度 1234、无新增 WARNING/BUG/Oops/DRM_ERROR/NVT timeout。
+- **r15 正式化**：内核源码 branch/tag `y700-7.3.11-r15`，commit
+  `dccc9f0bb5a8`；唯一正式配置 `kernel/config/y700-r15.config`（旧 `y700-r14.config`
+  删除）；`scripts/build_boot.sh` 更新为 r15 配置/产物；`patches/` 为 **120 个有效补丁
+  + 9 个历史归档**。正式镜像 `artifacts/boot/boot-y700-7.3.11-r15.img`，
+  31,510,528 B，SHA256 `1474445a8d8ab5e6d5a99f4657a60aaad9b6897ee35e26cf77af4e056b62c9f4`；Image gz SHA256 `ce6baa80a96de26192893a8938fa1300182d989e488a6427a420f77c00d17dcc`；
+  DTB SHA256 `75e63c95acc54e89dab599bf24ae582aa8fb9d1a21cfa586a1e72cb9a08244aa`。正式镜像实机验证：`正式内核 `7.3.11-y700-r15 #1` 启动，`boot_a` 回读 SHA256 与正式镜像一致；`systemctl --failed` 0；DSI connected / DPMS On、brightness=1234、LCD bias enabled；48 kHz S16_LE 采集、96 kHz S32_LE 采集、44.1/48 kHz 播放及连续 5 次播放均 rc=0；VA-API H.264 640×368 48 帧解码 0 错误；H.264 720p/1080p、HEVC 720p 编码均 rc=0（HEVC 1080p 另手动验证 rc=0）；`y700-cam snapshot` 前后摄均 rc=0；5 轮 `rtcwake -m mem -s 5` 全部成功（`success=5 fail=0`），每轮 PCIe 重新上电、ath11k 重载并自动重连 WiFi，显示/蓝牙/传感器/音频恢复；无新增真实 WARNING/Call trace/BUG/Oops/DRM_ERROR/NVT timeout；测试后亮度 1234、DPMS On。正式镜像首次启动 `1.924s (kernel) + 4.484s (userspace) = 6.409s`，`graphical.target` 3.464s（userspace）；测试镜像最好一次 `1.616s + 2.855s = 4.471s`（graphical 2.791s），启动总时长受 GDM greeter/NetworkManager 并行波动影响。`。
+- 未修复但已分类的非致命项：SoundWire port mismatch ×4、SWR read enable mismatch、
+  MultiMedia1 no backend、QRTR announce 竞争、HCI IBS wake-ack/Frame reassembly、
+  gcc/gpucc sync_state timeout、dwc3 HS-PHY not in L2；用户态 networkd nftables、
+  iio mount matrix 全 0 fallback、colord EDID、可选 GNOME/snapd/USBGuard/ModemManager
+  提示等保留，理由见审计文档。

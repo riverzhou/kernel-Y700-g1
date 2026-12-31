@@ -1,42 +1,46 @@
 # Lenovo Legion Y700 Gen1 (TB-9707F) — Linux 7.3.11-y700 / Ubuntu 26.04.1 ARM64 移植
 
-> **当前正式版：`y700-7.3.11-r14`（Y700 r14）**
+> **当前正式版：`y700-7.3.11-r15`（Y700 r15）**
 >
-> - 正式内核：`7.3.11-y700-r14 #1`（`CONFIG_LOCALVERSION="-y700-r14"`）
-> - 版本 tag：`y700-7.3.11-r14`
-> - WSL 源码：branch/tag `y700-7.3.11-r14`，commit `442109fafbd0061c7cbadddb10d9afdd072ef506`（父 `f530ee4ce829` = r13 内核基线）
-> - Boot：`artifacts/boot/boot-y700-7.3.11-r14.img`（32,784,384 B），SHA256 `62b1c877819c707f4fcf5d01b729450f7e2cd28519abb55cd07f70bfff711ab4`
-> - Image gz SHA256：`71bce67c44073e1921562899d90c1e5d68f2aa4cfecdac89a3a025f76b2b0849`
-> - 正式配置：`kernel/config/y700-r14.config`（唯一正式配置，无调试诊断；`CONFIG_FUSE_FS=y`）
+> - 正式内核：`7.3.11-y700-r15 #1`（`CONFIG_LOCALVERSION="-y700-r15"`）
+> - 版本 tag：`y700-7.3.11-r15`
+> - WSL 源码：branch/tag `y700-7.3.11-r15`，commit `dccc9f0bb5a8`（父 `442109fafbd0` = r14 内核基线）
+> - Boot：`artifacts/boot/boot-y700-7.3.11-r15.img`（31,510,528 B），SHA256 `1474445a8d8ab5e6d5a99f4657a60aaad9b6897ee35e26cf77af4e056b62c9f4`
+> - Image gz SHA256：`ce6baa80a96de26192893a8938fa1300182d989e488a6427a420f77c00d17dcc`
+> - 正式配置：`kernel/config/y700-r15.config`（唯一正式配置，无调试诊断；`CONFIG_FUSE_FS=y`）
 > - 编译参数：O2（`CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y`）+ ThinLTO + `-march=armv8.2-a+fp16+dotprod+lse+rcpc -mno-outline-atomics`
-> - 正式补丁：117 个有效补丁（0001–0048 基础 46、0049–0094 项目 35、0095–0119 吸收 25、0120–0130 Shio 深审吸收 11）；9 个历史归档在 `patches/historical/`；详见 [patches/README.md](patches/README.md)
+> - 正式补丁：120 个有效补丁（0001–0048 基础 46、0049–0094 项目 35、0095–0119 吸收 25、0120–0130 Shio 深审吸收 11、0131–0133 r15 dmesg 修复 3）；9 个历史归档在 `patches/historical/`；详见 [patches/README.md](patches/README.md)
 > - 无调试信息：`CONFIG_DEBUG_INFO_NONE=y`、`# CONFIG_DEBUG_INFO is not set`、`# CONFIG_DEBUG_FS is not set`；优化为 `CC_OPTIMIZE_FOR_PERFORMANCE` + ThinLTO（非 O3/PGO/BOLT）
+>
+> **r15：dmesg 彻底审计与启动/性能优化**：修复 DSI deferred-probe 误报 ERROR、FastRPC DMA mask 顺序警告、rx_macro reg_defaults 未排序警告；配置将 `NR_CPUS` 从 512 降到 8、关闭 `KALLSYMS_ALL`、启用 `LANDLOCK`；清理 FUSE 模块加载、AppArmor/Yama sysctl、cron、SCSI udev、蓝牙目录模式等 journal 警告；关闭 CS35L45 DSP 启动预加载，使 `alsa-restore` 从约 2.49 s 降到约 0.23–0.40 s；测试镜像最好启动 4.471 s（正式首次 6.409 s，受 GDM greeter/NetworkManager 并行波动影响；`graphical.target` 2.79–3.46 s userspace，r14 4.00 s），Slab 减少约 37 MB。完整分类与剩余非致命项见 [docs/dmesg-boot-audit-2027-01-01.md](docs/dmesg-boot-audit-2027-01-01.md)。r14 的 Shio 深审与 ISA flags 继续保留。
 >
 > **r14：完整深审 ShioUmiusi/TB-9707F_Mainline 全部 70 个补丁**，吸收 11 个低风险/高价值补丁（0120–0130）：GPU BCM 的 OPP/interconnect DTS 前提（此前 0110 实际不生效）、camcc runtime PM、Iris Gen1 编码器 profile/level 越界/时间戳/crop/QP 修复、CS35L45 preload clear、SoundWire IRQ trigger/hclk 检查、q6core 假 ready、q6afe vote handle、q6asm prepare 回滚、q6afe-dai shutdown 顺序、双 CS35L45 codec 配置、FastRPC buffer/device 生命周期和 qcom_pas_stop 失败保护。r13 的 25 个上游/社区补丁继续保留。详见 [docs/shio-review-2027-01-01.md](docs/shio-review-2027-01-01.md) 与 [docs/community-2027-01-01.md](docs/community-2027-01-01.md)。
 
-![Kernel](https://img.shields.io/badge/kernel-7.3.11--y700--r14-blue)
+![Kernel](https://img.shields.io/badge/kernel-7.3.11--y700--r15-blue)
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-26.04.1%20ARM64-E95420)
 ![License: GPL-2.0](https://img.shields.io/badge/license-GPL--2.0-blue)
 
 ## English summary
 
 A mainline Linux port for the **Lenovo Legion Y700 Gen1 (TB-9707F, Snapdragon 870 /
-SM8250-AC)**: Linux **7.3.11-y700-r14**, minimal initramfs, and Ubuntu 26.04.1 ARM64
-with standard GDM / GNOME 50.1 Wayland. The current release is **r14**
-(`y700-7.3.11-r14`). r14 completes a source-level review of all 70 ShioUmiusi
-patches and absorbs 11 targeted fixes: GPU BCM OPP/interconnect prerequisites,
-camcc runtime PM, Iris Gen1 encoder fixes, SoundWire/q6core/q6afe/q6asm lifecycle
-fixes, CS35L45 preload clear, FastRPC buffer lifetime and qcom_pas_stop failure
-protection. It also keeps O2 and enables ARMv8.2 FP16/dotprod/LSE/RCpc code
-generation without the regressing Cortex-A77 tuning model. r13's 25
-upstream/community fixes, r12's FUSE/PipeWire fixes and the A/B s2idle fixes
-remain.
+SM8250-AC)**: Linux **7.3.11-y700-r15**, minimal initramfs, and Ubuntu 26.04.1 ARM64
+with standard GDM / GNOME 50.1 Wayland. The current release is **r15**
+(`y700-7.3.11-r15`). r15 fixes three kernel warning sources (DSI deferred probe,
+FastRPC DMA-mask ordering, lpass-rx-macro reg_defaults sorting), tunes NR_CPUS
+to 8 and drops KALLSYMS_ALL, enables Landlock, cleans up stale FUSE/sysctl/cron/
+udev/Bluetooth journal warnings, and disables the boot-time CS35L45 DSP preload
+(loading it on first playback instead). The best measured boot is 4.47 s; the first
+formal boot was 6.41 s because GDM greeter/NetworkManager parallel timing varies
+(graphical.target is 2.79-3.46 s userspace vs 4.00 s on r14). `alsa-restore`
+drops from about 2.49 s to 0.23-0.40 s and Slab usage by about 37 MB. r14's Shio review, GPU BCM DTS,
+Iris Gen1 encoder fixes and ARMv8.2 ISA flags, r13's 25 upstream/community
+fixes, r12's FUSE/PipeWire fixes and the A/B s2idle fixes remain.
 
 ## 当前功能状态
 
 | 子系统 | 状态 |
 |---|---|
-| 内核 / 启动 | Linux **7.3.11-y700-r14 #1**；ABL-DTB boot；正式 r14 镜像已刷入 boot_a；无 A-DIAG/debugfs 诊断 |
+| 内核 / 启动 | Linux **7.3.11-y700-r15 #1**；ABL-DTB boot；正式 r15 镜像已刷入 boot_a；无 A-DIAG/debugfs 诊断；测试最好启动 4.471 s，正式首次 6.409 s（graphical 2.79–3.46 s） |
 | FUSE / AppImage | `CONFIG_FUSE_FS=y` 内建；`/dev/fuse` 不依赖模块；三个 ARM64 AppImage 直接运行验证通过 |
 | 显示 / 触控 | 8.8" 1600×2560 120 Hz IPS、NT36523；GNOME Wayland；DP 4K60（4-lane HBR2）已实机确认；2026-12-29 诊断见下 |
 | 休眠 / 唤醒 | B 型条纹由 0090/h2 修复；A 型由 0055 双 DSI 命令广播修复；r10 起已移除 YRB3 recovery；r13 增加 PCIe D3cold、LCD bias、CPU-DDR active-only、UFS lane clock 等 s2idle 优化（5 轮验证通过） |
@@ -50,6 +54,8 @@ remain.
 | 相机 | 前 S5K4H7（GRBG）、后 OV13B10（BGGR），mainline CAMSS/CAMCC/CCI；GTK4 “Y700 相机”应用：预览、全幅拍照、GPU 去马赛克、后摄 AF、IRIS H.264 + AAC 录像 |
 | GPS / GNSS | 本机 APQ 无 GNSS 固件/DT/权限，无法通过驱动修复 |
 | 45W PPS | 需要 2× SMB1396 泵；尚未移植 |
+
+**2027-01-01 r15 修复**：完整审计 r14 dmesg/journal 并落地：DSI deferred-probe 不再打印 `*ERROR*`；FastRPC 在 reserved-memory 初始化前设置 32-bit DMA mask；rx_macro 排序 `reg_defaults`；`NR_CPUS=8`、关闭 `KALLSYMS_ALL`、启用 `LANDLOCK`；移除 FUSE 模块加载与 AppArmor/Yama/cron/SCSI/蓝牙目录告警；关闭 CS35L45 启动 DSP 预加载。测试镜像最好 `1.616s + 2.855s = 4.471s`，正式首次 `1.924s + 4.484s = 6.409s`（r14 为 6.297s；总时长受 GDM greeter/NetworkManager 波动），Slab 约 104 MB（r14 约 141 MB）。剩余 SoundWire/QRTR/HCI/MultiMedia1/sync_state/dwc3 日志均为非致命项，分类见 [docs/dmesg-boot-audit-2027-01-01.md](docs/dmesg-boot-audit-2027-01-01.md)。
 
 **2027-01-01 r14 修复**：完整深审 ShioUmiusi/TB-9707F_Mainline 全部 70 个补丁，
 新增 11 个维护补丁（`0120`–`0130`）：补齐 GPU BCM 的 OPP/interconnect DTS 前提、
@@ -130,8 +136,8 @@ GNOME 原生重力自动旋转；实测重启服务可恢复保存的方向。
 
 ## 仓库内容
 
-- `kernel/`：Y700 DTS、正式配置 `config/y700-r14.config`、initramfs 源码。
-- `patches/`：117 个有效补丁 + 9 个历史归档；按基础移植、Y700 项目、社区吸收、Shio 深审吸收四组整理；完整说明见 [patches/README.md](patches/README.md)。
+- `kernel/`：Y700 DTS、正式配置 `config/y700-r15.config`、initramfs 源码。
+- `patches/`：120 个有效补丁 + 9 个历史归档；按基础移植、Y700 项目、社区吸收、Shio 深审吸收、r15 dmesg 修复五组整理；完整说明见 [patches/README.md](patches/README.md)。
 - `rootfs/`：用户态配置、传感器/相机源码与服务、GDM monitors.xml 等。
 - `scripts/`：initramfs、boot image、打包与辅助脚本；正式构建入口是 [scripts/build_boot.sh](scripts/build_boot.sh)。
 - `docs/`：完整操作手册、经验总结、安全、状态与各子系统记录。
@@ -144,6 +150,7 @@ GNOME 原生重力自动旋转；实测重启服务可恢复保存的方向。
 - **全量 patch / config 审计**：[docs/patch-config-audit.md](docs/patch-config-audit.md)
 - **社区调研与 r13 测试总结**：[docs/community-2027-01-01.md](docs/community-2027-01-01.md)
 - **Shio 全补丁深审与 r14 CPU 编译优化**：[docs/shio-review-2027-01-01.md](docs/shio-review-2027-01-01.md)
+- **r15 dmesg 彻底审计与启动/性能优化**：[docs/dmesg-boot-audit-2027-01-01.md](docs/dmesg-boot-audit-2027-01-01.md)
 - **硬件安全红线**：[docs/safety.md](docs/safety.md)
 - **完整时间线与实验记录**：[docs/status.md](docs/status.md)
 - **历史经验与踩坑**：[docs/lessons-learned.md](docs/lessons-learned.md)
@@ -160,14 +167,14 @@ export FW_DIR=$Y700_ROOT/initramfs-fw
 export OUT_DIR=$Y700_ROOT
 bash /mnt/d/GitHub/Y700/scripts/build_boot.sh
 
-# 产物：$OUT_DIR/boot-y700-7.3.11-r14.img
+# 产物：$OUT_DIR/boot-y700-7.3.11-r15.img
 # 刷机只写 boot_a，回读 SHA 校验，重启后等 ≥30 秒再核对 uname -a / uptime。
-# 预期 uname：Linux y700-tablet 7.3.11-y700-r14 #1 ...
+# 预期 uname：Linux y700-tablet 7.3.11-y700-r15 #1 ...
 ```
 
 完整步骤、依赖、固件提取、rootfs 安装、首次启动验收与故障恢复见
 [docs/build-from-zero.md](docs/build-from-zero.md)。正式配置包含
-`CONFIG_LOCALVERSION="-y700-r14"`；构建时必须使用 `LOCALVERSION=`，避免 uname 追加 `+`。
+`CONFIG_LOCALVERSION="-y700-r15"`；构建时必须使用 `LOCALVERSION=`，避免 uname 追加 `+`。
 `scripts/build_boot.sh` 已内置 stock 充电参数
 `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1` 以及
 `pcie_port_pm=force fw_devlink.sync_state=timeout`；默认还带
@@ -175,7 +182,7 @@ bash /mnt/d/GitHub/Y700/scripts/build_boot.sh
 
 ## 发布与回退
 
-- 当前正式版：`y700-7.3.11-r14`（Y700 r14）；历史版本：`y700-7.3.11-r13`、`y700-7.3.11-r12`、`y700-7.3.11-r11`、`y700-7.3.11-r10`、`y700-7.3.11-r9`。
+- 当前正式版：`y700-7.3.11-r15`（Y700 r15）；历史版本：`y700-7.3.11-r14`、`y700-7.3.11-r13`、`y700-7.3.11-r12`、`y700-7.3.11-r11`、`y700-7.3.11-r10`、`y700-7.3.11-r9`。
 - r12 收尾 tag：`y700-7.3.11-r12.1`（历史；基于 r12，内核/音频/构建产物不变，仅字体/TMOG 最终状态与文档收尾）。
 - 安全回退基线：`y700-7.3.10-s2idle-baseline`（kernel #164，`artifacts/boot/boot-y700-7.3.10-s2idleb1.img`）。
 - 更早回退：`y700-7.3.10-r3` / camera14（kernel #58）、camera13、va6；r4 已撤回（禁用 LAB/IBB 导致花屏），不要使用。

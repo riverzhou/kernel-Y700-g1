@@ -1,8 +1,8 @@
 # Y700 文档索引
 
-当前正式版：**Y700 r14**（`7.3.11-y700-r14 #1`，tag `y700-7.3.11-r14`）；
-内核源码分支/tag `y700-7.3.11-r14`，commit `442109fafbd0`。r13 的 `y700-7.3.11-r13`、
-r12 的 `y700-7.3.11-r12` 与收尾 tag `y700-7.3.11-r12.1` 保留为历史/回退。
+当前正式版：**Y700 r15**（`7.3.11-y700-r15 #1`，tag `y700-7.3.11-r15`）；
+内核源码分支/tag `y700-7.3.11-r15`，commit `dccc9f0bb5a8`。r14 的 `y700-7.3.11-r14`、
+r13 的 `y700-7.3.11-r13`、r12 的 `y700-7.3.11-r12` 与收尾 tag `y700-7.3.11-r12.1` 保留为历史/回退。
 
 ## 先读
 
@@ -15,9 +15,10 @@ r12 的 `y700-7.3.11-r12` 与收尾 tag `y700-7.3.11-r12.1` 保留为历史/回�
 
 ## 当前状态与记录
 
-- [status.md](status.md)：完整时间线、实验/失败记录；当前 r14 与 2026-12-30 收尾记录在文末。
+- [status.md](status.md)：完整时间线、实验/失败记录；当前 r15 与 2026-12-30 收尾记录在文末。
 - [community-2027-01-01.md](community-2027-01-01.md)：社区调研、吸收/跳过项、r13 测试总结。
 - [shio-review-2027-01-01.md](shio-review-2027-01-01.md)：Shio 全 70 个补丁深审、r14 吸收项与 CPU ISA 编译优化。
+- [dmesg-boot-audit-2027-01-01.md](dmesg-boot-audit-2027-01-01.md)：r15 dmesg/journal 彻底审计、配置/启动优化与剩余非致命项。
 - [lessons-learned.md](lessons-learned.md)：历史踩坑；§23 为 A/B/YRB2 总结。
 - [../patches/README.md](../patches/README.md)：补丁清单、来源、顺序与审计。
 - [../kernel/config/README.md](../kernel/config/README.md)：唯一正式配置说明。
@@ -36,5 +37,5 @@ r12 的 `y700-7.3.11-r12` 与收尾 tag `y700-7.3.11-r12.1` 保留为历史/回�
 
 `status.md` 和 `docs/` 中较早的 A 型/B 型研究、硬件测试计划、交叉驱动调研是证据与历史，
 不是当前构建指令；当前结论以 README、build-from-zero、porting-lessons、
-patch-config-audit、community-2027-01-01、shio-review-2027-01-01 与 status 末尾
-r14 节为准。
+patch-config-audit、community-2027-01-01、shio-review-2027-01-01、
+dmesg-boot-audit-2027-01-01 与 status 末尾 r15 节为准。

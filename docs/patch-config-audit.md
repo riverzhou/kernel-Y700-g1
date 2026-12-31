@@ -1,4 +1,20 @@
-# 全量内核补丁与配置审计（Y700 r14，含 r13/r12/r11/r10/r9/r8 审计历史）
+# 全量内核补丁与配置审计（Y700 r15，含 r14/r13/r12/r11/r10/r9/r8 审计历史）
+
+> **2027-01-01 r15 定版**：内核源码分支/tag `y700-7.3.11-r15`，commit
+> `dccc9f0bb5a8d74fba6846bc4c3d00bc370b02b0`（父 `442109fafbd0` = r14 内核基线）；
+> 唯一正式配置 `kernel/config/y700-r15.config`（`CONFIG_LOCALVERSION="-y700-r15"`、
+> `CONFIG_FUSE_FS=y`、`CONFIG_NR_CPUS=8`、`# CONFIG_KALLSYMS_ALL is not set`、
+> `CONFIG_SECURITY_LANDLOCK=y`，无 DEBUG_INFO/DEBUG_FS）；正式 boot
+> `artifacts/boot/boot-y700-7.3.11-r15.img`，31,510,528 B，SHA256
+> `1474445a8d8ab5e6d5a99f4657a60aaad9b6897ee35e26cf77af4e056b62c9f4`；Image gz SHA256 `ce6baa80a96de26192893a8938fa1300182d989e488a6427a420f77c00d17dcc`；DTB SHA256
+> `75e63c95acc54e89dab599bf24ae582aa8fb9d1a21cfa586a1e72cb9a08244aa`。r15 修复 3 个 dmesg 告警源（`0131`–`0133`：DSI deferred probe、
+> FastRPC DMA mask 顺序、rx_macro reg_defaults 排序），`patches/` 现为
+> **120 个有效补丁 + 9 个历史归档**；120/120 有效补丁的 patch-id 与最终树提交匹配。
+> 配置将 NR_CPUS 512→8、关闭 KALLSYMS_ALL、启用 LANDLOCK；rootfs 清理 FUSE 模块加载、
+> AppArmor/Yama sysctl、cron、SCSI udev、蓝牙目录模式告警，并关闭 CS35L45 启动 DSP
+> 预加载（首次播放再加载）。测试最好启动 4.471 s（正式首次 6.409 s；r14 约 6.30 s），Slab 约 104 MB
+> （r14 约 141 MB）。完整分类见 [dmesg-boot-audit-2027-01-01.md](dmesg-boot-audit-2027-01-01.md)。
+> 以下保留 r14/r13/r12/r11/r10/r9/r8 审计历史。
 
 > **2027-01-01 r14 定版**：内核源码分支/tag `y700-7.3.11-r14`，commit
 > `442109fafbd0061c7cbadddb10d9afdd072ef506`（父 `f530ee4ce829` = r13 内核基线）；

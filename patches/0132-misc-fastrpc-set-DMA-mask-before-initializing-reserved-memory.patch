@@ -1,0 +1,52 @@
+From ef0efbe139a4fbd742dff0bd85dd2569998e74d2 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Fri, 1 Jan 2027 03:58:47 +0800
+Subject: [PATCH] misc: fastrpc: set DMA mask before initializing reserved
+ memory
+
+fastrpc_rpmsg_probe() calls of_reserved_mem_device_init_by_idx() before setting rdev->dma_mask and the coherent DMA mask. rmem_dma_device_init() then compares the reserved heap against an unset mask and warns that reserved memory is beyond the device's DMA address range, even though the heap fits in the 32-bit mask later configured for FastRPC. Move the mask setup before reserved-memory initialization and after the SCM availability check so deferred probes do not allocate data. The reserved heap remains attached before any channel setup.
+
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+---
+ drivers/misc/fastrpc.c | 11 ++++++-----
+ 1 file changed, 6 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/misc/fastrpc.c b/drivers/misc/fastrpc.c
+index 087eddefbdb2..9687e142aa3e 100644
+--- a/drivers/misc/fastrpc.c
++++ b/drivers/misc/fastrpc.c
+@@ -2718,9 +2718,6 @@ static int fastrpc_rpmsg_probe(struct rpmsg_device *rpdev)
+ 		return -EINVAL;
+ 	}
+ 
+-	if (of_reserved_mem_device_init_by_idx(rdev, rdev->of_node, 0))
+-		dev_info(rdev, "no reserved DMA memory for FASTRPC\n");
+-
+ 	vmcount = of_property_read_variable_u32_array(rdev->of_node,
+ 				"qcom,vmids", &vmids[0], 0, FASTRPC_MAX_VMIDS);
+ 	if (vmcount < 0)
+@@ -2732,6 +2729,12 @@ static int fastrpc_rpmsg_probe(struct rpmsg_device *rpdev)
+ 	if (!data)
+ 		return -ENOMEM;
+ 
++	rdev->dma_mask = &data->dma_mask;
++	dma_set_mask_and_coherent(rdev, DMA_BIT_MASK(32));
++
++	if (of_reserved_mem_device_init_by_idx(rdev, rdev->of_node, 0))
++		dev_info(rdev, "no reserved DMA memory for FASTRPC\n");
++
+ 	if (vmcount) {
+ 		data->vmcount = vmcount;
+ 		for (i = 0; i < data->vmcount; i++) {
+@@ -2753,8 +2756,6 @@ static int fastrpc_rpmsg_probe(struct rpmsg_device *rpdev)
+ 	kref_init(&data->refcount);
+ 	atomic_set(&data->ctx_seq, 0);
+ 
+-	rdev->dma_mask = &data->dma_mask;
+-	dma_set_mask_and_coherent(rdev, DMA_BIT_MASK(32));
+ 	INIT_LIST_HEAD(&data->users);
+ 	spin_lock_init(&data->lock);
+ 	idr_init(&data->ctx_idr);
+-- 
+2.43.0
+

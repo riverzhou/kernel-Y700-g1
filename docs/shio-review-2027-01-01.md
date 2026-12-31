@@ -154,3 +154,11 @@ lrcpc dcpop asimddp`，即两簇都支持 FP16、dotprod、LSE atomics、RCpc �
 - 既有非致命日志：DSI phy not ready、SoundWire port mismatch、fastrpc DMA range、
   rx_macro reg_defaults、MultiMedia1 no backend DAIs、`Forcing sync_state()`、
   `dwc3 ... HS-PHY not in L2` 等。
+
+## 6. r15 后续（2027-01-01）
+
+r15 在 r14 基础上进一步完成 dmesg/journal 彻底审计与启动优化：修复 DSI deferred probe、
+FastRPC DMA mask 顺序、rx_macro reg_defaults 排序三个告警源；`NR_CPUS=8`、关闭
+`KALLSYMS_ALL`、启用 `LANDLOCK`；关闭 CS35L45 启动 DSP 预加载；清理 FUSE/sysctl/cron/
+SCSI/蓝牙目录 journal 告警。测试最好启动 `4.471 s`（正式首次 `6.409 s`），Slab 约 `104 MB`。r14 的 Shio 深审结论与
+ARMv8.2 ISA 选择不变。详见 [dmesg-boot-audit-2027-01-01.md](dmesg-boot-audit-2027-01-01.md)。

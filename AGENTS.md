@@ -4,10 +4,11 @@
 [docs/status.md](docs/status.md)、[docs/porting-lessons.md](docs/porting-lessons.md) 和
 [docs/build-from-zero.md](docs/build-from-zero.md)。时间基准：**2027-01-01（Asia/Shanghai）**。
 
-> **交接文档**：当前 r14 状态、Shio 全补丁深审、CPU ISA 编译优化与测试记录先读
+> **交接文档**：当前 r15 状态、dmesg/启动审计与优化先读
+> [docs/dmesg-boot-audit-2027-01-01.md](docs/dmesg-boot-audit-2027-01-01.md)、
 > [docs/shio-review-2027-01-01.md](docs/shio-review-2027-01-01.md)、
 > [docs/community-2027-01-01.md](docs/community-2027-01-01.md)、
-> [docs/status.md](docs/status.md) 末尾 r14 节和 [patches/README.md](patches/README.md)。
+> [docs/status.md](docs/status.md) 末尾 r15 节和 [patches/README.md](patches/README.md)。
 > [docs/handover-2026-12-30.md](docs/handover-2026-12-30.md) 与 §7.1.1 仅作为
 > 2026-12-30 阶段历史记录保留。
 
@@ -34,18 +35,28 @@
 > 校验，禁止用“看起来已生成”代替校验。详见 [docs/status.md](docs/status.md)
 > 的“r9 patch 导出截断修复”节。
 
-> **2027-01-01 当前正式状态：`y700-7.3.11-r14`（Y700 r14）**：
-> 内核 uname **`7.3.11-y700-r14 #1`**；内核源码 branch/tag `y700-7.3.11-r14`，
-> commit `442109fafbd0061c7cbadddb10d9afdd072ef506`（父 `f530ee4ce829` = r13 内核基线）。
-> 正式 boot `artifacts/boot/boot-y700-7.3.11-r14.img`，32,784,384 B，SHA256
-> `62b1c877819c707f4fcf5d01b729450f7e2cd28519abb55cd07f70bfff711ab4`；Image gz SHA256 `71bce67c44073e1921562899d90c1e5d68f2aa4cfecdac89a3a025f76b2b0849`；DTB SHA256
-> `75e63c95acc54e89dab599bf24ae582aa8fb9d1a21cfa586a1e72cb9a08244aa`。唯一正式配置 `kernel/config/y700-r14.config`
-> （`CONFIG_LOCALVERSION="-y700-r14"`、`CONFIG_FUSE_FS=y`）。
+> **2027-01-01 当前正式状态：`y700-7.3.11-r15`（Y700 r15）**：
+> 内核 uname **`7.3.11-y700-r15 #1`**；内核源码 branch/tag `y700-7.3.11-r15`，
+> commit `dccc9f0bb5a8`（父 `442109fafbd0` = r14 内核基线）。
+> 正式 boot `artifacts/boot/boot-y700-7.3.11-r15.img`，31,510,528 B，SHA256
+> `1474445a8d8ab5e6d5a99f4657a60aaad9b6897ee35e26cf77af4e056b62c9f4`；Image gz SHA256 `ce6baa80a96de26192893a8938fa1300182d989e488a6427a420f77c00d17dcc`；DTB SHA256
+> `75e63c95acc54e89dab599bf24ae582aa8fb9d1a21cfa586a1e72cb9a08244aa`。唯一正式配置 `kernel/config/y700-r15.config`
+> （`CONFIG_LOCALVERSION="-y700-r15"`、`CONFIG_FUSE_FS=y`、`CONFIG_NR_CPUS=8`、
+> `# CONFIG_KALLSYMS_ALL is not set`、`CONFIG_SECURITY_LANDLOCK=y`）。
 > 正式内核无调试信息：`DEBUG_INFO_NONE=y`、`DEBUG_FS` 关闭，vmlinux 无 debug/BTF 节；
 > 优化为 `CC_OPTIMIZE_FOR_PERFORMANCE` + ThinLTO（不是 O3/PGO/BOLT）。
 > 编译参数额外启用 `-march=armv8.2-a+fp16+dotprod+lse+rcpc -mno-outline-atomics`。
-> 正式版本 tag：`y700-7.3.11-r14`；历史 tag `y700-7.3.11-r13`/`r12`/`r12.1`/`r11`/`r10`/`r9` 保留。
-> **r14 修复**：完成 ShioUmiusi/TB-9707F_Mainline 全部 70 个补丁的源码级深审，
+> 正式版本 tag：`y700-7.3.11-r15`；历史 tag `y700-7.3.11-r14`/`r13`/`r12`/`r12.1`/`r11`/`r10`/`r9` 保留。
+> **r15 修复**：修复 DSI deferred-probe 误报 `*ERROR*`（0131）、FastRPC DMA mask
+> 顺序警告（0132）、rx_macro `reg_defaults` 未排序警告（0133）；`NR_CPUS=512→8`、
+> 关闭 `KALLSYMS_ALL`、启用 `LANDLOCK`；移除 FUSE 模块加载、AppArmor/Yama sysctl、
+> cron、SCSI udev、蓝牙目录模式等 journal 告警；关闭 CS35L45 启动 DSP 预加载，
+> 首次播放再加载。测试镜像最好 `1.616s + 2.855s = 4.471s`，正式首次
+> `1.924s + 4.484s = 6.409s`（r14 约 6.297s；总时长受 GDM greeter/NetworkManager
+> 并行波动影响；graphical.target 2.79–3.46 s userspace），Slab 约
+> 104 MB（r14 约 141 MB）。剩余 SoundWire/QRTR/HCI/MultiMedia1/sync_state/dwc3
+> 日志均为非致命项，分类见 [docs/dmesg-boot-audit-2027-01-01.md](docs/dmesg-boot-audit-2027-01-01.md)。
+> **r14 历史**：完成 ShioUmiusi/TB-9707F_Mainline 全部 70 个补丁的源码级深审，
 > 吸收 11 个补丁（`0120`–`0130`）：GPU BCM 的 OPP/interconnect DTS 前提、camcc
 > runtime PM、Iris Gen1 编码器 profile/level/timestamp/crop/QP 修复、CS35L45
 > preload clear、SoundWire IRQ trigger/hclk、q6core 假 ready、q6afe vote handle、
@@ -58,7 +69,7 @@
 > Iris LAST/drain、u_ether、FastRPC freezable、PCIe D3cold 与 KTZ8866 LCD bias。
 > 正式 cmdline 增加 `pcie_port_pm=force fw_devlink.sync_state=timeout`。r12 的
 > FUSE 内建、PipeWire/QQM 缓冲规则、0094 AICL 热插重启、0055 A 型修复与 r10 起
-> 移除 YRB3 recovery 继续保留。设备当前 r14：正式 boot 已刷 boot_a；
+> 移除 YRB3 recovery 继续保留。设备当前 r15：正式 boot 已刷 boot_a；
 > K380 `Bonded: yes`；OSK `screen-keyboard-enabled=false`；电脑模式方向记忆
 > active/enabled、saved=0；自动息屏 App 已关闭自动息屏（`IDLE_TIMEOUT=0`，保存超时 180）。
 
@@ -108,21 +119,25 @@
 > **验证前不得写“修复/完成”。** 目视验证不可省；`dmesg` 干净不等于显示正常。
 > 每次改动必须有可复现命令、前后对照、日志与 SHA。不要把随机通过当成稳定修复。
 
-## 1. 当前状态（r14 / Y700 r14）
+## 1. 当前状态（r15 / Y700 r15）
 
 - 设备：Lenovo Legion Y700 Gen1，**TB-9707F**，SM8250-AC，12 GB RAM，256 GB UFS；
   bootloader 已解锁，**不要重新上锁**。
-- 运行内核：Linux **7.3.11-y700-r14 #1**；当前 boot_a 为正式 r14 镜像
-  `artifacts/boot/boot-y700-7.3.11-r14.img`（32,784,384 B，SHA256
-  `62b1c877819c707f4fcf5d01b729450f7e2cd28519abb55cd07f70bfff711ab4`）。
-- 正式配置只有一份：`kernel/config/y700-r14.config`；旧 r13/r12/display/lean/old config
+- 运行内核：Linux **7.3.11-y700-r15 #1**；当前 boot_a 为正式 r15 镜像
+  `artifacts/boot/boot-y700-7.3.11-r15.img`（31,510,528 B，SHA256
+  `1474445a8d8ab5e6d5a99f4657a60aaad9b6897ee35e26cf77af4e056b62c9f4`）。
+- 正式配置只有一份：`kernel/config/y700-r15.config`；旧 r14/r13/r12/display/lean/old config
   已删除（git 历史仍可查）。构建脚本必须复制这份配置，不能再创建并行“官方配置”。
-- 正式补丁：**117 个有效补丁**（`patches/*.patch`）：0001–0048 基础 46、0049–0094
-  项目 35、0095–0119 吸收 25、0120–0130 Shio 深审吸收 11；**9 个历史归档**在
-  `patches/historical/`。正式内核源码 branch/tag `y700-7.3.11-r14`，commit
-  `442109fafbd0`。
+- 正式补丁：**120 个有效补丁**（`patches/*.patch`）：0001–0048 基础 46、0049–0094
+  项目 35、0095–0119 吸收 25、0120–0130 Shio 深审吸收 11、0131–0133 r15 dmesg 修复 3；
+  **9 个历史归档**在 `patches/historical/`。正式内核源码 branch/tag `y700-7.3.11-r15`，
+  commit `dccc9f0bb5a8`。
   0090/h2（B 型）、0064（rails_kept）、0063（charger guard）、0093（0055 双 DSI）、
   0094（AICL 热插）、0092（清理）等不可回退。
+- **r15 变更**：完整审计 r14 dmesg/journal，修复 3 个内核告警源（DSI/FastRPC/rx_macro），
+  配置 `NR_CPUS=8`、关闭 `KALLSYMS_ALL`、启用 `LANDLOCK`，清理 FUSE/sysctl/cron/SCSI/
+  蓝牙目录等 journal 告警，并关闭 CS35L45 启动 DSP 预加载；测试最好启动 4.471 s（正式首次 6.409 s；
+  graphical 2.79–3.46 s）、Slab 约 104 MB。
 - **r14 变更**：完整深审 ShioUmiusi 全部 70 个补丁，新增 11 个补丁（GPU BCM DTS
   前提、camcc runtime PM、Iris Gen1 编码器修复、CS35L45 preload clear、SoundWire
   IRQ trigger/hclk、q6core 假 ready、q6afe vote handle、q6asm prepare 回滚、
@@ -148,8 +163,8 @@
   WDT=0、`A-type display recovery start`=0、WARNING/Call trace/BUG/DRM_ERROR/PLL=0；
   r10 起已移除 `msm_kms_recover_display()` 及 touch recovery 调用。YRB3 recovery 不再
   属于正式版本；r9 历史镜像/说明仅作回退。
-- 回退：`y700-7.3.11-r13` 是当前上一正式版（boot
-  `artifacts/boot/boot-y700-7.3.11-r13.img`）；更早 r12/更早
+- 回退：`y700-7.3.11-r14` 是当前上一正式版（boot
+  `artifacts/boot/boot-y700-7.3.11-r14.img`）；更早 r13/r12/更早
   `y700-7.3.10-s2idle-baseline`（kernel #164，
   `artifacts/boot/boot-y700-7.3.10-s2idleb1.img`）保留；r4 已撤回（禁 LAB/IBB
   导致花屏，勿用）。
@@ -185,6 +200,15 @@
 - **r13 其他**：保持 CPU-DDR active-only、UFS lane clock 单独开关、A650 BCM、
   SCM high VMIDs、PDR INDACK、WCD938x 两项、Iris LAST/drain、u_ether 与 FastRPC
   freezable wait；这些是 r13 稳定性/功耗验证通过的关键项。
+- **r15 dmesg 修复**：保持 DSI deferred-probe 用 `DRM_DEV_DEBUG`、FastRPC 先设
+  32-bit DMA mask 再初始化 reserved memory、rx_macro 排序 `reg_defaults`；不要回退
+  这三项（0131–0133）。
+- **r15 配置**：保持 `CONFIG_NR_CPUS=8`、`# CONFIG_KALLSYMS_ALL is not set`、
+  `CONFIG_SECURITY_LANDLOCK=y` 及 `SECURITY_NETWORK/PATH=y`；保持 O2 + ISA flags。
+- **r15 启动优化**：保持 `alsa-restore` 中 CS35L45 两颗 `DSP1 Preload Switch` 为 false
+  （首次播放时 DAPM 仍加载保护固件）；保持移除 `/etc/modules-load.d/y700-fuse.conf`、
+  AppArmor/Yama 空 sysctl 覆盖、cron `EXTRA_OPTS=`、SCSI udev `TS` 规则和
+  `/etc/bluetooth` 0555。不要为了“预加载”把它们改回 true，否则启动增加约 2.5 s。
 - **r14 GPU BCM DTS**：保持 `gpu_opp_table` 7 个 OPP 的 `opp-peak-kBps` 与 `&gpu`
   的 `gfx-mem` interconnects 成对存在；缺少任一项会让 0110 A650 BCM 列表不生效。
   暂不加 ACD 的 `qcom,qmp`/`qcom,opp-acd-level` 实验。
@@ -214,15 +238,15 @@
 
 - Windows 工作区：`D:\GitHub\Y700`（本仓库）。WSL1：`wsl.exe -d Ubuntu-26.04 -u root -- bash ...`。
 - WSL 源码：`/home/<user>/y700/linux`（**ext4 路径**，不要放 `/mnt/d` NTFS）；
-  内核源码 branch/tag `y700-7.3.11-r14`，commit `442109fafbd0`；正式配置
-  `kernel/config/y700-r14.config`。
+  内核源码 branch/tag `y700-7.3.11-r15`，commit `dccc9f0bb5a8`；正式配置
+  `kernel/config/y700-r15.config`。
 - 正式构建入口（tracked）：[scripts/build_boot.sh](scripts/build_boot.sh)。它复制正式
   配置、`olddefconfig`、构建 DTB/Image、wrap/gzip、initramfs、pack_boot；内置
   `Y700_CMDLINE_EXTRA="qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1 pcie_port_pm=force fw_devlink.sync_state=timeout"`。
   默认 `Y700_KCFLAGS="-march=armv8.2-a+fp16+dotprod+lse+rcpc -mno-outline-atomics"`；
-  默认 `BUILD_DIR=$KERNEL_DIR/build-r14`，产物 `boot-y700-7.3.11-r14.img`。
+  默认 `BUILD_DIR=$KERNEL_DIR/build-r15`，产物 `boot-y700-7.3.11-r15.img`。
 - 必须使用 `LOCALVERSION=`（空）构建，避免 uname 追加 `+`；配置中
-  `CONFIG_LOCALVERSION="-y700-r14"`。正式 uname 应为 `7.3.11-y700-r14 #1`。
+  `CONFIG_LOCALVERSION="-y700-r15"`。正式 uname 应为 `7.3.11-y700-r15 #1`。
 - 完整从零构建步骤、外部输入、固件提取、rootfs 安装、验收与故障恢复见
   [docs/build-from-zero.md](docs/build-from-zero.md)。不要依赖未跟踪的 `work/` 脚本作为
   唯一构建入口。
@@ -246,14 +270,14 @@
 
 1. 代码/配置/patch 改动后，先审计：`git status` 干净（除本机忽略目录），作者全为
    River Zhou（上游原样 patch 除外），无 TEST/A-DIAG/占位作者，无真实凭据。
-2. 正式配置只保留 `kernel/config/y700-r14.config`；旧配置不再并存。
+2. 正式配置只保留 `kernel/config/y700-r15.config`；旧配置不再并存。
 3. 重新构建并实机验证：uname、SHA、DPMS On、无 debugfs；至少做短休眠 sanity；
    0055/A 型改动需做 manual80 对照并记录 timeout/WDT 次数。
 4. 更新文档：README、AGENTS、docs/status.md、docs/lessons-learned.md、
    docs/porting-lessons.md、patches/README.md、docs/patch-config-audit.md（如审计范围变化）。
 5. 提交并打 annotated tag（tagger River Zhou），推送 `origin` 与 `github`；核对
-   `git ls-remote`。正式发布 tag 形如 `y700-7.3.11-rN`。当前正式：`y700-7.3.11-r14`；
-   历史 tag `y700-7.3.11-r13`/`r12`/`r12.1` 保留。
+   `git ls-remote`。正式发布 tag 形如 `y700-7.3.11-rN`。当前正式：`y700-7.3.11-r15`；
+   历史 tag `y700-7.3.11-r14`/`r13`/`r12`/`r12.1` 保留。
 
 ## 6. 文档与沟通约定
 
@@ -270,6 +294,7 @@
   - [docs/safety.md](docs/safety.md) — 硬件安全红线。
   - [docs/status.md](docs/status.md) — 完整时间线、实验与失败记录。
   - [docs/shio-review-2027-01-01.md](docs/shio-review-2027-01-01.md) — Shio 全 70 补丁深审、r14 吸收项与 CPU ISA 编译优化。
+  - [docs/dmesg-boot-audit-2027-01-01.md](docs/dmesg-boot-audit-2027-01-01.md) — r15 dmesg/journal 彻底审计与启动/性能优化。
   - [docs/lessons-learned.md](docs/lessons-learned.md) — 经验集中版。
   - [patches/README.md](patches/README.md) — 补丁来源、顺序与审计。
   - [docs/camera-bringup.md](docs/camera-bringup.md)、[docs/sensors-video.md](docs/sensors-video.md)、

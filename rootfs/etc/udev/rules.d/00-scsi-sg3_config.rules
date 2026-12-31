@@ -1,0 +1,2 @@
+# UFS LUNs expose SCSI_IDENT_SERIAL (VPD 0x80) but no T10 vendor ID.
+ENV{.SCSI_ID_SERIAL_SRC}="TS"

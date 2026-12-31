@@ -1,0 +1,35 @@
+From 488fb1aa5359f0853d3c8f724c937f9b44f64596 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Fri, 1 Jan 2027 03:58:47 +0800
+Subject: [PATCH] drm/msm/dsi: quiet expected deferred probe while waiting for
+ PHY
+
+dsi_get_phy() returns -EPROBE_DEFER when the DSI PHY has not probed yet, but logs the expected deferral with DRM_DEV_ERROR. This produces a spurious *ERROR* on every boot before the PHY driver is ready. Use DRM_DEV_DEBUG for the deferred-probe path; real failures still propagate the error.
+
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+---
+ drivers/gpu/drm/msm/dsi/dsi.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/dsi/dsi.c b/drivers/gpu/drm/msm/dsi/dsi.c
+index 4b82f13bb6b0..30364d4559da 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi.c
++++ b/drivers/gpu/drm/msm/dsi/dsi.c
+@@ -48,12 +48,12 @@ static int dsi_get_phy(struct msm_dsi *msm_dsi)
+ 	of_node_put(phy_node);
+ 
+ 	if (!phy_pdev) {
+-		DRM_DEV_ERROR(&pdev->dev, "%s: phy driver is not ready\n", __func__);
++		DRM_DEV_DEBUG(&pdev->dev, "%s: phy driver is not ready\n", __func__);
+ 		return -EPROBE_DEFER;
+ 	}
+ 	if (!msm_dsi->phy) {
+ 		put_device(&phy_pdev->dev);
+-		DRM_DEV_ERROR(&pdev->dev, "%s: phy driver is not ready\n", __func__);
++		DRM_DEV_DEBUG(&pdev->dev, "%s: phy driver is not ready\n", __func__);
+ 		return -EPROBE_DEFER;
+ 	}
+ 
+-- 
+2.43.0
+

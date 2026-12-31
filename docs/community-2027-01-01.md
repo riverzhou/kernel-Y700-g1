@@ -1,9 +1,11 @@
 # Y700 社区调研、吸收与 r13 测试总结（2027-01-01）
 
 > 后续 r14 已完成 ShioUmiusi/TB-9707F_Mainline 全部 70 个补丁的源码级深审、GPU
-> BCM DTS 前提修复、Iris Gen1 编码器修复与 ARMv8.2 ISA 编译优化，详见
-> [shio-review-2027-01-01.md](shio-review-2027-01-01.md) 与
-> [status.md](status.md) 末尾 r14 节。本文件保留 r13 调研/测试历史。
+> BCM DTS 前提修复、Iris Gen1 编码器修复与 ARMv8.2 ISA 编译优化；r15 又完成了
+> dmesg/journal 审计与启动/性能优化（测试最好启动 4.471 s，正式首次 6.409 s；graphical 2.79–3.46 s；Slab 约 104 MB）。详见
+> [shio-review-2027-01-01.md](shio-review-2027-01-01.md)、
+> [dmesg-boot-audit-2027-01-01.md](dmesg-boot-audit-2027-01-01.md) 与
+> [status.md](status.md) 末尾 r15 节。本文件保留 r13 调研/测试历史。
 
 本文件记录 2026-12-30 晚至 2027-01-01 凌晨对 Y700 Gen1（TB-9707F / SM8250-AC）
 社区最新进展的调研、筛选、吸收、实机测试和 r13 正式化结果。**只做本地维护与验证，

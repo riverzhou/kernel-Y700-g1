@@ -138,11 +138,17 @@
   （vendor 值是 `qcom,va-dmic-sample-rate = <0x927c0>`）。
 - 按 vendor DTBO `<0x44 0x08>`：CS35L45 两个节点 interrupt 用
   `IRQ_TYPE_LEVEL_LOW`（不是 EDGE_BOTH），去掉 hwirq-68 type mismatch。
-- 目前 `dmesg --level=err,warn` 仍不干净，剩余：slave DSI PHY probe
-  `dsi_get_phy` ERROR；Bluetooth `HCI_IBS_WAKE_ACK in tx state 0`；rx_macro
-  `Unsorted reg_defaults`；4 条 SoundWire din/dout port mismatch；一条
+- r15 已修复：slave DSI PHY deferred probe `dsi_get_phy` ERROR（改为 debug）、
+  FastRPC reserved-memory DMA range 警告（先设 DMA mask）、rx_macro
+  `Unsorted reg_defaults`（驱动内排序）。
+- r15 仍保留的非致命项：Bluetooth `HCI_IBS_WAKE_ACK in tx state 0`/偶发
+  `Frame reassembly failed`；4 条 SoundWire din/dout port mismatch；一条
   `SWR read enable valid mismatch`；`MultiMedia1: no backend DAIs enabled`；
-  接 hub 时另有 `typec_displayport -71`。不要对外宣称“dmesg 无错误警告”。
+  启动/恢复偶发 QRTR `failed to announce new service`；`gcc/gpucc` 的
+  `Forcing sync_state()`（cmdline 预期）；s2idle 时 `dwc3 ... HS-PHY not in L2`；
+  接 hub 时另有 `typec_displayport -71`。完整分类见
+  [dmesg-boot-audit-2027-01-01.md](dmesg-boot-audit-2027-01-01.md)。
+  不要对外宣称“dmesg 无任何错误警告”，但可说明已知项均已分类且无功能影响。
 
 ## 8. 原厂内核研究结论（避免重复劳动）
 

@@ -253,3 +253,12 @@ Image，ABL 可正常解压/装载。
   内核日志错误/警告为 0。
 - 屏幕自动黑屏/电源键关机的修改已写入持久化配置；下一轮已实现并验证闲置熄屏、
   电源键亮灭、软件菜单 s2idle 挂起与唤醒；真正 S4 hibernate（无 swap）仍未配置。
+
+## r15（2027-01-01）启动优化补充
+
+r15 的完整 dmesg/journal 审计、配置优化（`NR_CPUS=8`、关闭 `KALLSYMS_ALL`、
+启用 `LANDLOCK`）、ALSA CS35L45 DSP 预加载关闭与启动测量见
+[dmesg-boot-audit-2027-01-01.md](dmesg-boot-audit-2027-01-01.md)。要点：r14
+`6.297s` → r15 测试最好 `4.471s`（正式首次 `6.409s`，受 GDM greeter/NetworkManager
+并行波动影响；`graphical.target` 2.79–3.46 s userspace）；`alsa-restore` 从 `2.492s` 降至约 `0.23–0.40s`；
+Slab 约 `141 MB` → `104 MB`；启动时不再加载 DSP 固件，首次播放再加载。

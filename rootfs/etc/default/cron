@@ -1,0 +1,3 @@
+# cron.service passes $EXTRA_OPTS on its command line; provide an empty
+# default so systemd does not warn about an unset environment variable.
+EXTRA_OPTS=
