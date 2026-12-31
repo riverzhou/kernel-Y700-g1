@@ -71,7 +71,7 @@
 > FUSE 内建、PipeWire/QQM 缓冲规则、0094 AICL 热插重启、0055 A 型修复与 r10 起
 > 移除 YRB3 recovery 继续保留。设备当前 r15：正式 boot 已刷 boot_a；
 > K380 `Bonded: yes`；OSK `screen-keyboard-enabled=false`；电脑模式方向记忆
-> active/enabled、saved=0；自动息屏 App 已关闭自动息屏（`IDLE_TIMEOUT=0`，保存超时 180）。
+> active/enabled、saved=0；自动息屏已开启（`IDLE_TIMEOUT=180`，保存超时 180；GDM greeter 与桌面会话均可 DPMS Off）。
 
 ## 0. 最高原则
 
@@ -209,6 +209,11 @@
   （首次播放时 DAPM 仍加载保护固件）；保持移除 `/etc/modules-load.d/y700-fuse.conf`、
   AppArmor/Yama 空 sysctl 覆盖、cron `EXTRA_OPTS=`、SCSI udev `TS` 规则和
   `/etc/bluetooth` 0555。不要为了“预加载”把它们改回 true，否则启动增加约 2.5 s。
+- **GDM greeter DPMS**：保持 `/etc/gdm3/greeter.dconf-defaults` 的
+  `[org/gnome/desktop/screensaver] lock-enabled=false`（仓库副本
+  `rootfs/gdm/greeter.dconf-defaults`），并保留 `scripts/y700-screen-toggle.py`
+  对 greeter `lock-enabled` 的检查；否则对 greeter 调 ScreenSaver 会锁死登录界面。
+  该设置使 GDM greeter 空闲 180 s 也能 DPMS Off，电源键/输入可恢复登录界面。
 - **r14 GPU BCM DTS**：保持 `gpu_opp_table` 7 个 OPP 的 `opp-peak-kBps` 与 `&gpu`
   的 `gfx-mem` interconnects 成对存在；缺少任一项会让 0110 A650 BCM 列表不生效。
   暂不加 ACD 的 `qcom,qmp`/`qcom,opp-acd-level` 实验。

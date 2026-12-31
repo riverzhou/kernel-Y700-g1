@@ -63,7 +63,9 @@ ding `show-volumes=false`、`show-network-volumes=false`。Ubuntu dock 仍保留
 - 读取 `/dev/input/event*`（触摸、键盘、鼠标、电源键），不独占设备；
 - 连续 `IDLE_TIMEOUT` 秒（默认 **180 秒**，在 `/etc/default/y700-screen` 可改，0=关闭）
   没有任何输入后，写 `/sys/class/backlight/ktz8866-backlight/bl_power=1` 熄背光，
-  并调用各用户会话的 `org.gnome.ScreenSaver.SetActive(true)`；
+  并调用各用户会话的 `org.gnome.ScreenSaver.SetActive(true)`；GDM greeter 只有在
+  `greeter.dconf-defaults` 明确设置 `lock-enabled=false` 时才纳入（2027-01-01 起已
+  这样配置，因此 greeter 空闲也会 DPMS Off；若无法确认锁定已关闭则只用背光兜底）；
 - 任何触摸/键盘/鼠标/电源键输入后写 `bl_power=0` 亮屏，并
   `org.gnome.ScreenSaver.SetActive(false)`；
 - 清醒状态下短按电源键只做 `bl_power` 0↔1 切换（不调用 suspend、不关机）；

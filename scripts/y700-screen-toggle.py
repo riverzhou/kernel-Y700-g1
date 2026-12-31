@@ -37,6 +37,7 @@ SCAN_INTERVAL = 2.0
 INHIBIT_POLL_INTERVAL = 2.0
 INHIBIT_FLAG_IDLE = 8
 GDBUS = "/usr/bin/gdbus"
+GSETTINGS = "/usr/bin/gsettings"
 SETPRIV = "/usr/bin/setpriv"
 ENV = "/usr/bin/env"
 
@@ -128,6 +129,45 @@ def should_blank_idle(idle_timeout, screen_off, idle_inhibited, idle_seconds):
                 and idle_seconds >= idle_timeout)
 
 
+def gdm_greeter_lock_enabled(pw, runtime, bus):
+    """Return True unless the greeter explicitly has screensaver locking off.
+
+    Driving org.gnome.ScreenSaver.SetActive(true) on a GDM greeter with
+    lock-enabled=true locks the login UI; SetActive(false) does not restore
+    it.  The Y700 greeter dconf defaults set lock-enabled=false so the
+    screensaver can blank DPMS without locking.  If that setting is missing
+    or cannot be queried, treat the greeter as unsafe and use only the
+    backlight fallback.
+    """
+    if not os.path.exists(GSETTINGS):
+        return True
+    cmd = [
+        SETPRIV,
+        f"--reuid={pw.pw_uid}",
+        f"--regid={pw.pw_gid}",
+        "--init-groups",
+        "--",
+        ENV,
+        f"HOME={pw.pw_dir}",
+        f"XDG_RUNTIME_DIR={runtime}",
+        "XDG_CONFIG_HOME=/var/lib/gdm3/seat0/config",
+        "XDG_STATE_HOME=/var/lib/gdm3/seat0/state",
+        f"DBUS_SESSION_BUS_ADDRESS=unix:path={bus}",
+        GSETTINGS, "get", "org.gnome.desktop.screensaver", "lock-enabled",
+    ]
+    try:
+        result = subprocess.run(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=1.5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return True
+    return result.returncode != 0 or "true" in result.stdout
+
+
 def gnome_screensaver_set(active):
     """Set org.gnome.ScreenSaver active (True = blank) for every user session.
 
@@ -152,24 +192,30 @@ def gnome_screensaver_set(active):
             pw = pwd.getpwuid(int(uid_text))
         except KeyError:
             continue
-        if pw.pw_name.startswith("gdm"):
-            # Do not drive org.gnome.ScreenSaver of the GDM greeter.  Its
-            # screen saver has lock-enabled=true and is part of the greeter's
-            # own login state; SetActive(true) from here left the GDM login
-            # screen locked/unusable after an idle blank.  The greeter keeps
-            # its own screen saver and only gets the bl_power fallback.
-            continue
         runtime = f"/run/user/{uid_text}"
+        is_gdm = pw.pw_name.startswith("gdm")
+        if is_gdm and gdm_greeter_lock_enabled(pw, runtime, bus):
+            # Greeter locking is enabled (or could not be checked).  Do not
+            # risk leaving the login UI behind a screen shield.
+            continue
+        env_args = [
+            ENV,
+            f"HOME={pw.pw_dir}",
+            f"XDG_RUNTIME_DIR={runtime}",
+            f"DBUS_SESSION_BUS_ADDRESS=unix:path={bus}",
+        ]
+        if is_gdm:
+            env_args += [
+                "XDG_CONFIG_HOME=/var/lib/gdm3/seat0/config",
+                "XDG_STATE_HOME=/var/lib/gdm3/seat0/state",
+            ]
         cmd = [
             SETPRIV,
             f"--reuid={pw.pw_uid}",
             f"--regid={pw.pw_gid}",
             "--init-groups",
             "--",
-            ENV,
-            f"HOME={pw.pw_dir}",
-            f"XDG_RUNTIME_DIR={runtime}",
-            f"DBUS_SESSION_BUS_ADDRESS=unix:path={bus}",
+            *env_args,
             GDBUS, "call", "--session",
             "--dest", "org.gnome.ScreenSaver",
             "--object-path", "/org/gnome/ScreenSaver",
