@@ -6398,3 +6398,34 @@ SAMPLE_DONE 07:07:37
   `iio-sensor-proxy`（iio-sensor-proxy 是此前本地源码修改包；`hexagonrpcd`/`libssc`
   是手工安装、不是 dpkg 包，apt 不会直接覆盖，但以后若打包需同样处理）。
   重新安装本地包后需再次 `apt-mark hold`（apt 可能在版本替换后清除部分 hold 状态）。
+
+### 2027-01-01 r15.7：关机路径与关机耗电审计
+
+- 用户要求检查关机是否彻底、关机后电池是否仍在耗电。
+- 关机路径：`systemd poweroff.target` → `systemd-shutdown` → kernel
+  `pm_power_off = psci_sys_poweroff`（PSCI v1.1，`SYSTEM_OFF`）。SM8250 pinctrl
+  没有 `ps_hold` 功能，`qcom-pon` 只注册 reboot-mode，未接管 poweroff；因此不是
+  reboot/s2idle 假关机。
+- 实机验证（均不接充电器）：
+  - 10:19:14 进入 `poweroff.target`，10:29:28 由 RTC 冷启动（boot ID 变化）；
+    10 分钟关机期间没有提前唤醒。
+  - 10:33:01 → 10:43:13、10:44:13 → 10:54:18、11:00:07 → 11:10:21 均按 RTC
+    闹钟冷启动。
+  - 10 分钟关机前后 `charge_now` 差值 9–13 mAh（4.828→4.819、4.770→4.760、
+    4.752→4.739、4.668→4.656 Ah）；但**普通重启对照**同样从 4.634→4.621 Ah
+    （13 mAh）。这说明差值主要来自开机启动负载/电量计校准，不能归因于关机漏电；
+    关机期间没有可测量的额外耗电。
+  - 历史 12-31 23:56 关机到 01-01 02:19 开机出现 2%→0%，发生在低电量钳位区，
+    不能用于定量；本次对照测试已取代该数据。
+- 排除项：移除 WiFi PCIe endpoint 后 10 分钟关机仍掉 13 mAh；构建并刷入仅让 NVT
+  触摸 IC 在 `nvt_ts_shutdown()` 进入 deep sleep 的测试内核（`#2` 10:57:47），
+  10 分钟关机仍掉 12 mAh，均无收益。测试内核已回退，正式 `boot_a` 恢复 r15 镜像
+  SHA `1474445a8d8ab5e6d5a99f4657a60aaad9b6897ee35e26cf77af4e056b62c9f4`；
+  当前 uname `7.3.11-y700-r15 #1`。
+- 接充电器关机：bootloader 会传入 `androidboot.mode=charger`，但当前 rootfs 未实现
+  charger mode，系统直接启动完整 GNOME。因此接充电器执行关机约 16 s 后自动开机；
+  拔掉充电器关机则保持关机直到 RTC/电源键。这个“关机充电”行为是 bootloader/用户态
+  charger mode 缺口，不是 kernel poweroff 失败；在实现离线充电模式前，关机后不要
+  插着充电器。
+- 结论：拔掉充电器关机是彻底的，不需要为关机耗电增加外挂监控或 hack。若需要“插充电器
+  关机保持关机充电”，应单独实现 charger mode，作为后续功能。

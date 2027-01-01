@@ -224,6 +224,13 @@
   ScreenSaver、**不要**重启 gdm。GDM greeter 只关闭背光（`bl_power=1`，DPMS 保持
   On），这样无黑主界面、无“亮→黑→亮”闪两次且唤醒瞬时；普通已登录桌面用户会话仍
   保留完整 ScreenSaver DPMS Off/On。
+- **关机（2027-01-01 审计）**：`systemd poweroff.target` → PSCI `SYSTEM_OFF`，
+  无 PS_HOLD/pinctrl 接管；拔掉充电器关机是真正断电，10 分钟关机测试的 9–13 mAh
+  与普通重启对照 13 mAh 相当，没有可测量的额外关机耗电。接充电器关机时 bootloader
+  会传 `androidboot.mode=charger`，当前 rootfs 未实现 charger mode，会启动完整
+  GNOME（约 16 s 后自动开机）；这是已知限制，不要误判为 poweroff 失败，关机后不要
+  插着充电器。触摸 shutdown deep-sleep 测试内核无收益，已回退，`boot_a` 为 r15
+  正式镜像。
 - **r14 GPU BCM DTS**：保持 `gpu_opp_table` 7 个 OPP 的 `opp-peak-kBps` 与 `&gpu`
   的 `gfx-mem` interconnects 成对存在；缺少任一项会让 0110 A650 BCM 列表不生效。
   暂不加 ACD 的 `qcom,qmp`/`qcom,opp-acd-level` 实验。
