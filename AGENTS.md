@@ -4,11 +4,11 @@
 [docs/status.md](docs/status.md)、[docs/porting-lessons.md](docs/porting-lessons.md) 和
 [docs/build-from-zero.md](docs/build-from-zero.md)。时间基准：**2027-01-01（Asia/Shanghai）**。
 
-> **交接文档**：当前 r15 状态、dmesg/启动审计与优化先读
+> **交接文档**：当前 r15.8 状态、dmesg/启动审计与优化先读
 > [docs/dmesg-boot-audit-2027-01-01.md](docs/dmesg-boot-audit-2027-01-01.md)、
 > [docs/shio-review-2027-01-01.md](docs/shio-review-2027-01-01.md)、
 > [docs/community-2027-01-01.md](docs/community-2027-01-01.md)、
-> [docs/status.md](docs/status.md) 末尾 r15 节和 [patches/README.md](patches/README.md)。
+> [docs/status.md](docs/status.md) 末尾 r15/r15.8 节和 [patches/README.md](patches/README.md)。
 > [docs/handover-2026-12-30.md](docs/handover-2026-12-30.md) 与 §7.1.1 仅作为
 > 2026-12-30 阶段历史记录保留。
 
@@ -35,18 +35,24 @@
 > 校验，禁止用“看起来已生成”代替校验。详见 [docs/status.md](docs/status.md)
 > 的“r9 patch 导出截断修复”节。
 
-> **2027-01-01 当前正式状态：`y700-7.3.11-r15`（Y700 r15）**：
-> 内核 uname **`7.3.11-y700-r15 #1`**；内核源码 branch/tag `y700-7.3.11-r15`，
-> commit `dccc9f0bb5a8`（父 `442109fafbd0` = r14 内核基线）。
-> 正式 boot `artifacts/boot/boot-y700-7.3.11-r15.img`，31,510,528 B，SHA256
-> `1474445a8d8ab5e6d5a99f4657a60aaad9b6897ee35e26cf77af4e056b62c9f4`；Image gz SHA256 `ce6baa80a96de26192893a8938fa1300182d989e488a6427a420f77c00d17dcc`；DTB SHA256
+> **2027-01-01 当前正式维护版本：`y700-7.3.11-r15.8`（Y700 r15.8）**：
+> 内核 uname **`7.3.11-y700-r15 #3`**；内核源码 branch/tag `y700-7.3.11-r15.8`，
+> commit `d651c8c3eb59`（父 `dccc9f0bb5a8` = r15 内核基线）。
+> 正式 boot `artifacts/boot/boot-y700-7.3.11-r15.8.img`，31,510,528 B，SHA256
+> `0a8f817b41b9b18027c185c0a0860a427f1bd07994e0acfcd8c6ae96b1110181`；Image gz SHA256 `37b4f6c893e1056c57c99a7b15c7d781511ffd95b7aee38448726959ae362463`；DTB SHA256
 > `75e63c95acc54e89dab599bf24ae582aa8fb9d1a21cfa586a1e72cb9a08244aa`。唯一正式配置 `kernel/config/y700-r15.config`
 > （`CONFIG_LOCALVERSION="-y700-r15"`、`CONFIG_FUSE_FS=y`、`CONFIG_NR_CPUS=8`、
 > `# CONFIG_KALLSYMS_ALL is not set`、`CONFIG_SECURITY_LANDLOCK=y`）。
 > 正式内核无调试信息：`DEBUG_INFO_NONE=y`、`DEBUG_FS` 关闭，vmlinux 无 debug/BTF 节；
 > 优化为 `CC_OPTIMIZE_FOR_PERFORMANCE` + ThinLTO（不是 O3/PGO/BOLT）。
 > 编译参数额外启用 `-march=armv8.2-a+fp16+dotprod+lse+rcpc -mno-outline-atomics`。
-> 正式版本 tag：`y700-7.3.11-r15`；历史 tag `y700-7.3.11-r14`/`r13`/`r12`/`r12.1`/`r11`/`r10`/`r9` 保留。
+> 正式版本 tag：`y700-7.3.11-r15.8`；历史 tag `y700-7.3.11-r15`/`r14`/`r13`/`r12`/`r12.1`/`r11`/`r10`/`r9` 保留。
+> **r15.8 维护修复**：新增 0134，NVT 触摸驱动在 `nvt_ts_shutdown()` 中调用
+> `nvt_ts_suspend()`，关机前把触摸 IC 置入 deep sleep；initramfs 识别 bootloader
+> 的 `androidboot.mode=charger`，接充电器关机时停留在最小文本充电模式
+> （`Y700 CHARGER MODE`），不启动 systemd/GNOME，拔掉充电器自动断电。拔充电器正常
+> 关机仍由 PSCI `SYSTEM_OFF` 彻底断电；10 分钟关机耗电与普通重启对照相当，没有可
+> 测量的额外漏电。详见 `docs/status.md` r15.7/r15.8 节。
 > **r15 修复**：修复 DSI deferred-probe 误报 `*ERROR*`（0131）、FastRPC DMA mask
 > 顺序警告（0132）、rx_macro `reg_defaults` 未排序警告（0133）；`NR_CPUS=512→8`、
 > 关闭 `KALLSYMS_ALL`、启用 `LANDLOCK`；移除 FUSE 模块加载、AppArmor/Yama sysctl、
@@ -69,7 +75,7 @@
 > Iris LAST/drain、u_ether、FastRPC freezable、PCIe D3cold 与 KTZ8866 LCD bias。
 > 正式 cmdline 增加 `pcie_port_pm=force fw_devlink.sync_state=timeout`。r12 的
 > FUSE 内建、PipeWire/QQM 缓冲规则、0094 AICL 热插重启、0055 A 型修复与 r10 起
-> 移除 YRB3 recovery 继续保留。设备当前 r15：正式 boot 已刷 boot_a；
+> 移除 YRB3 recovery 继续保留。设备当前 r15.8：正式 boot 已刷 boot_a；
 > K380 `Bonded: yes`；OSK `screen-keyboard-enabled=false`；外部方向监控服务已移除，方向完全使用
 > GNOME 原生 panel orientation + iio-sensor-proxy；自动息屏已开启（`IDLE_TIMEOUT=180`，保存超时 180；桌面会话可 DPMS Off，GDM greeter 仅关闭背光，DPMS 保持 On）。
 
@@ -126,21 +132,26 @@
 > 一旦有标准接口或根因修复路径，应删除 hack。不要为了“看起来已修复”增加守护进程、
 > systemd 重启循环或额外内核参数。
 
-## 1. 当前状态（r15 / Y700 r15）
+## 1. 当前状态（r15.8 / Y700 r15 基线）
 
 - 设备：Lenovo Legion Y700 Gen1，**TB-9707F**，SM8250-AC，12 GB RAM，256 GB UFS；
   bootloader 已解锁，**不要重新上锁**。
-- 运行内核：Linux **7.3.11-y700-r15 #1**；当前 boot_a 为正式 r15 镜像
-  `artifacts/boot/boot-y700-7.3.11-r15.img`（31,510,528 B，SHA256
-  `1474445a8d8ab5e6d5a99f4657a60aaad9b6897ee35e26cf77af4e056b62c9f4`）。
+- 运行内核：Linux **7.3.11-y700-r15 #3**；当前 boot_a 为正式 r15.8 镜像
+  `artifacts/boot/boot-y700-7.3.11-r15.8.img`（31,510,528 B，SHA256
+  `0a8f817b41b9b18027c185c0a0860a427f1bd07994e0acfcd8c6ae96b1110181`）。
 - 正式配置只有一份：`kernel/config/y700-r15.config`；旧 r14/r13/r12/display/lean/old config
   已删除（git 历史仍可查）。构建脚本必须复制这份配置，不能再创建并行“官方配置”。
-- 正式补丁：**120 个有效补丁**（`patches/*.patch`）：0001–0048 基础 46、0049–0094
-  项目 35、0095–0119 吸收 25、0120–0130 Shio 深审吸收 11、0131–0133 r15 dmesg 修复 3；
-  **9 个历史归档**在 `patches/historical/`。正式内核源码 branch/tag `y700-7.3.11-r15`，
-  commit `dccc9f0bb5a8`。
+- 正式补丁：**121 个有效补丁**（`patches/*.patch`）：0001–0048 基础 46、0049–0094
+  项目 35、0095–0119 吸收 25、0120–0130 Shio 深审吸收 11、0131–0133 r15 dmesg 修复 3、
+  0134 触摸 shutdown 深睡 1；**9 个历史归档**在 `patches/historical/`。正式内核源码
+  branch/tag `y700-7.3.11-r15.8`，commit `d651c8c3eb59`（父 `dccc9f0bb5a8`）。
   0090/h2（B 型）、0064（rails_kept）、0063（charger guard）、0093（0055 双 DSI）、
   0094（AICL 热插）、0092（清理）等不可回退。
+- **r15.8 维护修复**：新增 0134，NVT 触摸驱动在 `nvt_ts_shutdown()` 中调用
+  `nvt_ts_suspend()` 进入 deep sleep；initramfs 识别 bootloader 的
+  `androidboot.mode=charger`，接充电器关机停留在最小文本充电模式（不启动
+  systemd/GNOME），拔掉充电器自动断电。实机已验证充电模式显示/方向、拔充电器自动
+  断电、再按电源键正常启动；拔充电器正常关机 + RTC 冷启动回归通过。
 - **r15 变更**：完整审计 r14 dmesg/journal，修复 3 个内核告警源（DSI/FastRPC/rx_macro），
   配置 `NR_CPUS=8`、关闭 `KALLSYMS_ALL`、启用 `LANDLOCK`，清理 FUSE/sysctl/cron/SCSI/
   蓝牙目录等 journal 告警，并关闭 CS35L45 启动 DSP 预加载；测试最好启动 4.471 s（正式首次 6.409 s；
@@ -170,8 +181,8 @@
   WDT=0、`A-type display recovery start`=0、WARNING/Call trace/BUG/DRM_ERROR/PLL=0；
   r10 起已移除 `msm_kms_recover_display()` 及 touch recovery 调用。YRB3 recovery 不再
   属于正式版本；r9 历史镜像/说明仅作回退。
-- 回退：`y700-7.3.11-r14` 是当前上一正式版（boot
-  `artifacts/boot/boot-y700-7.3.11-r14.img`）；更早 r13/r12/更早
+- 回退：`y700-7.3.11-r15` 是当前上一正式版（boot
+  `artifacts/boot/boot-y700-7.3.11-r15.img`）；更早 r14/r13/r12/更早
   `y700-7.3.10-s2idle-baseline`（kernel #164，
   `artifacts/boot/boot-y700-7.3.10-s2idleb1.img`）保留；r4 已撤回（禁 LAB/IBB
   导致花屏，勿用）。
@@ -224,13 +235,13 @@
   ScreenSaver、**不要**重启 gdm。GDM greeter 只关闭背光（`bl_power=1`，DPMS 保持
   On），这样无黑主界面、无“亮→黑→亮”闪两次且唤醒瞬时；普通已登录桌面用户会话仍
   保留完整 ScreenSaver DPMS Off/On。
-- **关机（2027-01-01 审计）**：`systemd poweroff.target` → PSCI `SYSTEM_OFF`，
+- **关机与充电模式（r15.8）**：`systemd poweroff.target` → PSCI `SYSTEM_OFF`，
   无 PS_HOLD/pinctrl 接管；拔掉充电器关机是真正断电，10 分钟关机测试的 9–13 mAh
   与普通重启对照 13 mAh 相当，没有可测量的额外关机耗电。接充电器关机时 bootloader
-  会传 `androidboot.mode=charger`，当前 rootfs 未实现 charger mode，会启动完整
-  GNOME（约 16 s 后自动开机）；这是已知限制，不要误判为 poweroff 失败，关机后不要
-  插着充电器。触摸 shutdown deep-sleep 测试内核无收益，已回退，`boot_a` 为 r15
-  正式镜像。
+  传 `androidboot.mode=charger`；initramfs 必须停留在最小文本充电模式
+  （`Y700 CHARGER MODE`），不得启动 systemd/GNOME；拔掉充电器自动断电。`nvt_ts_shutdown()`
+  必须调用 `nvt_ts_suspend()` 让触摸 IC 进入 deep sleep。不要回退 0134 或 initramfs
+  charger mode；`boot_a` 已为 r15.8 正式镜像。
 - **r14 GPU BCM DTS**：保持 `gpu_opp_table` 7 个 OPP 的 `opp-peak-kBps` 与 `&gpu`
   的 `gfx-mem` interconnects 成对存在；缺少任一项会让 0110 A650 BCM 列表不生效。
   暂不加 ACD 的 `qcom,qmp`/`qcom,opp-acd-level` 实验。
@@ -266,15 +277,15 @@
 
 - Windows 工作区：`D:\GitHub\Y700`（本仓库）。WSL1：`wsl.exe -d Ubuntu-26.04 -u root -- bash ...`。
 - WSL 源码：`/home/<user>/y700/linux`（**ext4 路径**，不要放 `/mnt/d` NTFS）；
-  内核源码 branch/tag `y700-7.3.11-r15`，commit `dccc9f0bb5a8`；正式配置
+  内核源码 branch/tag `y700-7.3.11-r15.8`，commit `d651c8c3eb59`；正式配置
   `kernel/config/y700-r15.config`。
 - 正式构建入口（tracked）：[scripts/build_boot.sh](scripts/build_boot.sh)。它复制正式
   配置、`olddefconfig`、构建 DTB/Image、wrap/gzip、initramfs、pack_boot；内置
   `Y700_CMDLINE_EXTRA="qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1 pcie_port_pm=force fw_devlink.sync_state=timeout"`。
   默认 `Y700_KCFLAGS="-march=armv8.2-a+fp16+dotprod+lse+rcpc -mno-outline-atomics"`；
-  默认 `BUILD_DIR=$KERNEL_DIR/build-r15`，产物 `boot-y700-7.3.11-r15.img`。
+  默认 `BUILD_DIR=$KERNEL_DIR/build-r15`，产物 `boot-y700-7.3.11-r15.8.img`。
 - 必须使用 `LOCALVERSION=`（空）构建，避免 uname 追加 `+`；配置中
-  `CONFIG_LOCALVERSION="-y700-r15"`。正式 uname 应为 `7.3.11-y700-r15 #1`。
+  `CONFIG_LOCALVERSION="-y700-r15"`。正式 uname 应为 `7.3.11-y700-r15 #3`。
 - 完整从零构建步骤、外部输入、固件提取、rootfs 安装、验收与故障恢复见
   [docs/build-from-zero.md](docs/build-from-zero.md)。不要依赖未跟踪的 `work/` 脚本作为
   唯一构建入口。
@@ -309,8 +320,8 @@
 4. 更新文档：README、AGENTS、docs/status.md、docs/lessons-learned.md、
    docs/porting-lessons.md、patches/README.md、docs/patch-config-audit.md（如审计范围变化）。
 5. 提交并打 annotated tag（tagger River Zhou），推送 `origin` 与 `github`；核对
-   `git ls-remote`。正式发布 tag 形如 `y700-7.3.11-rN`。当前正式：`y700-7.3.11-r15`；
-   历史 tag `y700-7.3.11-r14`/`r13`/`r12`/`r12.1` 保留。
+   `git ls-remote`。正式发布 tag 形如 `y700-7.3.11-rN`。当前正式：
+   `y700-7.3.11-r15.8`；历史 tag `y700-7.3.11-r15`/`r14`/`r13`/`r12`/`r12.1` 保留。
 
 ## 6. 文档与沟通约定
 

@@ -1,16 +1,18 @@
 # Lenovo Legion Y700 Gen1 (TB-9707F) — Linux 7.3.11-y700 / Ubuntu 26.04.1 ARM64 移植
 
-> **当前正式版：`y700-7.3.11-r15`（Y700 r15）**
+> **当前正式维护版：`y700-7.3.11-r15.8`（Y700 r15.8）**
 >
-> - 正式内核：`7.3.11-y700-r15 #1`（`CONFIG_LOCALVERSION="-y700-r15"`）
-> - 版本 tag：`y700-7.3.11-r15`
-> - WSL 源码：branch/tag `y700-7.3.11-r15`，commit `dccc9f0bb5a8`（父 `442109fafbd0` = r14 内核基线）
-> - Boot：`artifacts/boot/boot-y700-7.3.11-r15.img`（31,510,528 B），SHA256 `1474445a8d8ab5e6d5a99f4657a60aaad9b6897ee35e26cf77af4e056b62c9f4`
-> - Image gz SHA256：`ce6baa80a96de26192893a8938fa1300182d989e488a6427a420f77c00d17dcc`
+> - 正式内核：`7.3.11-y700-r15 #3`（`CONFIG_LOCALVERSION="-y700-r15"`，r15 内核基线）
+> - 版本 tag：`y700-7.3.11-r15.8`
+> - WSL 源码：branch/tag `y700-7.3.11-r15.8`，commit `d651c8c3eb59`（父 `dccc9f0bb5a8` = r15 内核基线）
+> - Boot：`artifacts/boot/boot-y700-7.3.11-r15.8.img`（31,510,528 B），SHA256 `0a8f817b41b9b18027c185c0a0860a427f1bd07994e0acfcd8c6ae96b1110181`
+> - Image gz SHA256：`37b4f6c893e1056c57c99a7b15c7d781511ffd95b7aee38448726959ae362463`
 > - 正式配置：`kernel/config/y700-r15.config`（唯一正式配置，无调试诊断；`CONFIG_FUSE_FS=y`）
 > - 编译参数：O2（`CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y`）+ ThinLTO + `-march=armv8.2-a+fp16+dotprod+lse+rcpc -mno-outline-atomics`
-> - 正式补丁：120 个有效补丁（0001–0048 基础 46、0049–0094 项目 35、0095–0119 吸收 25、0120–0130 Shio 深审吸收 11、0131–0133 r15 dmesg 修复 3）；9 个历史归档在 `patches/historical/`；详见 [patches/README.md](patches/README.md)
+> - 正式补丁：121 个有效补丁（0001–0048 基础 46、0049–0094 项目 35、0095–0119 吸收 25、0120–0130 Shio 深审吸收 11、0131–0133 r15 dmesg 修复 3、0134 触摸 shutdown 修复 1）；9 个历史归档在 `patches/historical/`；详见 [patches/README.md](patches/README.md)
 > - 无调试信息：`CONFIG_DEBUG_INFO_NONE=y`、`# CONFIG_DEBUG_INFO is not set`、`# CONFIG_DEBUG_FS is not set`；优化为 `CC_OPTIMIZE_FOR_PERFORMANCE` + ThinLTO（非 O3/PGO/BOLT）
+>
+> **r15.8 维护修复**：新增 0134，NVT 触摸驱动在 `nvt_ts_shutdown()` 中调用 `nvt_ts_suspend()`，关机前把触摸 IC 置入 deep sleep；initramfs 识别 bootloader 的 `androidboot.mode=charger`，接充电器关机时停留在最小文本充电模式（`Y700 CHARGER MODE`），不启动 systemd/GNOME，拔掉充电器自动断电。拔充电器正常关机仍由 PSCI `SYSTEM_OFF` 彻底断电；10 分钟关机耗电与普通重启对照相当，无可测量额外漏电。详见 [docs/status.md](docs/status.md) r15.7/r15.8 节。
 >
 > **r15：dmesg 彻底审计与启动/性能优化**：修复 DSI deferred-probe 误报 ERROR、FastRPC DMA mask 顺序警告、rx_macro reg_defaults 未排序警告；配置将 `NR_CPUS` 从 512 降到 8、关闭 `KALLSYMS_ALL`、启用 `LANDLOCK`；清理 FUSE 模块加载、AppArmor/Yama sysctl、cron、SCSI udev、蓝牙目录模式等 journal 警告；关闭 CS35L45 DSP 启动预加载，使 `alsa-restore` 从约 2.49 s 降到约 0.23–0.40 s；测试镜像最好启动 4.471 s（正式首次 6.409 s，受 GDM greeter/NetworkManager 并行波动影响；`graphical.target` 2.79–3.46 s userspace，r14 4.00 s），Slab 减少约 37 MB。完整分类与剩余非致命项见 [docs/dmesg-boot-audit-2027-01-01.md](docs/dmesg-boot-audit-2027-01-01.md)。r14 的 Shio 深审与 ISA flags 继续保留。
 >
@@ -24,8 +26,10 @@
 
 A mainline Linux port for the **Lenovo Legion Y700 Gen1 (TB-9707F, Snapdragon 870 /
 SM8250-AC)**: Linux **7.3.11-y700-r15**, minimal initramfs, and Ubuntu 26.04.1 ARM64
-with standard GDM / GNOME 50.1 Wayland. The current release is **r15**
-(`y700-7.3.11-r15`). r15 fixes three kernel warning sources (DSI deferred probe,
+with standard GDM / GNOME 50.1 Wayland. The current maintenance release is **r15.8**
+(`y700-7.3.11-r15.8`, kernel build `7.3.11-y700-r15 #3`). r15.8 adds the touch
+shutdown deep-sleep fix and an initramfs charger mode for `androidboot.mode=charger`;
+r15 fixes three kernel warning sources (DSI deferred probe,
 FastRPC DMA-mask ordering, lpass-rx-macro reg_defaults sorting), tunes NR_CPUS
 to 8 and drops KALLSYMS_ALL, enables Landlock, cleans up stale FUSE/sysctl/cron/
 udev/Bluetooth journal warnings, and disables the boot-time CS35L45 DSP preload
@@ -40,13 +44,13 @@ fixes, r12's FUSE/PipeWire fixes and the A/B s2idle fixes remain.
 
 | 子系统 | 状态 |
 |---|---|
-| 内核 / 启动 | Linux **7.3.11-y700-r15 #1**；ABL-DTB boot；正式 r15 镜像已刷入 boot_a；无 A-DIAG/debugfs 诊断；测试最好启动 4.471 s，正式首次 6.409 s（graphical 2.79–3.46 s） |
+| 内核 / 启动 | Linux **7.3.11-y700-r15 #3**；ABL-DTB boot；正式 r15.8 镜像已刷入 boot_a；无 A-DIAG/debugfs 诊断；r15 启动测试最好 4.471 s，首次 6.409 s |
 | FUSE / AppImage | `CONFIG_FUSE_FS=y` 内建；`/dev/fuse` 不依赖模块；三个 ARM64 AppImage 直接运行验证通过 |
 | 显示 / 触控 | 8.8" 1600×2560 120 Hz IPS、NT36523；GNOME Wayland；DP 4K60（4-lane HBR2）已实机确认；2026-12-29 诊断见下 |
 | 休眠 / 唤醒 | B 型条纹由 0090/h2 修复；A 型由 0055 双 DSI 命令广播修复；r10 起已移除 YRB3 recovery；r13 增加 PCIe D3cold、LCD bias、CPU-DDR active-only、UFS lane clock 等 s2idle 优化（5 轮验证通过） |
 | 音频 | QDSP6 ADSP、WCD9385 SoundWire、2× CS35L45；扬声器/麦克风/耳机；PipeWire 44.1/48 kHz 播放、48 kHz 采集正常；r12 修复 44.1 低延迟 xrun |
 | 网络 / 蓝牙 | QCA6390 WiFi + BT；BLE 键盘/鼠标、A2DP 已验证；K380 经典 3.0 重新配对后已持久绑定并生成输入设备（实际按键待实测） |
-| 电源 / 充电 | PM8150B stock 策略、JEITA、BC1.2、终止/自动回充；PD 9V/3A 与外接显示器 12V/2.25A 均已实测；0094 热插 AICL 修复已纳入 r11，连续 15 次插拔通过；45W PPS 未移植 |
+| 电源 / 充电 | PM8150B stock 策略、JEITA、BC1.2、终止/自动回充；PD 9V/3A 与外接显示器 12V/2.25A 均已实测；0094 热插 AICL 修复已纳入 r11，连续 15 次插拔通过；r15.8 接充电器关机进入 initramfs 文本充电模式，拔掉充电器自动断电；45W PPS 未移植 |
 | 桌面 | Ubuntu 26.04.1 + 标准 GDM / GNOME 50.1 Wayland（EGL/GL on Turnip）；GTK4 应用 `GSK_RENDERER=vulkan`；Chrome、IBus 中文输入；GDM 手动登录；含“Y700 自动息屏”拨片应用、电脑模式方向记忆 |
 | 中文 / 输入法 | Noto Sans/Serif CJK 全套（含 Extra）+ 文泉驿/AR PL 可选字体；发行版默认 fontconfig 回退（sans/serif/system-ui → Noto CJK SC，monospace → DejaVu，中文后备 Noto）；`zh_CN.UTF-8` + 简中语言包 + IBus libpinyin |
 | 传感器 / 方向 | SLPI Sensor Core（重力/陀螺/光线/距离/罗盘）；iio-sensor-proxy + 原生自动旋转；`tb9707f-als.service` 当前 disabled/inactive |

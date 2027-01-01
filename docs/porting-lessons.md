@@ -255,3 +255,8 @@
   `-y700-r12`），构建目录 `build-r12`；r12 无新增代码补丁，内核源码仍为 r11
   commit `729af9bf0bc4`。FUSE 内建与 PipeWire min-quantum=2048 + QQM 缓冲规则
   实机验证后再打 tag、推双远端。
+- **关机与 charger mode（r15.8）**：拔掉充电器关机由 PSCI `SYSTEM_OFF` 真正断电；
+  关机耗电测试必须用普通重启做对照，不能把启动负载/电量计校准误算成漏电。接充电器
+  关机时 bootloader 会传 `androidboot.mode=charger`，initramfs 必须识别并停留在最小
+  文本充电模式，拔掉充电器后自动断电；否则 rootfs 会启动完整 GNOME。触摸
+  `nvt_ts_shutdown()` 应调用 `nvt_ts_suspend()` 进入 deep sleep（0134）。

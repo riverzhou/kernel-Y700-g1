@@ -6429,3 +6429,42 @@ SAMPLE_DONE 07:07:37
   插着充电器。
 - 结论：拔掉充电器关机是彻底的，不需要为关机耗电增加外挂监控或 hack。若需要“插充电器
   关机保持关机充电”，应单独实现 charger mode，作为后续功能。
+
+### 2027-01-01 r15.8：触摸 shutdown 深睡与 bootloader charger mode 修复
+
+- 用户要求把 r15.7 发现的触摸 shutdown 处理不完整问题正式修复，并一并处理其他关机
+  相关问题。
+- 触摸修复（内核补丁 `0134`）：`nvt_ts_shutdown()` 原来只禁用 IRQ、销毁工作队列，
+  没有像 `nvt_ts_suspend()` 那样发送 deep sleep 命令。现在在 `nvt_ts_shutdown()`
+  开头调用 `nvt_ts_suspend(&client->dev)`，让触摸 IC 在 SoC 断电前进入 deep sleep。
+  这是关机语义完整性修复；r15.7 的 10 分钟耗电测试已证明触摸 IC 不是关机后可测量
+  漏电的来源（PMIC 最终会切断触摸供电轨），因此不把 0134 当作耗电修复。
+- charger mode 修复（initramfs）：bootloader 在接充电器关机后确实会传入
+  `androidboot.mode=charger`；此前 rootfs 未实现该模式，systemd/GNOME 会启动完整
+  桌面。现在 `kernel/initramfs/init.c` 在挂载 rootfs 前检测该参数，命中后停留在
+  initramfs 最小文本充电模式：
+  - 不挂载 rootfs、不启动 systemd/GNOME，关闭内核 console loglevel 干扰；
+  - 背光设为 628、fbcon 旋转为 1（本机面板原生竖屏，文本方向正常）；
+  - 显示 `Y700 CHARGER MODE`、电量百分比和充电状态；
+  - 等待 `pm8150b-charger/online` 就绪，并给 VBUS/PD 协商留出 10 秒去抖；
+  - 检测到充电器拔出后 `sync()` 并调用 `reboot(RB_POWER_OFF)` 断电；
+  - 如果 10 秒内 power_supply 仍未就绪，则回退正常 rootfs 启动，避免设备卡死。
+- 实机验证：
+  - 构建测试镜像（内核 `#3`，commit `d651c8c3eb59`；Image gz SHA256
+    `37b4f6c893e1056c57c99a7b15c7d781511ffd95b7aee38448726959ae362463`；initramfs
+    SHA256 `f6eb325e5f63a3d65e424b278dbff6cb9f57f6e9691352abc101a220d1310d7b`），
+    只刷 `boot_a`，回读 SHA256
+    `0a8f817b41b9b18027c185c0a0860a427f1bd07994e0acfcd8c6ae96b1110181`。
+  - 正常启动：`7.3.11-y700-r15 #3`，触摸、显示、WiFi 正常，`systemctl --failed` 0。
+  - 接充电器关机：约 30 秒后 SSH 仍不可达（没有启动 GNOME）；用户确认屏幕显示
+    `Y700 CHARGER MODE`，文字方向正常；拔掉充电器后设备自动断电，再按电源键正常
+    启动进入桌面。
+  - 拔掉充电器正常关机 + 2 分钟 RTC 冷启动回归：`poweroff.target` 正常，boot ID
+    变化，RTC 唤醒后回到桌面；`boot_a` SHA 与测试镜像一致。
+- 正式维护版本：`y700-7.3.11-r15.8`；内核 uname `7.3.11-y700-r15 #3`；内核源码
+  branch/tag `y700-7.3.11-r15.8`，commit `d651c8c3eb59`；正式 boot
+  `artifacts/boot/boot-y700-7.3.11-r15.8.img`（31,510,528 B，SHA256
+  `0a8f817b41b9b18027c185c0a0860a427f1bd07994e0acfcd8c6ae96b1110181`）；
+  `patches/` 121 个有效补丁（新增 0134）；配置仍为唯一正式
+  `kernel/config/y700-r15.config`。设备当前：正式 r15.8 已刷 boot_a，DPMS On、
+  亮度 1234，`y700-screen-toggle.service` active，充电器已拔掉。

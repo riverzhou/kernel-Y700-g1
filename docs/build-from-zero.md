@@ -1,6 +1,15 @@
 # Y700 TB-9707F 从 0 到完整系统构建操作手册
 
 > 目标：从干净主机重建 **Y700 r15** 的可启动 Linux 7.3.11-y700-r15 + Ubuntu 26.04.1 ARM64 系统。
+>
+> **2027-01-01 r15.8 维护更新**：当前正式 boot 为
+> `artifacts/boot/boot-y700-7.3.11-r15.8.img`（SHA256
+> `0a8f817b41b9b18027c185c0a0860a427f1bd07994e0acfcd8c6ae96b1110181`），内核 uname
+> `7.3.11-y700-r15 #3`，源码 branch/tag `y700-7.3.11-r15.8`（commit
+> `d651c8c3eb59`），有效补丁 121 个（新增 0134）。r15.8 仍使用唯一配置
+> `kernel/config/y700-r15.config`，下文 r15 的配置/固件/构建流程继续适用；下文出现的
+> r15 镜像、SHA 和 uname `#1` 为 r15 基线历史值。r15.8 的 initramfs 还支持
+> `androidboot.mode=charger` 文本充电模式。
 > 适用硬件：Lenovo Legion Y700 Gen1（TB-9707F，SM8250-AC，12GB RAM，256GB UFS，已解锁 bootloader）。
 > 安全红线、分区边界和硬件参数规则见 [safety.md](safety.md)；时间线与失败记录见 [status.md](status.md)。
 

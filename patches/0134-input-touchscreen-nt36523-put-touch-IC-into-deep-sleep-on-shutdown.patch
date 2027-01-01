@@ -1,0 +1,30 @@
+From d651c8c3eb5964437acb0e093394a1fd444e78ca Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Fri, 1 Jan 2027 11:25:51 +0800
+Subject: [PATCH] input: touchscreen: nt36523: put touch IC into deep sleep on
+ shutdown
+
+The NVT touch shutdown callback only disables the IRQ and destroys the workqueue. It does not send the host command that puts the touch IC into deep sleep, unlike the system-suspend path. Call nvt_ts_suspend() from nvt_ts_shutdown() so the touch controller is asleep before the SoC powers off. This is shutdown-hygiene, not a measurable battery-drain fix: the touch rails are ultimately cut by the PMIC on poweroff.
+
+Signed-off-by: River Zhou <riverzhou2000@163.com>
+---
+ drivers/input/touchscreen/nt36523/nt36xxx.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/drivers/input/touchscreen/nt36523/nt36xxx.c b/drivers/input/touchscreen/nt36523/nt36xxx.c
+index 90ca9c7dd781..2d462ca12912 100644
+--- a/drivers/input/touchscreen/nt36523/nt36xxx.c
++++ b/drivers/input/touchscreen/nt36523/nt36xxx.c
+@@ -1840,6 +1840,9 @@ static void nvt_ts_shutdown(struct spi_device *client)
+ {
+ 	NVT_LOG("Shutdown driver...\n");
+ 
++	/* Put the touch IC into deep sleep before the SoC powers off. */
++	nvt_ts_suspend(&client->dev);
++
+ #if defined(CONFIG_DRM_PANEL)
+ 	if (ts->is_panel_follower) {
+ 		drm_panel_remove_follower(&ts->panel_follower);
+-- 
+2.43.0
+

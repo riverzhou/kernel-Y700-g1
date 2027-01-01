@@ -1,14 +1,14 @@
-# Y700 维护补丁清单（Y700 r15，Linux 7.3.11）
+# Y700 维护补丁清单（Y700 r15.8，Linux 7.3.11）
 
-当前正式版本：**Y700 r15**（tag `y700-7.3.11-r15`）。
-内核：`7.3.11-y700-r15 #1`；WSL 源码分支/tag `y700-7.3.11-r15`，
-commit `dccc9f0bb5a8d74fba6846bc4c3d00bc370b02b0`（父 `442109fafbd0` = r14 内核基线）。
+当前正式维护版本：**Y700 r15.8**（tag `y700-7.3.11-r15.8`）。
+内核：`7.3.11-y700-r15 #3`；WSL 源码分支/tag `y700-7.3.11-r15.8`，
+commit `d651c8c3eb5927d2019405841b1c533b8a7f18c0`（父 `dccc9f0bb5a8` = r15 内核基线）。
 正式配置：`kernel/config/y700-r15.config`（唯一正式配置，`CONFIG_LOCALVERSION="-y700-r15"`，
 `CONFIG_NR_CPUS=8`，`# CONFIG_KALLSYMS_ALL is not set`，`CONFIG_SECURITY_LANDLOCK=y`）。
 构建参数：`CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y`（O2）+ ThinLTO，并启用
 `-march=armv8.2-a+fp16+dotprod+lse+rcpc -mno-outline-atomics`。
-正式 boot：`artifacts/boot/boot-y700-7.3.11-r15.img`（31,510,528 B），SHA256
-`1474445a8d8ab5e6d5a99f4657a60aaad9b6897ee35e26cf77af4e056b62c9f4`；Image gz SHA256 `ce6baa80a96de26192893a8938fa1300182d989e488a6427a420f77c00d17dcc`；DTB SHA256 `75e63c95acc54e89dab599bf24ae582aa8fb9d1a21cfa586a1e72cb9a08244aa`。
+正式 boot：`artifacts/boot/boot-y700-7.3.11-r15.8.img`（31,510,528 B），SHA256
+`0a8f817b41b9b18027c185c0a0860a427f1bd07994e0acfcd8c6ae96b1110181`；Image gz SHA256 `37b4f6c893e1056c57c99a7b15c7d781511ffd95b7aee38448726959ae362463`；DTB SHA256 `75e63c95acc54e89dab599bf24ae582aa8fb9d1a21cfa586a1e72cb9a08244aa`。
 正式 cmdline 额外参数：
 `qcom_pm8150b_charger.init_hw=1 qcom_pm8150b_charger.stock_policy=1 pcie_port_pm=force fw_devlink.sync_state=timeout`。
 
@@ -20,15 +20,16 @@ commit `dccc9f0bb5a8d74fba6846bc4c3d00bc370b02b0`（父 `442109fafbd0` = r14 内
 
 ## 目录与统计
 
-- 当前有效补丁：**120 个 `.patch`**（`patches/*.patch`）。
+- 当前有效补丁：**121 个 `.patch`**（`patches/*.patch`）。
   - `0001`–`0048`：ShioUmiusi 基础移植系列，46 个有效（`0019`/`0027` 已归档）。
   - `0049`–`0094`：Y700 本项目系列，35 个有效（`0070`–`0075`、`0091` 已归档；
     `0089a`/`0089b` 两个文件分别对应固件重载与 0xFE 复位）。
   - `0095`–`0119`：2026-12-30/2027-01-01 吸收的上游与社区补丁，25 个。
   - `0120`–`0130`：2027-01-01 深审 Shio 后吸收/适配的补丁，11 个。
   - `0131`–`0133`：2027-01-01 r15 dmesg/告警修复补丁，3 个。
+  - `0134`：2027-01-01 r15.8 触摸 shutdown 深睡修复补丁，1 个。
 - 历史归档：`patches/historical/`，9 个 `.patch`。
-- 作者统计：River Zhou 46、ShioUmiusi 39、Jiekai He 21、Nioctris 4、其余上游作者 10。
+- 作者统计：River Zhou 47、ShioUmiusi 39、Jiekai He 21、Nioctris 4、其余上游作者 10。
 - 用户态补丁仍在 `patches/userspace/`，不计入内核补丁数量。
 
 ## r13 重整记录
@@ -60,6 +61,12 @@ r15 对 r14 的完整 dmesg/journal 做了逐项审计，新增以下 3 个驱�
 | [0131](0131-drm-msm-dsi-quiet-expected-deferred-probe-while-waiting-for-PHY.patch) | drm/msm/dsi: quiet expected deferred probe while waiting for PHY | River Zhou <riverzhou2000@163.com> |
 | [0132](0132-misc-fastrpc-set-DMA-mask-before-initializing-reserved-memory.patch) | misc: fastrpc: set DMA mask before initializing reserved memory | River Zhou <riverzhou2000@163.com> |
 | [0133](0133-ASoC-lpass-rx-macro-sort-reg_defaults-before-registering-regmap.patch) | ASoC: lpass-rx-macro: sort reg_defaults before registering regmap | River Zhou <riverzhou2000@163.com> |
+
+## r15.8 触摸 shutdown 修复（0134）
+
+| Patch | Subject | Author |
+|---|---|---|
+| [0134](0134-input-touchscreen-nt36523-put-touch-IC-into-deep-sleep-on-shutdown.patch) | input: touchscreen: nt36523: put touch IC into deep sleep on shutdown | River Zhou <riverzhou2000@163.com> |
 
 ## r14 吸收 Shio 改进（0120–0130）
 

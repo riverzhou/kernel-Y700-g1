@@ -9,17 +9,24 @@
  *
  * This init mounts the pseudo filesystems, mounts the persistent ext4 root
  * (userdata partition 18 on the first UFS LUN), moves the mounts into the
- * new root and execs systemd.  It never writes to block devices.
+ * new root and execs systemd.  If the bootloader passes
+ * androidboot.mode=charger, it stays in the initramfs with a minimal text
+ * charging screen and powers off when the charger is removed.  It never
+ * writes to block devices.
  */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mount.h>
+#include <sys/reboot.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/types.h>
+#include <linux/reboot.h>
 #include <unistd.h>
 
 #define NEWROOT "/sysroot"
@@ -77,6 +84,205 @@ static int mount_pseudo(void)
 	return 0;
 }
 
+static int read_text(const char *path, char *buf, size_t size)
+{
+	int fd;
+	ssize_t n;
+
+	if (!size)
+		return -1;
+	fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return -1;
+	n = read(fd, buf, size - 1);
+	close(fd);
+	if (n < 0)
+		return -1;
+	buf[n] = '\0';
+	return 0;
+}
+
+static int read_int(const char *path, int fallback)
+{
+	char buf[64];
+	char *end;
+	long value;
+
+	if (read_text(path, buf, sizeof(buf)))
+		return fallback;
+	value = strtol(buf, &end, 10);
+	if (end == buf)
+		return fallback;
+	return (int)value;
+}
+
+static void write_text(const char *path, const char *text)
+{
+	int fd = open(path, O_WRONLY | O_CLOEXEC);
+
+	if (fd < 0)
+		return;
+	{
+		ssize_t ignored = write(fd, text, strlen(text));
+		(void)ignored;
+	}
+	close(fd);
+}
+
+static int is_charger_mode(void)
+{
+	char buf[4096];
+	char *token;
+
+	if (read_text("/proc/cmdline", buf, sizeof(buf)))
+		return 0;
+	token = strtok(buf, " \n");
+	while (token) {
+		if (!strcmp(token, "androidboot.mode=charger"))
+			return 1;
+		token = strtok(NULL, " \n");
+	}
+	return 0;
+}
+
+static int open_console(void)
+{
+	int fd = open("/dev/tty0", O_WRONLY | O_NOCTTY | O_CLOEXEC);
+
+	if (fd < 0)
+		fd = open("/dev/console", O_WRONLY | O_NOCTTY | O_CLOEXEC);
+	return fd;
+}
+
+static void console_write(int fd, const char *text)
+{
+	if (fd < 0)
+		return;
+	{
+		ssize_t ignored = write(fd, text, strlen(text));
+		(void)ignored;
+	}
+}
+
+static void charger_poweroff(void)
+{
+	klog("6", "charger removed; powering off\n");
+	sync();
+	reboot(RB_POWER_OFF);
+	syscall(SYS_reboot, LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2,
+		LINUX_REBOOT_CMD_POWER_OFF, NULL);
+	klog("3", "charger poweroff failed: %s\n", strerror(errno));
+	for (;;)
+		sleep(3600);
+}
+
+/*
+ * Bootloader charger mode: stay in the initramfs, show a minimal charging
+ * screen, and power off when the charger is removed.  We deliberately do not
+ * mount the rootfs or start systemd/GNOME in this mode.
+ */
+static int charger_mode(void)
+{
+	const char *online_path =
+		"/sys/class/power_supply/pm8150b-charger/online";
+	const char *capacity_path =
+		"/sys/class/power_supply/bq27z561-0/capacity";
+	const char *status_path =
+		"/sys/class/power_supply/bq27z561-0/status";
+	int fd, online = 0, seen_online = 0, zero_ticks = 0, cap;
+	unsigned int i;
+	char status[64];
+	char line[512];
+
+	for (i = 0; i < 100; i++) {
+		if (!access(online_path, R_OK) && !access(capacity_path, R_OK))
+			break;
+		usleep(100000);
+	}
+	if (i == 100) {
+		klog("3", "charger mode: power_supply not ready; booting system\n");
+		return -1;
+	}
+
+	for (i = 0; i < 50 && access("/dev/fb0", R_OK); i++)
+		usleep(100000);
+
+	write_text("/proc/sys/kernel/printk", "1 4 1 7\n");
+	write_text("/sys/class/backlight/ktz8866-backlight/bl_power", "0\n");
+	write_text("/sys/class/backlight/ktz8866-backlight/brightness", "628\n");
+	/* Panel native orientation is portrait; keep the text console readable. */
+	write_text("/sys/class/graphics/fbcon/rotate", "1\n");
+	fd = open_console();
+	klog("6", "entering charger mode\n");
+
+	for (;;) {
+		online = read_int(online_path, -1);
+		if (online > 0) {
+			seen_online = 1;
+			zero_ticks = 0;
+		} else if (online == 0) {
+			zero_ticks++;
+			/*
+			 * VBUS/PD negotiation can take several seconds after the
+			 * bootloader enters charger mode.  Wait before treating
+			 * an initial online=0 as charger removal.
+			 */
+			if (!seen_online && zero_ticks < 10) {
+				online = -1;
+			} else if (seen_online && zero_ticks < 2) {
+				online = -1;
+			} else {
+				console_write(fd, "\033[2J\033[H");
+				console_write(fd,
+					"Y700 charger removed.\r\n\r\nPowering off...\r\n");
+				sleep(1);
+				charger_poweroff();
+			}
+		} else {
+			zero_ticks = 0;
+		}
+
+		cap = read_int(capacity_path, -1);
+		if (read_text(status_path, status, sizeof(status)))
+			strcpy(status, "Unknown");
+		{
+			char *nl = strchr(status, '\n');
+			if (nl)
+				*nl = '\0';
+		}
+
+		if (online > 0) {
+			if (!strcmp(status, "Full") || cap >= 100) {
+				snprintf(line, sizeof(line),
+					 "Y700 CHARGER MODE\r\n\r\n"
+					 "Battery: %d%% (%s)\r\n\r\n"
+					 "Fully charged.\r\n"
+					 "Unplug the charger to power off.\r\n",
+					 cap, status);
+			} else if (cap >= 0) {
+				snprintf(line, sizeof(line),
+					 "Y700 CHARGER MODE\r\n\r\n"
+					 "Battery: %d%% (%s)\r\n\r\n"
+					 "Charging...\r\n"
+					 "Unplug the charger to power off.\r\n",
+					 cap, status);
+			} else {
+				snprintf(line, sizeof(line),
+					 "Y700 CHARGER MODE\r\n\r\n"
+					 "Charging...\r\n"
+					 "Unplug the charger to power off.\r\n");
+			}
+		} else {
+			snprintf(line, sizeof(line),
+				 "Y700 CHARGER MODE\r\n\r\n"
+				 "Waiting for charger...\r\n");
+		}
+		console_write(fd, "\033[2J\033[H");
+		console_write(fd, line);
+		sleep(1);
+	}
+}
+
 static const char *find_root(void)
 {
 	static const char *const candidates[] = {
@@ -121,6 +327,11 @@ int main(void)
 	if (mount_pseudo()) {
 		for (;;)
 			sleep(3600);
+	}
+
+	if (is_charger_mode()) {
+		charger_mode();
+		klog("3", "charger mode returned; continuing normal boot\n");
 	}
 
 	for (;;) {

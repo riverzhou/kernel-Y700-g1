@@ -799,3 +799,18 @@
   `pw-play` 流 44.1/48 各 15 秒 ERR=0，sink 两者均 1024 帧。
 - r12 发布：配置 `kernel/config/y700-r12.config`，`CONFIG_LOCALVERSION="-y700-r12"`，
   内核源码沿用 r11 commit `729af9bf0bc4`（无新增代码补丁）。
+
+## 27. 2027-01-01：关机、充电模式与触摸 shutdown
+
+- **关机耗电要用普通重启做对照**：10 分钟关机测试的 `charge_now` 差值 9–13 mAh，
+  普通重启对照也掉 13 mAh，说明差值主要来自开机启动负载/电量计校准，不能直接算成
+  关机漏电。拔掉充电器关机由 `poweroff.target` → PSCI `SYSTEM_OFF` 真正断电；
+  `qcom-pon` 只注册重启原因，SM8250 pinctrl 没有 `ps_hold`，不要误加旧 PS_HOLD 驱动。
+- **接充电器关机是 bootloader charger mode**：bootloader 会传
+  `androidboot.mode=charger`；如果 rootfs 不识别，就会启动完整 GNOME。r15.8 在
+  initramfs 中识别该参数，不挂载 rootfs、不启动 systemd/GNOME，只显示文本充电界面；
+  拔掉充电器后 `reboot(RB_POWER_OFF)` 断电。给 VBUS/PD 协商留出 10 秒去抖，避免
+  `online=0` 瞬时误判。
+- **触摸 IC 的 shutdown 语义**：`nvt_ts_shutdown()` 原来只禁用 IRQ/销毁工作队列，
+  没有调用 `nvt_ts_suspend()` 发送 deep sleep；r15.8 补丁 0134 补上。它是关机流程
+  完整性修复，不是可测量漏电修复（PMIC 最终会切断触摸供电轨）。

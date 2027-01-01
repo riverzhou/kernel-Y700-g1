@@ -1,4 +1,17 @@
-# 全量内核补丁与配置审计（Y700 r15，含 r14/r13/r12/r11/r10/r9/r8 审计历史）
+# 全量内核补丁与配置审计（Y700 r15.8，含 r15/r14/r13/r12/r11/r10/r9/r8 审计历史）
+
+> **2027-01-01 r15.8 定版**：内核源码分支/tag `y700-7.3.11-r15.8`，commit
+> `d651c8c3eb5927d2019405841b1c533b8a7f18c0`（父 `dccc9f0bb5a8` = r15 内核基线）；
+> 唯一正式配置仍为 `kernel/config/y700-r15.config`（`CONFIG_LOCALVERSION="-y700-r15"`）；
+> 正式 boot `artifacts/boot/boot-y700-7.3.11-r15.8.img`，31,510,528 B，SHA256
+> `0a8f817b41b9b18027c185c0a0860a427f1bd07994e0acfcd8c6ae96b1110181`；Image gz SHA256
+> `37b4f6c893e1056c57c99a7b15c7d781511ffd95b7aee38448726959ae362463`；DTB SHA256
+> `75e63c95acc54e89dab599bf24ae582aa8fb9d1a21cfa586a1e72cb9a08244aa`。
+> r15.8 新增触摸 shutdown 深睡补丁 `0134`，`patches/` 现为
+> **121 个有效补丁 + 9 个历史归档**；121/121 有效补丁的 patch-id 与最终树提交匹配。
+> initramfs 同时增加 `androidboot.mode=charger` 最小文本充电模式；实机验证接充电器
+> 关机不启动 GNOME、拔充电器自动断电、正常拔充电器关机 RTC 冷启动通过。详见
+> [status.md](status.md) r15.8 节。以下保留 r15/r14/... 审计历史。
 
 > **2027-01-01 r15 定版**：内核源码分支/tag `y700-7.3.11-r15`，commit
 > `dccc9f0bb5a8d74fba6846bc4c3d00bc370b02b0`（父 `442109fafbd0` = r14 内核基线）；
